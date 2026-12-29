@@ -12,7 +12,7 @@ export class Bot {
   }
   hears(e) {
     const f = this.f, S = this.sim; if (f.dead) return;
-    if (e.t === 'bell') { const o = e.who.find(w => w.id !== f.id); if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
+    if (e.t === 'bell') { const o = e.who.filter(w => w.id !== f.id).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
     if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
     if (e.t !== 'noise' || e.from === f) return;
     if (Math.hypot(e.x - f.x, e.y - f.y) > e.loud) return;

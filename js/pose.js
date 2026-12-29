@@ -48,7 +48,7 @@ export function robotPose(o) {
   const w = o.weapon, D = o.dead ?? -1, down = D < 0 ? 0 : ease(D / 0.75), knees = D < 0 ? 0 : ease(D / 0.35), low = Math.max(o.low, 0.45 * knees), go = o.go * (1 - knees), run = o.run * go, face = rz(o.yaw), t = o.t || 0;
   // falling: over the feet, away from the shot, with a small bounce
   let root = tr(o.x, o.y, o.z); if (D >= 0) { const a = 1.5 * Math.min(1, (D / 0.75) ** 2) - (D > 0.75 && D < 1 ? 0.09 * Math.sin((D - 0.75) / 0.25 * Math.PI) : 0); root = all(root, tr(0, 0, 5.6 * down), rz(o.fall), ry(a), rz(-o.fall)); } root = mul(root, face);
-  const bob = Math.cos(o.phase * Math.PI * 4) * 0.8 * go, breath = Math.sin(t * 1.7) * 0.18, h = lerp(27.2 - 2.1 * go - run * 0.8, 11.5, low) + bob + breath * (1 - go);
+  const bob = Math.cos(o.phase * Math.PI * 4) * 0.8 * go, breath = Math.sin(t * 1.7) * 0.18, h = lerp(27.2 - 2.1 * go - run * 0.8, 12.4, low) + bob + breath * (1 - go);
   const hips = all(root, tr(-2.5 * low, Math.sin(o.phase * Math.PI * 2) * 0.7 * go, h), rz(o.way ? Math.max(-0.5, Math.min(0.5, Math.sin(o.way) * 0.5)) * go : 0), ry(low * 0.3 + run * 0.12)), two = w === 'fist' ? 0.1 : w === 'pistol' ? 0.15 : 0.5;
   const p = clamp(o.pitch, -0.9, 0.9), chest = all(hips, tr(0, 0, B.waist), rz(-two * (1 - down) + Math.sin(o.phase * Math.PI * 2) * 0.08 * go), ry(low * 0.5 + run * 0.14 + p * 0.35 - (o.hurt || 0) * 0.25)), neck = at(chest, 0, 0, B.neck), look = D < 0 ? all(face, ry(p * 0.75)) : null;
   const head = look ? all(tr(...neck), look) : all(chest, tr(0, 0, B.neck), ry(0.55 * down), rx(0.4 * down)), J = new Array(15); J[0] = hips; J[1] = chest; J[2] = head;
@@ -60,14 +60,14 @@ export function robotPose(o) {
   else {
     const c = CARRY[w], q = o.q ?? -1, tl = q < 0 ? 0 : Math.sin(clamp(q) * Math.PI), lower = (1 - ready) * (w === 'rocket' ? 0.1 : 0.55), up = o.aim || 0, off = [c[0] - k * 0.6, c[1] * (1 - 0.45 * up), c[2] + up * (w === 'rocket' || w === 'chain' ? 0.5 : 4) - (1 - ready) * 3], F = all(tr(...mid), face, ry(p)), G = all(F, tr(...off), rz((1 - ready) * 0.5), ry(lower - k * 0.05 - tl * 0.3), rx(-tl * 0.5), ry((o.swap || 0) * 1.1)); gun = gunJoints(w, G, o); [R, L] = hands(w, G, gun, o); if (!L) L = all(chest, tr(6, 10, 2), ry(1));
   }
-  const front = add3([0, 0, 0.35], out), arm = (H, i, side) => { const s = at(chest, B.shoulder[0], B.shoulder[1] * side, B.shoulder[2]), wr = at(H, ...WRIST), [e, end] = bend(s, wr, B.arm, B.fore, D < 0 ? add3(add3([0, 0, -1], lft, side * 0.75), out, -0.35) : [0, 0, 1]), d = sub3(end, wr); J[i] = limb(s, e, front); J[i + 1] = limb(e, end, front); J[i + 2] = mul(tr(...d), H); };
+  const front = add3([0, 0, 0.35], out), arm = (H, i, side) => { const s = at(chest, B.shoulder[0], B.shoulder[1] * side, B.shoulder[2]), wr = at(H, ...WRIST), [e, end] = bend(s, wr, B.arm, B.fore, D < 0 ? add3(add3([0, 0, -1], lft, side * 0.75), out, -0.35) : add3([0, 0, 1], lft, side * 0.9)), d = sub3(end, wr); J[i] = limb(s, e, front); J[i + 1] = limb(e, end, front); J[i + 2] = mul(tr(...d), H); };
   arm(R, 3, -1); arm(L, 6, 1);
   // legs: a foot on the ground stays where it is while the body passes over it
   const duty = lerp(0.42, 0.29, o.run), S = lerp(lerp(STRIDE.walk, STRIDE.run, o.run), STRIDE.crouch, low), A = duty * S, cw = Math.cos(o.way || 0), sw = Math.sin(o.way || 0);
   for (const [i, side, off] of [[9, -1, 0], [12, 1, 0.5]]) {
     const ph = ((o.phase + off) % 1 + 1) % 1, st = ph < duty, u = st ? ph / duty : (ph - duty) / (1 - duty), step = st ? A * (1 - 2 * u) : A * (2 * ease(u) - 1), lift = st ? 0 : Math.sin(u * Math.PI) * lerp(4.5, 9, o.run) * (o.limp?.[side < 0 ? 0 : 1] ? 0.35 : 1);
-    const rest = [lerp(side > 0 ? 3 : -3.5, side > 0 ? 7 : -7.5, low), side * lerp(5.4, 6.4, low)], fx = lerp(rest[0], step * cw, go) + (D >= 0 ? side * 3 * knees : 0), fy = lerp(rest[1], side * 4.2 + step * sw, go), hip = at(hips, 0, B.leg[0] * side, 0), foot = at(root, fx, fy, 0);
-    let g = 0; if (o.ground && D < 0) g = clamp(o.ground(foot[0], foot[1]) - o.z, -14, 14) * (st || go < 0.1 ? 1 : 0.6); const heel = go > 0.1 ? (st ? clamp((u - 0.6) / 0.4) * 0.45 : (1 - u) * 0.5 - u * 0.25) * go : side < 0 ? low * 0.7 : 0, up = dirOf(root, [0, 0, 1]), ank = add3(foot, up, B.ankle + lift * go + g + Math.abs(heel) * 3.2), [kn, an] = bend(hip, ank, B.leg[1], B.leg[2], add3(dirOf(root, [1, side * 0.18, 0]), up, 0.1));
+    const rest = [lerp(side > 0 ? 3 : -3.5, side > 0 ? 7 : -7.5, low), side * lerp(6.8, 8, low)], fx = lerp(rest[0], step * cw, go) + (D >= 0 ? side * 3 * knees : 0), fy = lerp(rest[1], side * 5.4 + step * sw, go), hip = at(hips, 0, B.leg[0] * side, 0), foot = at(root, fx, fy, 0);
+    let g = 0; if (o.ground && D < 0) g = clamp(o.ground(foot[0], foot[1]) - o.z, -14, 14) * (st || go < 0.1 ? 1 : 0.6); const heel = go > 0.1 ? (st ? clamp((u - 0.6) / 0.4) * 0.45 : (1 - u) * 0.5 - u * 0.25) * go : side < 0 ? low * 0.7 : 0, up = dirOf(root, [0, 0, 1]), ank = add3(foot, up, B.ankle + lift * go + g + Math.abs(heel) * 4.2), [kn, an] = bend(hip, ank, B.leg[1], B.leg[2], add3(dirOf(root, [1, side * 0.18, 0]), up, 0.1));
     const fr = dirOf(root, [1, 0, 0.2]); J[i] = limb(hip, kn, fr); J[i + 1] = limb(kn, an, fr); const o3 = root.slice(); o3[12] = an[0]; o3[13] = an[1]; o3[14] = an[2]; J[i + 2] = all(o3, rz(side * 0.14), ry(heel));
   }
   return { body: J, gun };

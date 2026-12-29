@@ -63,8 +63,8 @@ export function strike(f, zone, dmg, { blast = false } = {}) {
 export function treat(f, what) { if (what === 'limbs') for (const k in f.wounds) f.wounds[k] = 0; else f.hp = Math.min(100, f.hp + HEALS); f.medkits--; }
 // where on the body: h = height above the feet (0..1 of the body), side = metres to its right of the middle, in Doom's sizes
 export function zoneAt(h, side) {
-  if (h > 0.84) return Math.abs(side) < 5.5 ? 'head' : null; if (h < 0.44) return Math.abs(side) > 11 ? null : side > 0 ? 'legR' : 'legL';
-  return side > 7.5 ? 'armR' : side < -7.5 ? 'armL' : 'body';
+  if (h > 0.84) return Math.abs(side) < 6 ? 'head' : null; if (h < 0.44) return Math.abs(side) > 11.5 ? null : side > 0 ? 'legR' : 'legL';
+  return side > 10 ? 'armR' : side < -10 ? 'armL' : 'body';
 }
 // how easily somebody is seen, 0..1: the light where they stand, crouching, moving, a shot just fired
 export function shown(f, light) {

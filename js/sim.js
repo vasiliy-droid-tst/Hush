@@ -9,12 +9,12 @@ export const tallOf = f => TALL + (LOW - TALL) * f.low, eyeOf = f => f.z + R.MOV
 
 export class Sim {
   constructor(level, nav) {
-    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = [];
+    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = []; this.guest = false; this.silent = false; this.past = null;      // (guest: somebody else's PC runs this game, here only my own moves are foreseen; silent: moves done over again)
     level.on = e => { const c = level.centre(e.sec); this.tell({ ...e, x: c.x, y: c.y, z: e.sec.floor + 40 }); if (e.t !== 'shut' && e.t !== 'liftstop') this.noise(c.x, c.y, e.sec.floor, e.t === 'lift' ? R.LOUD.lift : e.quiet ? R.LOUD.doorQuiet : R.LOUD.door, e.t, null); };
     this.tele = level.lines.filter(l => l.sp === 97).map(l => ({ l, to: level.things.find(t => t.type === 14 && level.sectorAt(t.x, t.y).tag === l.tag) })).filter(t => t.to);
   }
   on(fn) { this.listeners.push(fn); }
-  tell(e) { for (const f of this.listeners) f(e); }
+  tell(e) { if (this.silent || (this.guest && e.t !== 'noise' && e.t !== 'fire')) return; for (const f of this.listeners) f(e); }
   noise(x, y, z, loud, kind, by, from = by) { if (by) by.noise = Math.max(by.noise, loud); this.tell({ t: 'noise', x, y, z, loud, kind, by, from }); }
   add(name, [x, y, a]) { const f = R.newFighter(this.next++, name); Object.assign(f, { x, y, yaw: a, z: this.level.ground(x, y, this.level.sectorAt(x, y).floor) }); this.fighters.push(f); return f; }
   lightAt(f) { return this.level.sectorAt(f.x, f.y).light; }
@@ -26,7 +26,8 @@ export class Sim {
   step(dt, commands) {
     this.t += dt; const alive = this.fighters.filter(f => !f.dead);
     this.level.tick(dt, alive.map(f => { f.tall = tallOf(f); return f; }));
-    for (const f of alive) this.move(f, commands.get(f) || {}, dt);
+    if (this.past) { this.past.push({ t: this.t, at: new Map(alive.map(f => [f, { x: f.x, y: f.y, z: f.z, yaw: f.yaw, low: f.low }])) }); if (this.past.length > 24) this.past.shift(); }
+    for (const f of alive) { const c = commands.get(f); for (const q of Array.isArray(c) ? c : [c || {}]) if (!f.dead) this.move(f, q, dt); }
     for (const f of this.fighters) if (f.dead) { f.deadT += dt; this.fall(f, dt); }
     this.throwing(dt); this.flying(dt);
     // nobody has met anybody for a long time: the bell
@@ -52,7 +53,7 @@ export class Sim {
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
     const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (f.busy?.k === 'heal' || f.busy?.k === 'search' ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
     const tx = (cs * fx + sn * sx) * v, ty = (sn * fx - cs * sx) * v, k = Math.min(1, dt * 10); f.vx = (f.vx || 0) + (tx - (f.vx || 0)) * k; f.vy = (f.vy || 0) + (ty - (f.vy || 0)) * k;
-    if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f)); this.apart(f); L.crossed(f, px, py); this.teleport(f, px, py); }
+    if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f)); this.apart(f); if (!this.guest) L.crossed(f, px, py); this.teleport(f, px, py); }
     this.fall(f, dt); const gone = Math.hypot(f.x - px, f.y - py); f.speed = gone / dt; 
     // a sound each time a foot comes down (phase: 0..1 for two steps; the picture of the legs uses the same)
     const was = f.phase * 2 | 0; f.phase += gone / 2 / STRIDE[gait === 'still' ? 'walk' : gait]; const now = f.phase * 2 | 0; f.phase %= 1; if (now !== was) { const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim), 'step', f); }
@@ -73,13 +74,13 @@ export class Sim {
       }
     }
     if (f.looting && (Math.hypot(f.looting.x - f.x, f.looting.y - f.y) > 64 || c.done)) f.looting = null;
-    if (f.looting && c.take) { const swap = !f.special || f.mag[f.special] + (f.special === 'double' ? f.shells : 0) <= 0 || f.special === f.looting.special;       // (everything: but never your own special weapon for theirs, unless it is spent)
+    if (f.looting && c.take && !this.guest) { const swap = !f.special || f.mag[f.special] + (f.special === 'double' ? f.shells : 0) <= 0 || f.special === f.looting.special;       // (everything: but never your own special weapon for theirs, unless it is spent)
       for (const k of c.take === 'all' ? [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
     if (!f.busy && !still) {
       if (c.weapon && c.weapon !== f.weapon && R.guns(f).includes(c.weapon)) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
       else if (c.reload) this.reload(f);
       else if (c.heal && f.medkits > 0 && (c.heal === 'limbs' ? R.hurtArms(f) + R.hurtLegs(f) > 0 : f.hp < 100)) { f.busy = { k: 'heal', what: c.heal, t: R.HEAL, all: R.HEAL }; this.noise(f.x, f.y, f.z + 40, R.LOUD.heal, 'heal', f); }
-      else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); this.lures.push({ x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
+      else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); if (!this.guest) this.lures.push({ x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
       else if (c.usePressed) this.use(f, c);
       else if (c.use && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
       const w = W[f.weapon], held = c.fire && (w.auto || f.weapon === 'fist'), full = !w.mag || f.mag[f.weapon] > 0;
@@ -91,10 +92,10 @@ export class Sim {
     const w = R.WEAPONS[f.weapon], on = !!w.spin && c.fire && !f.busy && !f.peek && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.spin || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
     if (!on && !(w.idle && !f.busy && f.mag[f.weapon] > 0 && f.cool <= 0)) { f.hum = 0; return; } if ((f.hum = (f.hum || 0) - dt) > 0) return; f.hum = on ? 0.3 : 0.45; this.noise(f.x, f.y, f.z + 40, on ? R.LOUD.spin : w.idle, on ? 'spin' : 'sawidle', f);
   }
-  apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) this.level.move(f, dx / d * (26 - d), dy / d * (26 - d), tallOf(f)); } }
+  apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 32 && d > 0.01) this.level.move(f, dx / d * (32 - d), dy / d * (32 - d), tallOf(f)); } }
   bodyNear(f, far = 52) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && b.deadT > 1 && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }
   use(f, c) {
-    if (this.bodyNear(f)) return; const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; const how = this.level.use(l, f.low > 0.5); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
+    if (this.bodyNear(f)) return; const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
   }
   teleport(f, px, py) {
     for (const { l, to } of this.tele) { const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (f.x - l.x1) * l.dy - (f.y - l.y1) * l.dx; if (a > 0 === b > 0) continue; const q = ((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len; if (q < 0 || q > 1) continue;
@@ -119,11 +120,11 @@ export class Sim {
     const w = R.WEAPONS[f.weapon]; f.cool = w.every * (f.weapon === 'fist' ? R.slow(f) : 1); f.looting = null;
     if (w.mag && f.mag[f.weapon] <= 0) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.reload(f); return; }
     const z = eyeOf(f) - 3; f.shots++; this.tell({ t: 'fire', f, w: f.weapon }); this.noise(f.x, f.y, z, w.loud, f.weapon, f); if (w.mag) { f.mag[f.weapon]--; if (!w.reach) f.flash = 0.12; } if (w.climb) f.heat = Math.min(1, f.heat + 0.09);
-    const sway = R.stray(f), hits = new Map();
+    if (this.guest) return; const sway = R.stray(f), hits = new Map(), then = this.then(f);
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
       if (w.fly) { this.bolts.push({ kind: f.weapon, x: f.x, y: f.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
-      const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach);
+      const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach, then);
       if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
     }
@@ -138,17 +139,20 @@ export class Sim {
     this.bleed(o.x + rnd() * 14, o.y + rnd() * 14, o.z, 5 + Math.random() * 5); this.noise(o.x, o.y, o.z + 40, r.killed ? R.LOUD.die : R.LOUD.pain, r.killed ? 'die' : 'pain', o);
     if (r.killed) { if (f && f !== o) f.kills++; o.busy = null; o.deadT = 0; this.bleed(o.x, o.y, o.z, 20); this.tell({ t: 'dead', f: o, by: f, w, zone: r.zone }); }
   }
-  body(me, x, y, z, dx, dy, dz, upto, fist) {
+  // where everybody was at the moment the shooter saw (online: a guest sees the others a little late, and that must be fair)
+  then(f) { if (!this.past || !f.see) return null; const t = Math.max(this.t - 0.35, f.see); let best = null; for (const p of this.past) if (!best || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p; return best && best.at; }
+  body(me, x, y, z, dx, dy, dz, upto, fist, then) {
     let best = null; const d2 = dx * dx + dy * dy, d = Math.sqrt(d2);
-    for (const o of this.fighters) {
-      if (o === me || o.dead) continue; const t = ((o.x - x) * dx + (o.y - y) * dy) / d2; if (t < 0 || t > upto || (best && t > best.t)) continue;
-      const side = ((o.x - x) * dy - (o.y - y) * dx) / d, h = (z + dz * t - o.z) / tallOf(o); if (Math.abs(side) > (fist ? 22 : 13)) continue; if (h < 0 || h > 1.02) { if (!fist) continue; }
+    for (const who of this.fighters) {
+      if (who === me || who.dead) continue; const o = then?.get(who) || who, t = ((o.x - x) * dx + (o.y - y) * dy) / d2; if (t < 0 || t > upto || (best && t > best.t)) continue;
+      const side = ((o.x - x) * dy - (o.y - y) * dx) / d, h = (z + dz * t - o.z) / tallOf(o); if (Math.abs(side) > (fist ? 24 : 17)) continue; if (h < 0 || h > 1.02) { if (!fist) continue; }
       // (right of the line for the shooter is the left of somebody who faces them)
-      const facing = dx * Math.cos(o.yaw) + dy * Math.sin(o.yaw) > 0 ? 1 : -1, zone = fist ? (h > 0.8 ? 'head' : 'body') : R.zoneAt(h, -side * facing); if (zone) best = { f: o, t, zone, x: x + dx * t - dx / d * 8, y: y + dy * t - dy / d * 8, z: z + dz * t };
+      const facing = dx * Math.cos(o.yaw) + dy * Math.sin(o.yaw) > 0 ? 1 : -1, zone = fist ? (h > 0.8 ? 'head' : 'body') : R.zoneAt(h, -side * facing); if (zone) best = { f: who, t, zone, x: x + dx * t - dx / d * 8, y: y + dy * t - dy / d * 8, z: z + dz * t };
     }
     return best;
   }
-  bleed(x, y, z, r) { this.blood.push({ x, y, z: this.level.sectorAt(x, y).floor, r }); if (this.blood.length > 150) this.blood.shift(); this.tell({ t: 'blood' }); }
+  bleed(x, y, z, r) { if (this.guest) return; z = this.level.sectorAt(x, y).floor; this.stain(x, y, z, r); this.tell({ t: 'blood', x, y, z, r }); }
+  stain(x, y, z, r) { this.blood.push({ x, y, z, r }); if (this.blood.length > 150) this.blood.shift(); }
 
   // ---- rockets and plasma
   flying(dt) {

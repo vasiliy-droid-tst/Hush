@@ -54,9 +54,10 @@ export const HELD = {
 };
 export const HINGE = [4.4, 0.7];
 
+const DARK0 = DARK, STEEL0 = STEEL, BLACK0 = BLACK;
 // ---- a hand holding a bar that runs along its z, palm towards +y (k = 1: right hand, -1: left)
-function hand(s, k, plate) {
-  const F = (m) => s.put(...m); s.paint(DARK); F([tr(0, 0, 0)]); s.box(0.1, -0.25 * k, 0, 2.6, 0.9, 2.9, 0.25); s.paint(plate).box(0.2, -0.85 * k, 0, 2, 0.5, 2.4, 0.2); s.paint(STEEL);
+function hand(s, k, plate, skin) {
+  const DARK = skin || DARK0, STEEL = skin || STEEL0, BLACK = skin || BLACK0, F = (m) => s.put(...m); s.paint(DARK); F([tr(0, 0, 0)]); s.box(0.1, -0.25 * k, 0, 2.6, 0.9, 2.9, 0.25); s.paint(plate).box(0.2, -0.85 * k, 0, 2, 0.5, 2.4, 0.2); s.paint(STEEL);
   for (let i = 0; i < 4; i++) { const z = 1.05 - i * 0.7; s.paint(STEEL).box(1.75, 0.05 * k, z, 1.1, 0.62, 0.58, 0.15); s.paint(DARK).put(tr(2.25, 0.75 * k, z)).box(0, 0, 0, 0.6, 1.1, 0.54, 0.14); s.paint(STEEL).put(tr(1.7, 1.5 * k, z)).box(0, 0, 0, 1.1, 0.55, 0.52, 0.14); s.put(); }
   s.paint(STEEL).put(tr(-0.2, 0.75 * k, 1.25), rz(0.5 * k)).box(0.5, 0, 0, 1.9, 0.62, 0.62, 0.16); s.paint(BLACK).put(tr(-1.6, -0.2 * k, 0), ry(0)).ball(0, 0, 0, 0.95, 10); s.put();
 }
@@ -66,9 +67,12 @@ function fore(s, l, plate) {
   s.paint(plate).loft([[-0.9, 1.45, 1.4], [-1.5, 1.85, 1.75], [-3.2, 2.05, 1.9], [-5.6, 1.7, 1.6], [-l + 1.9, 1.3, 1.25], [-l + 1.5, 1.1, 1.1]], 2.8); s.paint(STEEL).loft([[-l + 1.4, 1.25, 1.25], [-l + 0.7, 1.2, 1.2]], 2.4, 14); s.paint(DARK).box(1.75, 0, -3.6, 0.6, 1.5, 3, 0.2);
 }
 
-// the robots have a human's proportions: legs half the height, seven heads tall, fingertips at mid thigh
+// as high (56) and as broad (36 over the arms, legs 22) as the player of the original game: a broad, armoured body on human
+// bones. BULK: how much wider each part is than drawn below, [depth, width], by joint (tests/size.js measures it)
+const BULK = [[1.25, 1.5], [1.25, 1.66], [1.25, 1.35], ...[0, 1].flatMap(() => [[1.35, 1.35], [1.3, 1.3], [1, 1]]), ...[0, 1].flatMap(() => [[1.35, 1.45], [1.15, 1.4], [1.15, 1.35]])];
+function broad(v) { for (let i = 0; i < v.length; i += 12) { const [a, b] = BULK[v[i + 11]]; v[i] *= a; v[i + 1] *= b; const x = v[i + 3] / a, y = v[i + 4] / b, l = Math.hypot(x, y, v[i + 5]) || 1; v[i + 3] = x / l; v[i + 4] = y / l; v[i + 5] /= l; } return v; }
 // joints: 0 hips 1 chest 2 head 3-5 right arm, forearm, hand 6-8 left 9-11 right thigh, shin, foot 12-14 left
-export const BODY = { hip: 27.6, waist: 2.6, neck: 17.4, shoulder: [-0.2, 8.1, 13.6], arm: 9.6, fore: 9, leg: [3.7, 13, 12.6], ankle: 2.9 };
+export const BODY = { hip: 27.6, waist: 2.6, neck: 17.4, shoulder: [-0.2, 13.7, 13.6], arm: 9.6, fore: 9, leg: [5.2, 13, 12.6], ankle: 2.9 };
 export function robot(accent = [0.7, 0.24, 0.05]) {
   const s = new Shape(), P = [...accent, 0.35], Q = [accent[0] * 0.5, accent[1] * 0.5, accent[2] * 0.5, 0.35], EYE = [1, 0.35, 0.08, 0.3, 1];
   // hips
@@ -92,8 +96,32 @@ export function robot(accent = [0.7, 0.24, 0.05]) {
     s.on(j + 1).put().paint(BLACK).ball(0, 0, 0, 1.75); s.paint(Q).loft([[-1.7, 0.7, 1, 1.3], [-0.6, 1.1, 1.5, 1.3], [0.7, 1, 1.4, 1.2], [1.5, 0.5, 0.8, 1]], 2.6, 14); s.paint(DARK).loft([[-0.8, 1.4, 1.4], [-b + 0.6, 0.95, 0.95]], 2.2, 12); s.paint(P).loft([[-1.7, 1.5, 1.4, 0], [-2.3, 2, 1.8, -0.2], [-4.8, 2.35, 2.05, -0.45], [-8, 1.75, 1.6, -0.25], [-b + 2, 1.35, 1.35, 0], [-b + 1.6, 1.1, 1.15, 0]], 2.6);
     s.on(j + 2).put().paint(BLACK).ball(0, 0, 0, 1.35); s.paint(P).loft([[1.2, 1.4, 1.35, -0.3], [-0.6, 1.8, 1.6, -0.2], [-2.1, 2.3, 1.75, 0]], 2.6); s.paint(DARK).plate([[-2.6, -0.8], [0.6, 0.2], [2.4, -0.4], [5, -1.5], [5.6, -2.2], [5.4, -2.9], [-2.8, -2.9]], 3.5, 0.7); s.paint(RUBBER).box(1.3, 0, -2.75, 8.2, 3.6, 0.5, 0.15);
   }
+  return broad(s.done());
+}
+// the player of the original game in three dimensions, after the pictures of Freedoom's marine (PLAY*): same bones as the robot
+const SKIN = [0.72, 0.38, 0.2, 0.12], IRON = [0.33, 0.33, 0.35, 0.5], IRON2 = [0.17, 0.17, 0.18, 0.5], VISOR = [0.03, 0.05, 0.85, 1, 0.25];
+function bracer(s, l) { s.put().paint(SKIN).ball(0, 0, 0, 2.7, 14); s.loft([[-0.4, 2.6, 2.6], [-l + 0.2, 1.3, 1.3]], 2, 14); s.paint(IRON).loft([[-1.6, 2.5, 2.5], [-2, 3.1, 3], [-3.8, 3.2, 3.1], [-6.4, 2.5, 2.4], [-l + 1.2, 2, 2], [-l + 0.8, 1.7, 1.7]], 2.2); s.paint(IRON2).loft([[-l + 1.9, 2.25, 2.25], [-l + 1.3, 2.2, 2.2]], 2.2); }
+export function marine(suit = [0.09, 0.3, 0.06]) {
+  const s = new Shape(), G = [...suit, 0.22], D = [...suit.map(v => v * 0.75), 0.22];
+  s.on(0).paint(G).loft([[2.4, 5.4, 8], [0, 5.9, 8.7], [-2.2, 5.6, 8.6], [-4.2, 4.2, 6.5], [-5.2, 2.6, 3]], 2.5, 22); s.paint(IRON2).loft([[1.7, 5.5, 8.2], [2, 5.95, 8.7], [3.7, 5.95, 8.7], [4, 5.5, 8.2]], 2.6, 22); s.paint(IRON).box(5.9, 0, 2.85, 0.9, 3, 1.7, 0.3);
+  // the suit follows the muscles: belly, chest, back
+  s.on(1).put().paint(D).loft([[-0.5, 5, 7.8], [3, 5.1, 8], [6, 5.4, 8.6]], 2.5, 22); s.paint(G).loft([[4.6, 5, 7.9], [6.4, 5.7, 8.8], [9.5, 6.1, 9.6], [12.5, 5.7, 9.4], [15, 4.4, 7], [16.4, 3, 4.5]], 2.5, 24);
+  for (const k of [-1, 1]) { s.put(tr(3.6, 4.2 * k, 10.2), rz(0.22 * k)).loft([[-3.5, 1, 2.6], [-2.7, 2.3, 3.7], [0, 3, 4], [2.4, 2.3, 3.6], [3.4, 1, 2.6]], 2.3); for (let i = 0; i < 2; i++) s.put(tr(4, 2.3 * k, 1.6 + i * 2.6)).loft([[-1.1, 0.8, 1.3], [0, 1.7, 2.1], [1.1, 0.8, 1.3]], 2.3, 14); s.put(tr(-3.7, 3.8 * k, 9.4), rz(-0.2 * k)).loft([[-3.6, 1, 2.4], [0, 2.3, 3.6], [3.6, 1, 2.6]], 2.3); s.put(tr(-3.7, 3 * k, 3.6)).loft([[-2.2, 0.8, 1.8], [0, 1.8, 2.7], [2.2, 0.8, 1.8]], 2.3, 14); }
+  s.put().paint(IRON).loft([[13.2, 5, 6.6], [14, 5.7, 7.4], [16, 5.2, 6.3], [17.6, 3.9, 4.6]], 2.3, 22); s.paint(IRON2).loft([[12.2, 1.2, 1.6, -5.6, -5.2], [16, 1.2, 1.6, -5.2, -5.2]], 3, 12); s.paint(IRON).loft([[15.6, 0.32, 0.32, -5.4, -5.2], [23, 0.22, 0.22, -5.4, -5.2]], 2, 8); s.paint([0.25, 1, 0.3, 0, 1]).ball(-5.4, -5.2, 23.4, 0.55, 8);
+  // helmet
+  s.on(2).put().paint(IRON2).loft([[-3, 3.6, 3.9, 0], [0, 4.2, 4.4, 0.2]], 2.2, 18); s.paint(IRON).loft([[-2.4, 3.6, 3.7, 0.6], [-1.4, 4.9, 4.8, 0.4], [1, 5.6, 5.3, 0.1], [4.4, 5.8, 5.5, 0], [6.4, 5.1, 4.9, -0.1], [7.8, 3.5, 3.3, -0.2], [8.5, 1.3, 1.2, -0.2]], 2.2, 24); s.paint(IRON2).loft([[-0.5, 1.6, 3.1, 4], [0.1, 2, 4, 4], [4.7, 2, 4.6, 4], [5.3, 1.6, 3.9, 3.9]], 3, 20); s.paint(VISOR).loft([[0.2, 1.6, 2.4, 4.5], [1.6, 2, 3.4, 4.6], [4.2, 1.9, 4, 4.6], [4.6, 1.6, 3.7, 4.5]], 2.8, 20); s.paint(IRON).loft([[4.7, 1.2, 4.5, 4.6], [5.5, 1.5, 4.5, 4.4], [6.2, 0.8, 3.6, 3.8]], 2.5, 18); s.paint(IRON2); for (const y of [-5.3, 5.3]) s.put(tr(-0.3, y, 2.4), rz(T)).rod(-0.4, 0.4, 1.7, 14);
+  for (const [j, k] of [[3, -1], [6, 1]]) {
+    s.on(j).put(tr(0, -0.9 * k, 0.4), rx(-0.12 * k)).paint(IRON2).loft([[-3.6, 5.3, 5], [-2.6, 6.1, 5.7], [-1.9, 5.9, 5.5]], 2.2, 22); s.paint(IRON).loft([[-2.4, 5.8, 5.4], [-0.4, 6.2, 5.8], [2.2, 5.5, 5.1], [4.2, 3.7, 3.5], [5.3, 1.5, 1.4]], 2.1, 22);
+    s.put().paint(SKIN).loft([[-1, 2.8, 2.7], [-4, 3.5, 3.2, 0.2], [-6.5, 3.2, 3], [-BODY.arm, 2.5, 2.5]], 2, 18); s.on(j + 1); bracer(s, BODY.fore); s.on(j + 2); hand(s, -k, SKIN, SKIN);
+  }
+  const [, a, b] = BODY.leg; for (const [j, k] of [[9, -1], [12, 1]]) {
+    s.on(j).put().paint(G).loft([[1.2, 3.6, 3.2], [-1.6, 4.9, 4.4, 0.2], [-5, 4.9, 4.4, 0.3], [-9, 4.1, 3.8, 0.2], [-a, 3.3, 3.2]], 2.2, 20);
+    s.on(j + 1).put().paint(D).ball(0, 0, 0, 3.2, 14); s.paint(IRON).loft([[-2.2, 1.5, 2.3, 2], [-1, 2.1, 3.3, 2.1], [1.6, 2, 3.2, 2], [2.8, 0.9, 2, 1.7]], 2.3, 18); s.paint(IRON).loft([[-2, 3.1, 3.3, 0], [-2.6, 3.9, 3.9, -0.2], [-5.4, 4.7, 4.4, -0.6], [-8.6, 4.8, 4.8, -0.4], [-b + 2, 4.5, 4.8, 0], [-b + 1.4, 3.8, 4.2, 0]], 2.4, 22); s.paint(IRON2).loft([[-b + 2.6, 4.75, 4.95, 0], [-b + 1.7, 4.7, 4.95, 0]], 2.4, 22);
+    s.on(j + 2).put().paint(IRON).loft([[1.6, 3.2, 3.5, -0.2], [-1, 3.7, 3.8, 0], [-2.4, 3.8, 3.9, 0]], 2.4, 18); s.loft([[-0.2, 2, 2.6, 3], [-1.2, 3.2, 3.4, 3.6], [-2.4, 3.6, 3.7, 3.7]], 2.4, 18); s.paint(IRON2).loft([[-2.2, 5.7, 3.9, 1.7], [-2.9, 5.6, 3.8, 1.7]], 2.8, 20);
+  }
   return s.done();
 }
+export function marineArms() { const s = new Shape(); for (const [j, k] of [[0, 1], [2, -1]]) { s.on(j); bracer(s, BODY.fore); s.on(j + 1); hand(s, k, SKIN, SKIN); } return s.done(); }
 // your own arms: 0 right forearm 1 right hand 2 left forearm 3 left hand
 export function arms(accent) { const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.55).concat(0.35); s.on(0); fore(s, BODY.fore, P); s.on(1); hand(s, 1, Q); s.on(2); fore(s, BODY.fore, P); s.on(3); hand(s, -1, Q); return s.done(); }
 export function gun(name) { const s = new Shape(); s.on(0); GUNS[name](s); return s.done(); }
