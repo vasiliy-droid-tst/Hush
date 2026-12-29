@@ -113,7 +113,7 @@ export class Sim {
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
       const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach);
-      if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + 1; e.at = h; hits.set(h.f, e); }
+      if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
     }
     for (const [o, e] of hits) {

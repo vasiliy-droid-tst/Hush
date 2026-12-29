@@ -7,6 +7,7 @@ Play it: `./play.sh`, then http://localhost:8600
 
 - **Moving:** walking is heard some way off, running about four times as far, crouching not at all. Running uses stamina; empty it and you pant aloud.
 - **Aiming (hold the right mouse button; the Aim button on a phone):** the gun comes up, the view closes in and shots stray far less, but you walk at about a third of the pace and cannot run. The cross in the middle shows how far a shot may stray.
+- **The shotgun** kills with one blast close up; its pellets spread and lose force quickly, so across a room it only stings. The pistol hits just as hard far away.
 - **Changing weapons** takes 0.5 s (fist), 0.8 s (pistol) or 1.1 s (shotgun), longer with a hurt arm. No shooting meanwhile.
 - **Seeing sounds:** marks on a ring round the middle of the screen point to what you hear: steps (white), shots (red), doors and lifts (blue), the rest (gold). Stronger means nearer. Behind a corner they point to the opening the sound comes through.
 - **Crouching:** a third less damage (not to the head), harder to see, doors open quietly.

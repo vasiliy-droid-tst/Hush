@@ -5,7 +5,7 @@ export const STAMINA = { max: 100, run: 16, legs: 2, walk: 9, still: 13, crouch:
 export const WEAPONS = {
   fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320, draw: 0.5 },      // back: from behind it kills
   pistol:  { name: 'Pistol', dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
-  shotgun: { name: 'Shotgun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1 },
+  shotgun: { name: 'Shotgun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
 };
 export const ORDER = ['fist', 'pistol', 'shotgun'];
 export const START = { mag: { pistol: 10, shotgun: 4 }, bullets: 10, shells: 4, medkits: 1, lures: 1, armour: 40 };
@@ -39,6 +39,8 @@ export function stray(f) {
   const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5, move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
   return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0);
 }
+// what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
+export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
 export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)];
 // one blow: takes health and armour, leaves wounds. Returns what it did
 export function strike(f, zone, dmg, { blast = false } = {}) {

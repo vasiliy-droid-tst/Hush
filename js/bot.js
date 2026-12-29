@@ -81,16 +81,24 @@ export class Bot {
     const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), sh = R.has(f, 'shells'), bu = R.has(f, 'bullets'); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
     this.look = Math.atan2(dy, dx) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * (this.part || 0.62)), d) + this.err[1] * sharp * 0.6;
-    const want = sh && (d < 520 || !bu) ? 'shotgun' : bu ? 'pistol' : sh ? 'shotgun' : 'fist', w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
+    const want = sh && (d < (f.weapon === 'shotgun' ? 300 : 210) || !bu) ? 'shotgun' : bu ? 'pistol' : sh ? 'shotgun' : 'fist', w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
     const on = Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.8 : 1);
-    if (f.weapon === 'fist') { const look = this.look; if (d < 60 || S.nav.straight(f, o.x, o.y)) { this.path = null; this.dir = Math.atan2(dy, dx); this.gas = 1; } else { /* a ledge or a wall between: go round */ if (!this.path || S.t - (this.planT || 0) > 2) { this.planT = S.t; this.plan(o.x, o.y); } if (this.path && this.follow(c, dt)) this.path = null; if (d < 300) this.look = look; } c.run = d > 120; if (d < 52 && on) c.firePressed = true; return; }
+    if (f.weapon === 'fist') { this.close(c, dt, o, d); c.run = d > 120; if (d < 52 && on) c.firePressed = true; return; }
+    // only shells left and too far for them: get nearer, out of the line of fire if there is a way round
+    if (f.weapon === 'shotgun' && !bu && d > 330 && !f.busy) { this.close(c, dt, o, d); c.run = f.stamina > 30; return; }
     c.aim = !f.busy && f.mag[f.weapon] > 0 && d > 170;
     if (on && f.cool <= 0 && f.mag[f.weapon] > 0 && (f.aim > 0.8 || !c.aim)) { if (f.weapon === 'shotgun' && d > 700 && bu) c.weapon = 'pistol'; else if (Math.random() < (f.weapon === 'pistol' ? 0.12 : 0.3)) c.firePressed = true; }
-    if (!f.mag[f.weapon]) { if (f.weapon === 'shotgun' && f.mag.pistol && d < 400) c.weapon = 'pistol'; else c.reload = true; }
+    if (!f.mag[f.weapon]) { if (f.weapon === 'shotgun' && f.mag.pistol) c.weapon = 'pistol'; else c.reload = true; }
     // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
-    const a = Math.atan2(dy, dx), near = f.weapon === 'shotgun' ? 230 : 380, go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
+    const a = Math.atan2(dy, dx), near = f.weapon === 'shotgun' ? 140 : 380, go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
     if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; const blind = f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
+  }
+
+  // straight at somebody, or round whatever ledge or wall is between
+  close(c, dt, o, d) {
+    const S = this.sim, f = this.f, look = this.look; if (d < 60 || S.nav.straight(f, o.x, o.y)) { this.path = null; this.dir = Math.atan2(o.y - f.y, o.x - f.x); this.gas = 1; return; }
+    if (!this.path || S.t - (this.planT || 0) > 2) { this.planT = S.t; this.plan(o.x, o.y); } if (this.path && this.follow(c, dt)) this.path = null; if (d < 300) this.look = look;
   }
 
   // ---- walking a planned way
