@@ -1,7 +1,10 @@
-// What you hear. Shots, doors and cries come from Freedoom; steps, breath and the bell are made here. Every noise reaches you
+// What you hear. The weapons are made in voices.js, steps, breath, cries and the bell here; doors, lifts and small things come from Freedoom. Every noise reaches you
 // the way it reaches a hunter: along corridors and through doorways (nav.hear), duller the further it had to go.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const KINDS = { pistol: ['PISTOL', 1], shotgun: ['SHOTGN', 1], open: ['DOROPN', 0.7], close: ['DORCLS', 0.7], shut: ['DORCLS', 0.3], lift: ['PSTART', 0.7], thump: ['PUNCH', 0.8], dry: ['TINK', 0.6], swap: ['WPNUP', 0.35], take: ['ITEMUP', 0.4], tele: ['TELEPT', 0.7], tink: ['TINK', 0.6], saw: ['SAWFUL', 0.55], sawidle: ['SAWIDL', 0.4], double: ['DSHTGN', 1], chain: ['PISTOL', 0.8], rocket: ['RLAUNC', 1], plasma: ['PLASMA', 0.6], boom: ['BAREXP', 1.2], splash: ['FIRXPL', 0.45] };
+import { VOICES, RATE, voice } from './voices.js';
+// the weapons: which voice, how strong
+const ARMS = { pistol: ['pistol', 1], shotgun: ['shotgun', 1], double: ['double', 1], chain: ['chain', 0.8], rocket: ['rocket', 1], plasma: ['plasma', 0.6], saw: ['saw', 0.55], sawidle: ['sawidle', 0.4], boom: ['boom', 1.2], splash: ['splash', 0.45], thump: ['fist', 0.8], dry: ['dry', 0.6], swap: ['swap', 0.35] };
+const KINDS = { open: ['DOROPN', 0.7], close: ['DORCLS', 0.7], shut: ['DORCLS', 0.3], lift: ['PSTART', 0.7], take: ['ITEMUP', 0.4], tele: ['TELEPT', 0.7], tink: ['TINK', 0.6] };
 export class Sound {
   constructor(wad, nav) { this.wad = wad; this.nav = nav; this.buf = new Map(); this.me = null; this.vol = +(localStorage.getItem('hush.vol') ?? 0.8); }
   start() {
@@ -11,7 +14,11 @@ export class Sound {
     this.verb = c.createConvolver(); this.verb.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.55; this.verb.connect(wet); wet.connect(this.head);
     // the hum of the place
     const o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = o2.type = 'sawtooth'; o.frequency.value = 41; o2.frequency.value = 41.6; f.type = 'lowpass'; f.frequency.value = 95; g.gain.value = 0.035; o.connect(f); o2.connect(f); f.connect(g); g.connect(this.head); o.start(); o2.start();
+    const list = Object.keys(VOICES).flatMap(n => [...Array(VOICES[n][0]).keys()].map(v => [n, v])), next = () => { const q = list.shift(); if (q) { this.made(...q); setTimeout(next, 30); } }; setTimeout(next, 200);
   }
+  // the weapons' voices are made while you play, one at a time, or at once when one is needed
+  made(n, v) { const k = n + v; if (!this.buf.has(k)) { const d = voice(n, v), b = this.c.createBuffer(1, d.length, RATE); b.copyToChannel(d, 0); this.buf.set(k, b); } return this.buf.get(k); }
+  arm(n, out, rate = 1, delay = 0) { if (!out) return; const s = this.c.createBufferSource(); this.turn = (this.turn || 0) + 1; s.buffer = this.made(n, this.turn % VOICES[n][0]); s.playbackRate.value = rate; s.connect(out); s.start(this.c.currentTime + delay); }
   volume(v) { this.vol = v; localStorage.setItem('hush.vol', v); if (this.master) this.master.gain.value = v; }
   daze(k) { this.head?.frequency.setTargetAtTime(20000 * Math.pow(0.03, k), this.c.currentTime, 0.15); }
   sample(n) { if (!this.buf.has(n)) { const s = this.wad.sound(n); let b = null; if (s) { b = this.c.createBuffer(1, s.data.length, clamp(s.rate, 8000, 48000)); b.copyToChannel(s.data, 0); } this.buf.set(n, b); } return this.buf.get(n); }
@@ -30,7 +37,8 @@ export class Sound {
   }
   tone(out, f0, f1, dur, gain, { type = 'sine', delay = 0 } = {}) { const c = this.c, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + delay; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05); }
   noise(e) {
-    if (!this.c || this.c.state === 'suspended') return; const k = KINDS[e.kind];
+    if (!this.c || this.c.state === 'suspended') return; const k = KINDS[e.kind], a = ARMS[e.kind];
+    if (a) { const o = this.route(e, a[1] * (e.loud < 200 && e.kind !== 'dry' ? 0.45 : 1)); this.arm(a[0], o, (e.by ? 0.94 + (e.by.id % 3) * 0.04 : 1) * (0.985 + Math.random() * 0.03)); return; }
     if (k) { const o = this.route(e, k[1] * (e.loud < 200 && e.kind !== 'dry' ? 0.45 : 1)); if (!o) return; this.play(k[0], o, e.by ? 0.92 + (e.by.id % 3) * 0.05 : 1); return; }
     if (e.kind === 'step') { const own = e.by === this.me, v = e.loud > 500 ? 1 : e.loud > 100 ? 0.6 : 0.16, o = this.route(e, (own ? 0.55 : 1.5) * v); if (!o) return; this.hiss(o, 0.09, e.loud > 500 ? 420 : 300, 1, { decay: 3 }); this.hiss(o, 0.04, 1900, 0.35, { type: 'bandpass', decay: 4 }); this.tone(o, 210 + Math.random() * 60, 150, 0.07, 0.16, { type: 'triangle' }); if (e.loud > 260 && e.loud < 600) this.hiss(o, 0.22, 700, 0.35, { type: 'bandpass', decay: 1.5, delay: 0.08 }); return; }
     const o = this.route(e, 1); if (!o) return;
@@ -40,10 +48,11 @@ export class Sound {
     if (e.kind === 'die') { this.tone(o, 520, 38, 1.1, 0.3, { type: 'sawtooth' }); this.tone(o, 260, 30, 1.25, 0.22, { type: 'square' }); for (const d of [0.7, 0.82, 1.0]) { this.hiss(o, 0.25, 260, 1.4, { decay: 2.5, delay: d }); this.tone(o, 900 - d * 300, 700, 0.2, 0.12, { type: 'triangle', delay: d }); } }
     if (e.kind === 'land') { this.hiss(o, 0.16, 170, 1.3, { decay: 2.5 }); this.tone(o, 340, 300, 0.12, 0.12, { type: 'triangle' }); }
     if (e.kind === 'breath') { this.hiss(o, 0.42, 1300, 0.5, { type: 'bandpass', q: 1.2, decay: 1, soft: 0.4 }); this.hiss(o, 0.35, 700, 0.55, { type: 'bandpass', q: 1.2, decay: 1.2, soft: 0.3, delay: 0.45 }); }
-    if (e.kind === 'reload') { if (e.by?.weapon === 'double') { this.play('DBOPN', o, 1); this.play('DBLOAD', o, 1, 1.0); this.play('DBCLS', o, 1, 2.1); } else if (e.by?.busy?.each) this.play('DBLOAD', o, 1.5); else { this.hiss(o, 0.05, 2500, 0.6, { type: 'bandpass', q: 3, decay: 4 }); this.play('SGCOCK', o, 1.3, 1.1); } }
+    // (in step with the hands: a hurt arm takes longer)
+    if (e.kind === 'reload') { const T = e.by?.busy?.all || 1.8; if (e.by?.weapon === 'double') { this.arm('tipopen', o); this.arm('shell', o, 1, T * 0.4); this.arm('shell', o, 1.06, T * 0.52); this.arm('tipshut', o, 1, T * 0.81); } else if (e.by?.busy?.each) this.arm('shell', o, 1, T * 0.35); else { this.arm('cellout', o, 1, 0.05); this.arm('cellin', o, 1, T * 0.6); this.arm('charge', o, 1, T * 0.74); } }
     if (e.kind === 'heal' || e.kind === 'search') for (let i = 0; i < 6; i++) this.hiss(o, 0.16, 1500 + Math.random() * 1200, 0.35, { type: 'bandpass', q: 0.8, decay: 1.5, soft: 0.3, delay: i * (e.kind === 'heal' ? 0.5 : 0.45) + Math.random() * 0.1 });
     if (e.kind === 'lure') for (let i = 0; i < 4; i++) this.hiss(o, 0.05, 2600 + Math.random() * 900, 0.9, { type: 'bandpass', q: 5, decay: 4, delay: i * 0.09 });
   }
-  pump() { if (this.c) this.play('SGCOCK', this.route({ by: this.me }, 0.35), 1, 0.35); }
+  pump() { if (this.c) this.arm('slide', this.route({ by: this.me }, 0.35), 1, 0.35); }
   bell() { if (!this.c) return; const o = this.route({ by: this.me }, 1); for (const [f, g, d] of [[98, 0.5, 5], [196.5, 0.3, 4], [294, 0.14, 3], [411, 0.1, 2], [523, 0.05, 1.4]]) this.tone(o, f, f * 0.995, d, g); this.hiss(o, 0.06, 900, 0.3, { decay: 4 }); }
 }
