@@ -5,12 +5,12 @@ Play it: `./play.sh`, then http://localhost:8600
 
 **First version:** one level (Freedoom 2, MAP02), one hunter at a time, played by the computer. No online play yet.
 
-- **Moving:** walking is heard some way off, running about four times as far, crouching not at all. Running uses stamina; empty it and you pant aloud.
+- **Moving:** walking is heard some way off, running about four times as far, crouching not at all. Running uses stamina; empty it and you pant aloud and your hands shake. No shooting while running: press the trigger and you stop, the weapon comes up, then it fires (0.2 to 0.5 s; heavy weapons and hurt arms take longer).
 - **Aiming (hold the right mouse button; the Aim button on a phone):** the gun comes up, the view closes in and shots stray far less, but you walk at about a third of the pace and cannot run. The cross in the middle shows how far a shot may stray.
 - **The scattergun** kills with one blast close up; its pellets spread and lose force quickly, so across a room it only stings. The coil pistol hits just as hard far away.
 - **Changing weapons** takes 0.5 s (fist), 0.8 s (coil pistol) or 1.1 s (scattergun), longer with a hurt arm. No shooting meanwhile.
-- **Seeing sounds:** marks on a ring round the middle of the screen point to what you hear: steps (white), shots (red), doors and lifts (blue), the rest (gold). Stronger means nearer. Behind a corner they point to the opening the sound comes through.
-- **Crouching:** a third less damage (not to the head), harder to see, doors open quietly.
+- **Seeing sounds:** marks on a ring round the middle of the screen point to what you hear: walking (white), running (orange), shots (red), doors and lifts (blue), the rest (gold). Stronger means nearer. Behind a corner they point to the opening the sound comes through.
+- **Crouching:** takes about a third of a second; once down, a third less damage (not to the head), harder to see, doors open quietly.
 - **Peeking (Q/E, at a corner):** only your sight goes round the corner. You cannot be hit there, but you cannot walk or shoot either, and you see less to the sides.
 - **Wounds:** legs slow you and make you limp and bleed; arms make reloading, switching and searching slower; a blow to the head blurs sight and hearing for a while.
 - **Supplies:** everybody starts with the same: coil pistol (20 bullets), scattergun (8 shells), a repair kit, a noise maker, light armour. More only from the fallen: hold F by a wreck, then choose. (With a door beside it: a short tap on F opens the door.)

@@ -43,11 +43,14 @@ export class Sim {
     for (const k of ['cool', 'flash', 'daze', 'winded', 'pain']) f[k] = Math.max(0, f[k] - dt); f.noise = Math.max(0, f.noise - dt * 1500);
     // peeking: only the sight goes round the corner; the body stays, and can neither walk nor shoot
     const peek = c.lean && !f.busy ? this.corner(f, c.lean) : null; f.peek = peek; f.lean += ((peek ? 1 : 0) - f.lean) * Math.min(1, dt * 9); if (peek) f.peekAt = peek; const still = !!peek;
-    let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt * 5, 0, 1); if (Math.abs(want - f.low) < 0.05) f.low = want;
+    let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt / R.DUCK, 0, 1); if (Math.abs(want - f.low) < 0.03) f.low = want;
     // walking, running, stamina
     let fx = clamp(c.fwd || 0, -1, 1), sx = clamp(c.side || 0, -1, 1), n = Math.hypot(fx, sx); if (n > 1) { fx /= n; sx /= n; n = 1; } if (still || n < 0.08) { fx = sx = n = 0; }
     const up = c.aim && !still && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
-    const run = !c.aim && c.run && n > 0.5 && fx > -0.3 && R.canRun(f), gait = !n ? 'still' : run ? 'run' : f.low > 0.5 ? 'crouch' : 'walk'; f.gait = gait;
+    // no shooting while running: a press of the trigger ends the run, and the shot comes when the weapon is up
+    if (c.firePressed && f.carry > 0 && !f.busy) f.wish = 0.7; else f.wish = Math.max(0, f.wish - dt);
+    const run = !c.aim && !c.fire && !f.wish && c.run && n > 0.5 && fx > -0.3 && R.canRun(f), gait = !n ? 'still' : run ? 'run' : f.low > 0.5 ? 'crouch' : 'walk'; f.gait = gait;
+    f.carry = clamp(f.carry + (run ? dt / 0.2 : -dt / R.raise(f)), 0, 1);
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
@@ -86,12 +89,12 @@ export class Sim {
       else if (c.usePressed) this.use(f, c);
       else if (c.use && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
       const w = W[f.weapon], held = c.fire && (w.auto || f.weapon === 'fist'), full = !w.mag || f.mag[f.weapon] > 0;
-      if (!f.busy && f.cool <= 0 && (c.firePressed || (held && full)) && (!w.spin || f.spin >= 1 || !full)) this.fire(f);
+      if (!f.busy && !f.carry && f.cool <= 0 && (c.firePressed || f.wish || (held && full)) && (!w.spin || f.spin >= 1 || !full)) { f.wish = 0; this.fire(f); }
     }
   }
   // the chaingun has to turn before it fires; the saw hums as long as it is in the hands
   engines(f, c, dt) {
-    const w = R.WEAPONS[f.weapon], on = !!w.spin && c.fire && !f.busy && !f.peek && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.spin || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
+    const w = R.WEAPONS[f.weapon], on = !!w.spin && c.fire && !f.busy && !f.carry && !f.peek && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.spin || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
     if (!on && !(w.idle && !f.busy && f.mag[f.weapon] > 0 && f.cool <= 0)) { f.hum = 0; return; } if ((f.hum = (f.hum || 0) - dt) > 0) return; f.hum = on ? 0.3 : 0.45; this.noise(f.x, f.y, f.z + 40, on ? R.LOUD.spin : w.idle, on ? 'spin' : 'sawidle', f);
   }
   apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 32 && d > 0.01) this.level.move(f, dx / d * (32 - d), dy / d * (32 - d), tallOf(f)); } }

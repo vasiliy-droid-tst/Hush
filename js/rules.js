@@ -14,7 +14,7 @@ export const WEAPONS = {
   plasma:  { name: 'Arc rifle', special: true, dmg: 21, every: 0.12, auto: true, mag: 30, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '30 fast glowing shots. They light up the room, and you.' },
   // light: how little moving spoils the aim (1: like a rifle, less: easier); jolt: how the view jumps with each shot [side, up]
   smg:     { name: 'Repeater', special: true, dmg: 13, every: 0.075, auto: true, mag: 25, ammo: 'bullets', reload: 1.5, more: { bullets: 15 }, light: 0.35, climb: 0.025, jolt: [0.007, 0.002], spread: 0.05, aimed: 0.024, zoom: 0.8, loud: 1700, draw: 0.6, full: 220, weak: 620, least: 0.3, about: 'Small and very fast. Quick to draw, steady while you walk, not as loud as the rest. Weak across a hall. Shares bullets with the pistol; 15 more.' },
-  rifle:   { name: 'Battle rifle', special: true, dmg: 27, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.09, jolt: [0.009, 0.011], spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
+  rifle:   { name: 'Battle rifle', special: true, dmg: 25, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.09, jolt: [0.009, 0.011], spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
 };
 export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle'];       // (sent by number online: only add at the end)
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
@@ -28,6 +28,9 @@ export const MOST = { bullets: 40, shells: 16, medkits: 2, lures: 3, armour: 40 
 export const AIM = { up: 0.25, pace: 0.38, hush: 0.5 };
 // changing weapons: half the time the old one goes down, half the new one comes up (draw: how long that new one takes)
 export const switchTime = (f, to) => WEAPONS[to].draw * slow(f);
+// after running the weapon has to come up before it can shoot: heavier ones take longer, a hurt arm too. DUCK: seconds to go down or up
+export const raise = f => 0.32 * WEAPONS[f.weapon].draw * slow(f);
+export const DUCK = 0.38;
 export const SEARCH = 3, HEAL = 3.2, HEALS = 60;
 export const HIT = { head: 2, body: 1, armL: 0.6, armR: 0.6, legL: 0.6, legR: 0.6 };
 export const CROUCH = 2 / 3;              // what gets through to a crouching body (not to the head, not from blasts)
@@ -41,7 +44,7 @@ export const BELL = { after: 240, every: 15 };      // nobody found the other fo
 
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
-  weapon: 'shotgun', special: null, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
+  weapon: 'shotgun', special: null, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
   cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
@@ -51,7 +54,7 @@ export const canRun = f => !f.winded && hurtLegs(f) < 2 && f.low < 0.3 && !f.bus
 // how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
 export function stray(f) {
   const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5 * (w.light ?? 1), move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
-  return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0);
+  return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0) + (f.winded ? 0.022 : 0);       // (out of breath: the hands shake, aimed or not)
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
@@ -59,7 +62,7 @@ export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)];
 // one blow: takes health and armour, leaves wounds. Returns what it did
 export function strike(f, zone, dmg, { blast = false } = {}) {
   if (f.dead) return null; let d = dmg * (HIT[zone] ?? 1);
-  if (f.low > 0.6 && zone !== 'head' && !blast) d *= CROUCH;
+  if (f.low > 0.9 && zone !== 'head' && !blast) d *= CROUCH;
   if (zone === 'body' && f.armour > 0) { const a = Math.min(f.armour, d * ARMOUR); f.armour -= a; d -= a; }
   f.hp -= d; const before = (f.wounds[zone] ?? 0) >= WOUND; if (zone in f.wounds) f.wounds[zone] += d; if (zone === 'head') f.daze = DAZE;
   if (f.hp <= 0) { f.hp = 0; f.dead = true; }
