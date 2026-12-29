@@ -136,7 +136,7 @@ function tick(c) {
   if (panel?.kind === 'loot' && !me.looting) shut(); if (panel && c.firePressed && panel.kind === 'loot') shut(); if (nextIn > 0 && !me.dead && (nextIn -= STEP) <= 0) { hunter(); say('Another hunter has come in. Somewhere.'); }
 }
 // ---- robots and weapons as they stand this moment
-const PAINT = [[0.1, 0.27, 0.32], [0.68, 0.2, 0.03], [0.55, 0.42, 0.06], [0.4, 0.05, 0.05], [0.24, 0.3, 0.1], [0.3, 0.32, 0.36]], SUIT = [[0.09, 0.3, 0.06], [0.42, 0.045, 0.03], [0.3, 0.17, 0.07], [0.13, 0.14, 0.3], [0.4, 0.3, 0.05], [0.2, 0.21, 0.23]], moods = new WeakMap(); let looks = localStorage.getItem('hush.looks') || 'robot';
+const PAINT = [[0.1, 0.27, 0.32], [0.68, 0.2, 0.03], [0.55, 0.42, 0.06], [0.4, 0.05, 0.05], [0.24, 0.3, 0.1], [0.3, 0.32, 0.36]], moods = new WeakMap(); let looks = localStorage.getItem('hush.looks'); if (!['robot', 'scout', 'both'].includes(looks)) looks = 'robot'; const slender = c => looks === 'scout' || (looks === 'both' && c % 2 === 1);
 const mood = f => { let m = moods.get(f); if (!m) moods.set(f, m = { go: 0, run: 0, way: 0, ready: 0, s: 9, turn: 0, kick: 0, cut: 9 }); return m; };
 const shotOf = f => ({ q: f.busy?.k === 'reload' ? 1 - f.busy.t / f.busy.all : -1, mag: f.mag[f.weapon] ?? 1, t: now });
 function robot(f, dt) {
@@ -144,7 +144,7 @@ function robot(f, dt) {
   m.s += dt; m.turn += f.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * 6); const alert = f.aim > 0.1 || m.s < 2.5 || f.cool > 0 || online() || bots.some(b => b.f === f && b.state !== 'patrol'); m.ready += ((alert ? 1 : 0) - m.ready) * Math.min(1, dt * 6);
   const b = f.busy, light = sim.lightAt(f), glow = f.dead ? Math.max(0, 1 - f.deadT) * (Math.sin(now * 60) > 0 ? 1 : 0.2) : 1 - 0.7 * f.low;
   const p = robotPose({ x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.dead ? 0 : f.pitch, low: f.low, phase: f.phase, go: m.go, run: m.run, way: m.way, weapon: f.weapon, ready: m.ready, aim: f.aim, kick: m.kick, hurt: f.pain > 0 ? f.pain * 4 : 0, s: m.s, turn: m.turn, cut: m.s < 0.15, ...shotOf(f), swap: b?.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : 0, dead: f.dead ? f.deadT : -1, fall: (f.hitFrom ?? f.yaw) + Math.PI, limp: [f.wounds.legR >= R.WOUND, f.wounds.legL >= R.WOUND], ground: (x, y) => level.sectorAt(x, y).floor });
-  const c = f.color ?? 1, out = [{ mesh: looks === 'marine' ? view.mesh('marine' + c, () => M.marine(SUIT[c])) : view.mesh('robot' + c, () => M.robot(PAINT[c])), joints: p.body, light, glow }]; if (p.gun) out.push({ mesh: view.mesh(f.weapon, () => M.gun(f.weapon)), joints: p.gun, light, glow: f.weapon === 'plasma' && f.mag.plasma < 1 ? 0.1 : 1 }); return out;
+  const c = f.color ?? 1, out = [{ mesh: slender(c) ? view.mesh('scout' + c, () => M.scout(PAINT[c])) : view.mesh('robot' + c, () => M.robot(PAINT[c])), joints: p.body, light, glow }]; if (p.gun) out.push({ mesh: view.mesh(f.weapon, () => M.gun(f.weapon)), joints: p.gun, light, glow: f.weapon === 'plasma' && f.mag.plasma < 1 ? 0.1 : 1 }); return out;
 }
 let now = 0;
 function hand(dt, cam) {
@@ -152,7 +152,7 @@ function hand(dt, cam) {
   m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' ? 12 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0)));
   sway[0] += (Math.max(-1.2, Math.min(1.2, (input.yaw - sway[2]) * 14)) - sway[0]) * Math.min(1, dt * 9); sway[1] += (Math.max(-0.8, Math.min(0.8, (input.pitch - sway[3]) * 10)) - sway[1]) * Math.min(1, dt * 9); sway[2] = input.yaw; sway[3] = input.pitch;
   const p = firstPerson(w, C, { side: { left: -1, middle: 0 }[held.side] ?? 1, small: held.small ? 1 : 0, tall: high(), up: me.aim, lift, bx: Math.sin(a) * 0.55 * g - sway[0], bz: -Math.abs(Math.cos(a)) * 0.5 * g + Math.sin(now * 1.6) * 0.07 + sway[1], kick: m.kick, s: shotT, turn: m.turn, cut: shotT < 0.15, ...shotOf(me) }), light = Math.min(255, sim.lightAt(me) + 14);
-  const list = held.side === 'hidden' || (!held.hands && p.gun) ? [] : [{ mesh: looks === 'marine' ? view.mesh('marineArms', M.marineArms) : view.mesh('arms' + (me.color || 0), () => M.arms(PAINT[me.color || 0])), joints: p.arms, light }]; if (p.gun && held.side !== 'hidden') list.push({ mesh: view.mesh(w, () => M.gun(w)), joints: p.gun, light, glow: w === 'plasma' ? 0.15 + 0.85 * Math.min(1, me.mag.plasma / 8) : 1 }); return { list, lens: 0.577 - 0.1 * me.aim + 0.1 * high() };
+  const list = held.side === 'hidden' || (!held.hands && p.gun) ? [] : [{ mesh: slender(me.color || 0) ? view.mesh('scoutArms' + (me.color || 0), () => M.scoutArms(PAINT[me.color || 0])) : view.mesh('arms' + (me.color || 0), () => M.arms(PAINT[me.color || 0])), joints: p.arms, light }]; if (p.gun && held.side !== 'hidden') list.push({ mesh: view.mesh(w, () => M.gun(w)), joints: p.gun, light, glow: w === 'plasma' ? 0.15 + 0.85 * Math.min(1, me.mag.plasma / 8) : 1 }); return { list, lens: 0.577 - 0.1 * me.aim + 0.1 * high() };
 }
 // how the weapon is shown (menu): right, left, middle, hidden; small; with hands or, as here from the start, the weapon alone
 const held = { side: localStorage.getItem('hush.side') || 'right', small: localStorage.getItem('hush.small') === '1', hands: localStorage.getItem('hush.hands') === '1' };

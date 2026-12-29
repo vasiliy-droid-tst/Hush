@@ -18,7 +18,7 @@ Play it: `./play.sh`, then http://localhost:8600
 - **Medkit:** health, or arms and legs. Not both.
 - **With friends:** one makes a game and passes on the 4-letter code, up to 5 others join. One life per round; the last one standing wins it. Computer hunters (0 to 4, the host chooses) fight everybody. Once down you watch the others. The host's PC runs the game: if it leaves, the game ends. The free PeerJS server only introduces the players, as in Catacombs.
 - **Your weapon on the screen (menu):** on the right, left, in the middle or not at all; small; with or without your hands. Aiming with the right button: hold it, or click on and off.
-- **Looks:** robots, or Freedoom's marine in 3D (menu; only for your own screen).
+- **Looks:** heavy robots, scouts, or some of each (menu; only for your own screen; both are equally easy to hit).
 - **Robots:** everybody is a humanoid robot, each hunter in its own paint. You see which weapon it really holds, whether it is reloading, and it limps on a damaged leg. A badly damaged one gives off sparks. Visors glow, but dimmer when crouched.
 - **The bell:** after four minutes without a fight it gives away roughly where everybody is.
 
