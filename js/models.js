@@ -121,9 +121,11 @@ export function marine(suit = [0.09, 0.3, 0.06]) {
   }
   return s.done();
 }
-export function marineArms() { const s = new Shape(); for (const [j, k] of [[0, 1], [2, -1]]) { s.on(j); bracer(s, BODY.fore); s.on(j + 1); hand(s, k, SKIN, SKIN); } return s.done(); }
-// your own arms: 0 right forearm 1 right hand 2 left forearm 3 left hand
-export function arms(accent) { const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.55).concat(0.35); s.on(0); fore(s, BODY.fore, P); s.on(1); hand(s, 1, Q); s.on(2); fore(s, BODY.fore, P); s.on(3); hand(s, -1, Q); return s.done(); }
+// your own arms: 0 right forearm 1 hand, 2 left forearm 3 hand, 4 and 5 upper arms (hanging from the elbow towards the shoulder);
+// slimmer than on the figures, so that they do not fill the picture
+const SLIM = 0.74, slim = v => { for (let i = 0; i < v.length; i += 12) if (v[i + 11] !== 1 && v[i + 11] !== 3) { v[i] *= SLIM; v[i + 1] *= SLIM; } return v; };
+export function marineArms() { const s = new Shape(); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); bracer(s, BODY.fore); s.on(j + 1); hand(s, k, SKIN, SKIN); s.on(u).paint(SKIN).loft([[0, 2.6, 2.6], [-5, 3.4, 3.2], [-26, 3.6, 3.4]], 2, 16); } return slim(s.done()); }
+export function arms(accent) { const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.55).concat(0.35); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); fore(s, BODY.fore, P); s.on(j + 1); hand(s, k, Q); s.on(u).paint(DARK).loft([[0, 1.3, 1.3], [-26, 1.8, 1.8]], 2.2, 14); s.paint(P).loft([[-2, 1.7, 1.6], [-2.6, 2.1, 2], [-6, 2.3, 2.2], [-26, 2.4, 2.3]], 2.6); } return slim(s.done()); }
 export function gun(name) { const s = new Shape(); s.on(0); GUNS[name](s); return s.done(); }
 export const GUNNAMES = Object.keys(GUNS);
 // a rocket in the air (its middle at 0), and the noise maker

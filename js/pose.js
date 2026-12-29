@@ -1,5 +1,5 @@
 // How robots stand, walk, hold, reload and fall, and how a weapon's parts move: numbers in, joint matrices out. (No screen needed.)
-import { mul, tr, rx, ry, rz, sc, all, at, sub3, add3, limb, bend, basis } from './shape.js';
+import { mul, tr, rx, ry, rz, sc, all, at, sub3, add3, dot3, limb, bend, basis } from './shape.js';
 import { BODY as B, HELD, HINGE } from './models.js';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => { k = clamp(k); return k * k * (3 - 2 * k); };
 const NONE = sc(0.0001), dirOf = (m, v) => sub3(at(m, ...v), at(m, 0, 0, 0));
@@ -32,7 +32,7 @@ const WRIST = [-1.6, 0, 0];
 
 // your own view. C: the eye (x forward, y left, z up). v: { up (aimed), lift (lowered), bx, bz (swing), kick, … as in gunJoints }. Returns { gun, arms }
 export function firstPerson(name, C, v) {
-  const h = HELD[name], u = ease(v.up || 0), low = v.lift || 0; let p = mix(h.hip, h.sight ? [h.eye, -(h.side || 0), -h.sight] : h.hip, u), k = (v.kick || 0) * (h.kick || 0);
+  const h = HELD[name], u = ease(v.up || 0), low = v.lift || 0; const hip = [h.hip[0], h.hip[1], h.hip[2] - (v.tall || 0) * 5]; let p = mix(hip, h.sight ? [h.eye, -(h.side || 0), -h.sight] : hip, u), k = (v.kick || 0) * (h.kick || 0);
   const q = v.q ?? -1, tilt = q < 0 ? 0 : Math.sin(clamp(q) * Math.PI) * (name === 'shotgun' ? 0.7 : 1), shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
   p = [p[0] - k * 0.75 - low * 2 - tilt * 1.5, p[1] + v.bx * (1 - 0.85 * u) + tilt * 1.6, p[2] + v.bz * (1 - 0.85 * u) - low * 13 + k * 0.12 + tilt * 1.4 + shake];
   if (name === 'fist') {
@@ -40,7 +40,12 @@ export function firstPerson(name, C, v) {
   }
   const G = all(C, tr(...p), rz((h.turn || 0.035) * (1 - u) + tilt * 0.16), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75 - tilt * (name === 'double' ? 0.12 : 0.3)), rx(-tilt * (name === 'double' ? 0.15 : 0.55))), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l) };
 }
-function limbs(C, R, L) { const f = dirOf(C, [0, 0, 1]), one = (H, rest) => { const w = at(H, ...WRIST), e0 = at(C, ...rest), d = sub3(e0, w), n = Math.hypot(...d) || 1, e = add3(w, d, (B.fore - 0.6) / n); return limb(e, w, f); }; return [one(R, [-3, -9.5, -15]), R, ...(L ? [one(L, [1, 9, -17]), L] : [NONE, NONE])]; }
+// forearms go steeply down, close under the weapon; the upper arms run from the elbows to shoulders below and behind the eye,
+// so that an arm always leaves the picture and never just ends (joints: forearm, hand, forearm, hand, two upper arms)
+function limbs(C, R, L) {
+  const f = dirOf(C, [0, 0, 1]), one = (H, side) => { const w = at(H, ...WRIST), l = at(C, 0, 0, 0), k = d => dot3(sub3(w, l), dirOf(C, d)), e0 = at(C, k([1, 0, 0]) - 7, k([0, 1, 0]) + side * 1.6, k([0, 0, 1]) - 11), d = sub3(e0, w), n = Math.hypot(...d) || 1, e = add3(w, d, (B.fore - 0.6) / n); return [limb(e, w, f), limb(e, at(C, -9, side * 8, -26), f)]; };
+  const r = one(R, -1), q = L ? one(L, 1) : [NONE, NONE]; return [r[0], R, q[0], L || NONE, r[1], q[1]];
+}
 
 // a whole robot. o: { x, y, z, yaw, pitch, low, phase, go (0..1 how much it walks), way (towards where, seen from the front), run, weapon, ready (0 relaxed .. 1), aim, kick, dead (seconds, or -1), fall (the way it falls), limp: [right, left], ground(x, y) }
 const CARRY = { pistol: [11, -2.6, -2.5], shotgun: [6.5, -4.6, -4.5], double: [6.5, -4.6, -4.5], chain: [6, -5.5, -11], rocket: [2.5, -7.4, -0.8], plasma: [7, -4.6, -4], saw: [11, -4, -7] };
