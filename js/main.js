@@ -1,0 +1,98 @@
+// Hush: the page itself: loads the level, runs the hunt, shows it.
+import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Sim, eyeOf } from './sim.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js';
+const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', medkits: 'Medkit', lures: 'Noise maker', armour: 'Armour' };
+const NEXT = 20;                         // seconds until another hunter comes in
+let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, bob = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; const smooth = new Smooth(), walked = new Map();
+document.body.classList.toggle('touch', isTouch());
+
+async function load() {
+  const r = await fetch('data/map02.wad', { cache: 'no-cache' }); if (!r.ok) throw new Error('The level could not be loaded.');
+  wad = new Wad(await r.arrayBuffer()); level = new Level(wad.level('MAP02')); nav = new Nav(level); view = new View($('c'), wad, level); sound = new Sound(wad, nav); input = new Input($('c'), $);
+  input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch()) pause(); };
+  const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
+  opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
+  begin(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
+}
+const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('best').textContent = b ? `Best: ${b} hunter${b > 1 ? 's' : ''} in one life` : ''; };
+
+function begin() {
+  for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true;
+  sim = new Sim(level, nav); sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; walked.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; hunter();
+}
+// each hunter that comes sees and shoots a little better than the last
+function hunter() { const f = sim.add('Hunter', sim.farStart()), n = Math.min(6, me.kills); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05 })); }
+function go() { if (over) begin(); sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) $('c').requestPointerLock?.(); else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
+function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over ? 'Hunt again' : 'Go on'; document.exitPointerLock?.(); best(); }
+
+function say(t) { const p = document.createElement('p'); p.textContent = t; $('log').prepend(p); while ($('log').children.length > 4) $('log').lastChild.remove(); setTimeout(() => { p.style.opacity = 0; }, 4500); setTimeout(() => p.remove(), 5600); }
+const PART = { head: 'head', body: 'body', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' };
+function event(e) {
+  if (e.t === 'noise') { sound.noise(e); return; }
+  if (e.t === 'puff') fx.push({ pic: 'PUFF', x: e.x, y: e.y, z: e.z, t: 0 });
+  if (e.t === 'hit') { fx.push({ pic: 'BLUD', x: e.x, y: e.y, z: e.z, t: 0, last: 2 }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is hurt.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You hurt their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
+  if (e.t === 'fire' && e.f === me) { shotT = 0; if (e.w === 'shotgun') sound.pump(); }
+  if (e.t === 'took' && e.f === me) say(`+${e.n} ${NAMES[e.what].toLowerCase()}`);
+  if (e.t === 'healed' && e.f === me) say(e.what === 'limbs' ? 'Arms and legs treated.' : 'You feel better.');
+  if (e.t === 'searched' && e.f === me) loot(e.body);
+  if (e.t === 'bell') { sound.bell(); const o = e.who.find(w => w.id !== me.id); if (o) { bellShow = 6; bellDir = Math.atan2(o.y - me.y, o.x - me.x); } }
+  if (e.t === 'dead') {
+    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(`The hunter got you${e.zone === 'head' ? ' in the head' : ''}. You brought down ${me.kills}.`); }, 2600); }
+    else { say('The hunter is down. Search the body before the next one comes.'); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
+  }
+}
+
+function key(k) {
+  if (k === 'Pause') { pause(); return; } if (!play || me.dead) return;
+  if (panel) { const n = +(/^(?:Digit|Numpad)(\d)$/.exec(k)?.[1] || 0); if (n && panel.pick[n - 1]) { panel.pick[n - 1](); return; } if (k === 'KeyH' && panel.kind === 'heal') { shut(); return; } }
+  if (k === 'KeyH') { heal(); return; }
+  const i = { Digit1: 0, Digit2: 1, Digit3: 2 }[k]; if (i !== undefined) order.weapon = R.ORDER[i]; if (k === 'Next' || k === 'Prev') order.weapon = R.ORDER[(R.ORDER.indexOf(me.busy?.k === 'swap' ? me.busy.to : me.weapon) + (k === 'Next' ? 1 : 2)) % 3];
+}
+function show(kind, title, rows) { panel = { kind, pick: rows.map(r => r.off ? () => {} : r.go) }; const el = $('panel'); el.innerHTML = ''; const h = document.createElement('h3'); h.textContent = title; el.append(h); rows.forEach((r, i) => { const b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = (isTouch() ? '' : `${i + 1}  `) + r.text; c.textContent = r.n ?? ''; b.append(a, c); b.disabled = !!r.off; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!r.off) r.go(); }; el.append(b); }); el.style.display = 'block'; }
+function shut() { panel = null; $('panel').style.display = 'none'; }
+function heal() { if (me.medkits < 1) { say('No medkit.'); return; } const w = R.hurtArms(me) + R.hurtLegs(me); show('heal', 'Use the medkit on', [{ text: 'Health', n: `+${R.HEALS}`, off: me.hp >= 100, go: () => { order.heal = 'health'; shut(); } }, { text: 'Arms and legs', n: w ? 'hurt' : 'unhurt', off: !w, go: () => { order.heal = 'limbs'; shut(); } }, { text: 'Keep it', go: shut }]); }
+function loot(b) { const rows = Object.keys(R.MOST).filter(k => Math.floor(R.has(b, k)) > 0).map(k => { const full = me[k] >= R.MOST[k]; return { text: NAMES[k] + (full ? ' (you are full)' : ''), n: Math.floor(R.has(b, k)), off: full, go: () => { order.take = k; setTimeout(() => { if (me.looting === b) loot(b); }, 40); } }; }); if (!rows.length) { say('Nothing left on this body.'); order.done = true; shut(); return; } show('loot', 'The body carries', [...rows, { text: 'Take everything', go: () => { order.take = 'all'; order.later = true; shut(); } }, { text: 'Leave it', go: () => { order.done = true; shut(); } }]); }
+
+// ---- every picture
+function frame(now) {
+  requestAnimationFrame(frame); const ms = now - last, dt = Math.min(0.1, ms / 1000); last = now; if (play && smooth.frame(ms)) view.sharp = smooth.k;
+  if (play) { left += dt; let c = null; while (left >= STEP) { left -= STEP; c = input.command(); Object.assign(c, order); order = {}; if (panel) c.firePressed = c.firePressed && panel.kind !== 'heal'; tick(c); } }
+  draw(dt);
+}
+function tick(c) {
+  const cmds = new Map([[me, c]]); for (const b of bots) cmds.set(b.f, b.think(STEP)); sim.step(STEP, cmds); if (Math.abs(me.yaw - input.yaw) > 0.5) input.yaw = me.yaw;      // (the teleporter turns you)
+  if (panel?.kind === 'loot' && !me.looting) shut(); if (panel && c.firePressed && panel.kind === 'loot') shut(); if (nextIn > 0 && !me.dead && (nextIn -= STEP) <= 0) { hunter(); say('Another hunter has come in. Somewhere.'); }
+}
+const FRAME = f => { if (f.dead) return 'HIJKLMN'[Math.min(6, f.deadT / 0.13 | 0)]; if (f.flash > 0) return 'F'; if (f.pain > 0) return 'G'; const w = walked.get(f); if (f.speed > 12 && w) return 'ABCD'[(w.d / 17 | 0) % 4]; return f.cool > 0 ? 'E' : 'A'; };
+function hand(dt) {
+  const w = me.weapon, s = shotT, light = Math.min(255, sim.lightAt(me) + (me.flash > 0 ? 90 : 0)); let pics;
+  if (w === 'fist') pics = [[s < 0.09 ? 'PUNGB0' : s < 0.2 ? 'PUNGC0' : s < 0.32 ? 'PUNGD0' : s < 0.42 ? 'PUNGC0' : s < 0.5 ? 'PUNGB0' : 'PUNGA0']];
+  else if (w === 'pistol') pics = [[s < 0.07 ? 'PISGB0' : s < 0.16 ? 'PISGC0' : 'PISGA0'], ...(s < 0.07 ? [['PISFA0', true]] : [])];
+  else pics = [[s < 0.35 ? 'SHTGA0' : s < 0.45 ? 'SHTGB0' : s < 0.56 ? 'SHTGC0' : s < 0.72 ? 'SHTGD0' : s < 0.84 ? 'SHTGC0' : s < 0.94 ? 'SHTGB0' : 'SHTGA0'], ...(s < 0.06 ? [['SHTFA0', true]] : s < 0.12 ? [['SHTFB0', true]] : [])];
+  // down while the hands are busy, or while peeking
+  const b = me.busy, want = me.dead ? 1 : b ? (b.k === 'swap' ? 1 : b.k === 'reload' ? 0.55 : 1) : me.lean > 0.3 ? 0.8 : 0; lift += (want - lift) * Math.min(1, dt * 11); const g = Math.min(1, me.speed / 120);
+  return { pics, light, x: Math.sin(bob) * 7 * g, y: Math.abs(Math.cos(bob)) * 5 * g + lift * 100 + (b?.k === 'reload' ? Math.sin(b.t * 14) * 4 : 0) + (s < 0.1 && w !== 'fist' ? 6 : 0) };
+}
+function draw(dt) {
+  shotT += dt; for (const f of sim.fighters) { const w = walked.get(f) || { d: 0, x: f.x, y: f.y }; w.d += Math.min(40, Math.hypot(f.x - w.x, f.y - w.y)); w.x = f.x; w.y = f.y; walked.set(f, w); }
+  bob += me.speed * dt / 62 * Math.PI; const want = me.dead ? me.z + 12 : eyeOf(me) + Math.sin(bob * 2) * 1.6 * Math.min(1, me.speed / 120) * (1 - me.low * 0.5); camZ = Math.abs(want - camZ) > 70 ? want : camZ + (want - camZ) * Math.min(1, dt * (me.dead ? 4 : 16));
+  const k = me.lean, P = me.peekAt || me, limp = R.hurtLegs(me) && me.speed > 20 ? Math.sin(bob) * 0.02 : 0, side = k > 0.01 ? Math.sign((P.x - me.x) * Math.sin(me.yaw) - (P.y - me.y) * Math.cos(me.yaw)) : 0, wide = Math.PI / 2 * 1.02;
+  view.flash.fill(0); let n = 0; for (const f of sim.fighters) if (f.flash > 0 && n < 4) { view.flash.set([f.x + Math.cos(f.yaw) * 26, f.y + Math.sin(f.yaw) * 26, eyeOf(f) - 4, 1.1 * f.flash / 0.12], n * 4); n++; }
+  for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < 0.07 * ((o.last ?? 3) + 1));
+  const cam = { x: me.x + (P.x - me.x) * k, y: me.y + (P.y - me.y) * k, z: camZ, yaw: play ? input.yaw : me.yaw, pitch: play && !me.dead ? input.pitch : me.pitch * (me.dead ? 0 : 1), roll: me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide * (1 - 0.3 * k) };
+  input.k = 1 - 0.35 * k; view.draw(cam, dt, { people: sim.fighters.filter(f => f !== me).map(f => ({ f, frame: FRAME(f), dye: 176 })), blood: sim.blood, fx, lures: sim.lures, hand: me.dead ? null : hand(dt) }); if (play) hud(dt);
+}
+const text = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+function hud(dt) {
+  red = Math.max(0, red - dt * 0.9); $('red').style.opacity = Math.max(red, me.hp < 30 ? 0.35 : 0); const dz = Math.min(1, me.daze / 2.5); $('dark').style.opacity = Math.max(dz, me.lean * 0.55); $('c').style.filter = dz > 0.02 ? `blur(${(dz * 3.2).toFixed(1)}px)` : ''; if (dz !== hud.dz) { hud.dz = dz; sound.daze(dz); }
+  text('hp', String(Math.ceil(me.hp))); $('hp').className = me.hp < 35 ? 'low' : ''; text('arm', me.armour > 0.5 ? `Armour ${Math.ceil(me.armour)}` : 'No armour'); const w = R.WEAPONS[me.weapon]; text('mag', w.mag ? String(me.mag[me.weapon]) : '–'); text('rest', w.mag ? `${w.name}, ${me[w.ammo]} more` : w.name); text('bag', `Medkits ${me.medkits}, noise makers ${me.lures}`);
+  for (const e of $('man').children) { const z = e.dataset.z, h = z === 'head' ? me.daze > 0 : z === 'body' ? me.hp < 35 : me.wounds[z] >= R.WOUND; e.setAttribute('class', h ? 'hurt' : ''); }
+  $('ringV').style.strokeDasharray = `${me.stamina} 100`; $('ring').setAttribute('class', me.winded || me.stamina < 20 ? 'low' : ''); $('ring').style.opacity = me.stamina > 99 ? 0 : 1; $('dot').className = me.lean > 0.3 || me.dead ? 'off' : '';
+  const s = R.shown(me, sim.lightAt(me)); $('seen').style.transform = `scaleX(${s.toFixed(2)})`; $('heard').style.transform = `scaleX(${Math.min(1, Math.sqrt(me.noise / 2300)).toFixed(2)})`;
+  const b = me.busy; $('bar').style.opacity = b && b.k !== 'swap' ? 1 : 0; if (b && b.k !== 'swap') { $('bar').firstChild.style.transform = `scaleX(${(1 - b.t / b.all).toFixed(3)})`; $('bar').lastChild.textContent = { reload: 'Reloading', heal: 'Using the medkit', search: 'Searching' }[b.k]; }
+  text('score', `Hunters down: ${me.kills}` + (nextIn > 0 ? `\nThe next one in ${Math.ceil(nextIn)} s` : '')); $('score').style.whiteSpace = 'pre-line';
+  // what is at hand
+  if ((peekT -= dt) <= 0) { peekT = 0.15; const free = !me.busy && !me.dead; peekL = free && !!sim.corner(me, -1); peekR = free && !!sim.corner(me, 1); const body = sim.bodyNear(me), door = !body && level.reach(me, me.yaw), t = isTouch(); hud.use = me.dead ? '' : body && !me.looting ? 'Search' : door ? 'Open' : ''; text('hint', t || me.busy || panel || me.dead ? '' : [body ? 'Hold F: search the body' : door ? (me.low > 0.5 ? 'F: open quietly' : 'F: open') : '', peekL && !me.lean ? 'Q: peek left' : '', peekR && !me.lean ? 'E: peek right' : ''].filter(Boolean).join('     ')); if (t) { const keep = input.lean; $('bPeekL').style.display = peekL || keep < 0 ? 'block' : 'none'; $('bPeekR').style.display = peekR || keep > 0 ? 'block' : 'none'; $('bUse').style.display = hud.use || input.useHeld ? 'block' : 'none'; if (hud.use) text('bUse', hud.use); } }
+  bellShow -= dt; $('bellAt').style.opacity = bellShow > 0 ? 1 : 0; $('bellAt').firstChild.style.transform = `rotate(${(input.yaw - bellDir).toFixed(3)}rad)`;
+}
+window.__hush = { get sim() { return sim; }, get me() { return me; }, get bots() { return bots; }, set bots(v) { bots = v; }, get view() { return view; }, get input() { return input; }, get level() { return level; }, get nav() { return nav; }, get play() { return play; }, go, tick, draw, key, R, order: o => Object.assign(order, o) };
+load().catch(e => { $('go').textContent = 'It did not start'; $('sub').textContent = e.message; console.error(e); });

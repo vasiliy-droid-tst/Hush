@@ -1,0 +1,120 @@
+// A hunter played by the computer. It knows only what it sees and hears: light, noise and walls count for it as for you.
+import * as R from './rules.js';
+import { TALL } from './level.js';
+import { eyeOf, tallOf, wrap } from './sim.js';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
+export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
+
+export class Bot {
+  constructor(sim, f, skill = {}) {
+    this.sim = sim; this.f = f; this.k = { ...SKILL, ...skill }; this.state = 'patrol'; this.t = 0; this.wait = 1; this.path = null; this.aware = new Map(); this.foe = null; this.last = null; this.look = f.yaw; this.pitch = 0; this.sense = 0; this.locked = 0; this.err = [0, 0]; this.errT = 0; this.stuck = 0; this.press = 0;
+    this.ear = e => this.hears(e); sim.on(this.ear);
+  }
+  hears(e) {
+    const f = this.f, S = this.sim; if (f.dead) return;
+    if (e.t === 'bell') { const o = e.who.find(w => w.id !== f.id); if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
+    if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
+    if (e.t !== 'noise' || e.by === f) return;
+    if (Math.hypot(e.x - f.x, e.y - f.y) > e.loud) return;
+    const h = S.nav.hear(e.x, e.y, f.x, f.y, Math.max(600, e.loud)); const reach = e.loud * this.k.ears * (0.85 + Math.random() * 0.25) * (f.gait === 'run' ? 0.6 : 1) * (f.daze ? 0.5 : 1); if (!h || h.d > reach) return;
+    if (!e.by && (e.kind === 'open' || e.kind === 'close' || e.kind === 'lift') && this.mine > S.t - 7) return;       // its own door
+    const near = 1 - h.d / reach, err = 30 + h.d * 0.18; if (this.state === 'fight') return;
+    const keen = ['pistol', 'shotgun', 'pain', 'die', 'lure', 'breath'].includes(e.kind) ? 2 : near > 0.25 ? 1 : 0.5;
+    if (this.state === 'check' && this.keen > keen && this.sim.t - this.heardAt < 4) return;
+    if (h.d < 260) this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.2 };
+    this.check(e.x + rnd() * err, e.y + rnd() * err, keen);
+  }
+  check(x, y, keen) { this.keen = keen; this.heardAt = this.sim.t; this.goal = { x, y }; if (this.state !== 'check') { this.go('check'); this.wait = 0.35 + Math.random() * 0.5; } else this.path = null; }
+  go(s) { this.state = s; this.t = 0; this.path = null; this.wait = 0; this.sweep = 0; }
+
+  // what it sees, ten times a second
+  eyes(dt) {
+    const S = this.sim, f = this.f, me = { x: f.x, y: f.y, z: eyeOf(f) }; let best = null;
+    for (const o of S.fighters) {
+      if (o === f || o.dead) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
+      const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
+      if (field && d < 1800) sees = S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.9 }) || S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.5 });
+      if (sees) { const s = R.shown(o, S.lightAt(o)) * (f.daze ? 0.35 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
+      v = clamp(v, 0, 1.6); this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
+    }
+    if (best) { if (this.foe !== best.o) { this.foe = best.o; this.locked = 0; } this.last = { x: best.o.x, y: best.o.y, t: S.t }; if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
+  }
+
+  think(dt) {
+    const S = this.sim, f = this.f, c = { fwd: 0, side: 0 }; if (f.dead) return c; this.t += dt; if ((this.sense -= dt) <= 0) { this.eyes(0.1); this.sense += 0.1; } this.press -= dt;
+    const w = R.WEAPONS[f.weapon], rounds = R.has(f, 'bullets') + R.has(f, 'shells'), hurt = f.hp < 45 || R.hurtLegs(f) > 1; this.wait -= dt;
+    if (this.state === 'fight') this.fight(c, dt);
+    else {
+      this.locked = 0; const calm = S.t - (this.last?.t ?? -99) > 3.5;
+      if (this.state === 'patrol' && !this.path && this.wait <= 0) {
+        // short of shots: the fallen have some
+        const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.has(b, 'bullets') + R.has(b, 'shells') > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
+        if (b) { this.goal = { x: b.x, y: b.y, body: b }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1] }; }
+        this.plan(this.goal.x, this.goal.y); this.creep = Math.random() < 0.3;
+      }
+      if (this.state === 'check' && !this.path && this.wait <= 0 && !this.sweep) { if (!this.plan(this.goal.x, this.goal.y)) this.go('patrol'); }
+      if (this.state === 'search' && !this.path && !this.sweep) { if (this.t < (this.hold ??= 0.4 + Math.random() * 2)) { c.crouch = true; } else if (!this.last || !this.plan(this.last.x, this.last.y)) this.go('patrol'); }
+      const far = this.goal ? Math.hypot(this.goal.x - f.x, this.goal.y - f.y) : 999;
+      if (this.path && this.wait <= 0) {
+        const done = this.follow(c, dt); c.crouch = this.state === 'patrol' ? this.creep : far < 260 || this.state === 'search'; c.run = this.state === 'check' && this.keen >= 2 && far > 900 && f.stamina > 45;
+        if (done) { this.path = null; if (this.goal?.body && this.state === 'patrol') this.rob = this.goal.body; if (this.state === 'patrol') { this.wait = 1 + Math.random() * 4; this.base = this.look; } else { this.sweep = 1; this.base = this.look; this.wait = 0; this.t = 0; } }
+      } else if (this.sweep) { c.crouch = true; this.look = this.base + Math.sin(this.t * 1.1) * 1.7; if (this.t > 5.5) { this.last = null; this.hold = undefined; this.go('patrol'); } }
+      else if (this.state === 'patrol' && this.base !== undefined && !this.path) this.look = this.base + Math.sin(this.t * 0.8) * 0.9;
+      if (this.rob) { if (R.has(this.rob, 'bullets') + R.has(this.rob, 'shells') <= 0 || Math.hypot(this.rob.x - f.x, this.rob.y - f.y) > 70) this.rob = null; else if (f.looting) { c.take = 'all'; this.rob = null; } else { c.use = true; c.fwd = c.side = 0; this.wait = 1; this.path = null; } }
+      if (calm && !f.busy && !this.rob) {
+        if (f.medkits && (hurt || R.hurtLegs(f)) && this.state !== 'check') { c.heal = R.hurtLegs(f) && f.hp > 40 ? 'limbs' : 'health'; if (f.hp >= 100) c.heal = 'limbs'; }
+        else if (w.mag && f.mag[f.weapon] < w.mag && f[w.ammo] > 0) c.reload = true;
+        else if (f.weapon !== 'shotgun' && R.has(f, 'shells') > 0) c.weapon = 'shotgun'; else if (f.weapon === 'fist' && R.has(f, 'bullets') > 0) c.weapon = 'pistol';
+      }
+    }
+    if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
+    if (this.glance && (this.glance.t -= dt) > 0 && this.state !== 'fight') this.look = this.glance.a;
+    const turn = this.k.turn * (this.state === 'fight' ? 1.35 : 0.75) * dt, d = wrap(this.look - f.yaw), yaw = f.yaw + clamp(d * Math.min(1, dt * 9), -turn, turn);
+    // the way it wants to go, seen from where it looks
+    if (this.dir !== undefined && this.dir !== null) { const a = this.dir - yaw; c.fwd = Math.cos(a) * (this.gas ?? 1); c.side = -Math.sin(a) * (this.gas ?? 1); this.dir = null; if (c.fwd < 0.3) c.run = false; }
+    c.yaw = yaw; c.pitch = f.pitch + clamp((this.state === 'fight' ? this.pitch : 0) - f.pitch, -turn, turn); return c;
+  }
+
+  fight(c, dt) {
+    const S = this.sim, f = this.f, o = this.foe;
+    if (!o) { if (this.t > 0.6 && S.t - this.last.t > 0.5) { this.hold = undefined; this.goal = { x: this.last.x, y: this.last.y }; this.go('search'); } return; }
+    const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), sh = R.has(f, 'shells'), bu = R.has(f, 'bullets'); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
+    const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
+    this.look = Math.atan2(dy, dx) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * 0.62), d) + this.err[1] * sharp * 0.6;
+    const want = sh && (d < 520 || !bu) ? 'shotgun' : bu ? 'pistol' : sh ? 'shotgun' : 'fist', w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
+    const on = Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.8 : 1);
+    if (f.weapon === 'fist') { this.dir = Math.atan2(dy, dx); this.gas = 1; c.run = d > 120; if (d < 52 && on) c.firePressed = true; return; }
+    if (on && f.cool <= 0 && f.mag[f.weapon] > 0) { if (f.weapon === 'shotgun' && d > 700 && bu) c.weapon = 'pistol'; else if (Math.random() < (f.weapon === 'pistol' ? 0.12 : 0.3)) c.firePressed = true; }
+    if (!f.mag[f.weapon]) { if (f.weapon === 'shotgun' && f.mag.pistol && d < 400) c.weapon = 'pistol'; else c.reload = true; }
+    // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
+    if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
+    const a = Math.atan2(dy, dx), near = f.weapon === 'shotgun' ? 230 : 380, go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
+    if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; if (f.z - g < 30) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
+  }
+
+  // ---- walking a planned way
+  plan(x, y) { const p = this.sim.nav.path(this.f.x, this.f.y, x, y); this.path = p; this.at = 0; this.stuck = 0; this.mark = [this.f.x, this.f.y]; return !!p; }
+  follow(c, dt) {
+    const S = this.sim, f = this.f, L = S.level, P = this.path;
+    while (this.at < P.length && Math.hypot(P[this.at][0] - f.x, P[this.at][1] - f.y) < 15) this.at++;
+    if (this.at >= P.length) return true;
+    if ((this.cut = (this.cut || 0) - dt) <= 0) { this.cut = 0.25; for (let i = Math.min(P.length - 1, this.at + 9); i > this.at; i--) if (S.nav.straight(f, ...P[i])) { this.at = i; break; } }
+    const [x, y] = P[this.at]; this.dir = Math.atan2(y - f.y, x - f.x); this.gas = 1;
+    // looks where it goes, a little ahead, and now and then to the side
+    const q = P[Math.min(P.length - 1, this.at + 2)]; this.look = Math.atan2(q[1] - f.y, q[0] - f.x) + (this.state === 'patrol' ? Math.sin(S.t * 0.9 + f.id) * 0.45 : 0);
+    if ((this.stuck += dt) > 1.2) { const m = Math.hypot(f.x - this.mark[0], f.y - this.mark[1]); this.mark = [f.x, f.y]; this.stuck = 0; if (m < 14 && !this.held) { this.jam = (this.jam || 0) + 1; if (this.jam > 5) { this.jam = 0; this.path = null; this.go('patrol'); return false; } const g = P[P.length - 1]; if (!this.plan(...g)) { this.path = null; return true; } this.shove = { a: Math.random() * 7, t: 0.35 }; } else if (!this.held) this.jam = 0; } this.held = false;
+    if (this.shove && (this.shove.t -= dt) > 0) this.dir = this.shove.a;
+    // doors: open them, and wait for them; lifts: call them, and ride them
+    for (let i = this.at; i < Math.min(P.length, this.at + 3); i++) {
+      let s = L.sectorAt(...P[i]); const d = Math.hypot(P[i][0] - f.x, P[i][1] - f.y); if (d > 85) break;
+      if (!s.door && i === this.at) s = S.nav.between(f.x, f.y, ...P[i]).door || s;       // (a door thinner than the squares of the net)
+      if (s.door && s.ceil - s.floor < TALL && L.sectorAt(f.x, f.y) !== s) { const l = s.lines.filter(l => l.back === s).sort((a, b) => dist(a, f) - dist(b, f))[0]; if (dist(l, f) > 60) break; this.held = true; if (dist(l, f) < 30) this.gas = 0; this.look = Math.atan2(clampOn(l, f)[1] - f.y, clampOn(l, f)[0] - f.x); if (this.press <= 0 && (!s.mover || s.mover.dir < 0)) { this.press = 0.6; this.mine = S.t; L.moveDoor(s, f.low > 0.5); } break; }
+      if (s.lift && s.floor - f.z > 24) { this.held = true; this.gas = 0; if (!s.mover && this.press <= 0) { this.press = 1; this.mine = S.t; L.callLift(s); } break; }
+      if (s.lift && s.mover?.dir > 0) { this.held = true; this.gas = 0; break; }
+      if (!s.lift && s.floor - f.z > 24 && L.sectorAt(f.x, f.y).lift) { this.held = true; this.gas = 0; const m = L.sectorAt(f.x, f.y); if (!m.mover && m.floor < s.floor - 24) L.callLift(m); break; }
+    }
+    return false;
+  }
+}
+const clampOn = (l, f) => { const q = clamp(((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len, 0.15, 0.85); return [l.x1 + l.dx * q, l.y1 + l.dy * q]; };
+const dist = (l, f) => { const [x, y] = clampOn(l, f); return Math.hypot(x - f.x, y - f.y); };
