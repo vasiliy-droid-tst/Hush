@@ -5,6 +5,8 @@ export class Input {
   constructor(canvas, $) {
     this.canvas = canvas; this.keys = new Set(); this.yaw = 0; this.pitch = 0; this.sens = +(localStorage.getItem('hush.sens') || 1); this.k = 1; this.once = {}; this.fire = false; this.aim = this.aimTap = false; this.lean = 0; this.low = false; this.useHeld = false; this.stick = { id: null, x: 0, y: 0, run: false }; this.playing = () => false; this.onKey = () => {};
     addEventListener('keydown', e => { if (!this.playing()) return; if (!['F5', 'F11', 'F12'].includes(e.code)) e.preventDefault(); if (e.repeat) return; this.keys.add(e.code); if (e.code === 'KeyF') this.once.use = true; if (e.code === 'KeyR') this.once.reload = true; if (e.code === 'KeyG') this.once.lure = true; this.onKey(e.code); });
+    // never put anything on Ctrl: Ctrl+W closes the tab and no page may stop that. For old habits: the browser asks first
+    addEventListener('beforeunload', e => { if (this.playing()) { e.preventDefault(); e.returnValue = ''; } });
     addEventListener('keyup', e => this.keys.delete(e.code)); const drop = () => { this.keys.clear(); this.fire = this.aim = false; }; addEventListener('blur', drop);
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) drop(); this.onLock?.(this.locked); });
     addEventListener('mousemove', e => { if (this.locked) this.turn(e.movementX * 0.0022, e.movementY * 0.0022); });
@@ -29,6 +31,6 @@ export class Input {
   reset() { this.unaim(); this.aim = false; this.keys.clear(); this.once = {}; this.fire = false; this.lean = 0; this.low = false; this.lowBtn.classList.remove('down'); this.useHeld = false; Object.assign(this.stick, { id: null, x: 0, y: 0, run: false }); }
   command() {
     const k = (...c) => c.some(x => this.keys.has(x)) ? 1 : 0, S = this.stick, o = this.once; this.once = {};
-    return { yaw: this.yaw, pitch: this.pitch, fwd: clamp1(k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - S.y), side: clamp1(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + S.x), run: !!k('ShiftLeft', 'ShiftRight') || S.run, crouch: !!k('KeyC', 'ControlLeft', 'ControlRight') || this.low, lean: clamp1(k('KeyE') - k('KeyQ') + this.lean), fire: this.fire, aim: this.aim || this.aimTap, firePressed: !!o.fire, use: !!k('KeyF') || this.useHeld, usePressed: !!o.use, reload: !!o.reload, lure: !!o.lure };
+    return { yaw: this.yaw, pitch: this.pitch, fwd: clamp1(k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - S.y), side: clamp1(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + S.x), run: !!k('ShiftLeft', 'ShiftRight') || S.run, crouch: !!k('KeyC') || this.low, lean: clamp1(k('KeyE') - k('KeyQ') + this.lean), fire: this.fire, aim: this.aim || this.aimTap, firePressed: !!o.fire, use: !!k('KeyF') || this.useHeld, usePressed: !!o.use, reload: !!o.reload, lure: !!o.lure };
   }
 }
