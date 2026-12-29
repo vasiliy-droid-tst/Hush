@@ -37,7 +37,7 @@ export class Bot {
       if (sees) { const s = R.shown(o, S.lightAt(o)) * (f.daze ? 0.35 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6); this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
-    if (best) { if (this.foe !== best.o) { this.foe = best.o; this.locked = this.last?.o === best.o && S.t - this.last.t < 4 ? this.k.react * 0.6 : 0; } this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o };       // (somebody seen a moment ago is known again at once) if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
+    if (best) { if (this.foe !== best.o) { this.foe = best.o; this.locked = this.last?.o === best.o && S.t - this.last.t < 4 ? this.k.react * 0.6 : 0; } this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
   }
 
   think(dt) {
