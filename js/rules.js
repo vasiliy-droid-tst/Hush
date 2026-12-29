@@ -37,7 +37,7 @@ export const BELL = { after: 240, every: 15 };      // nobody found the other fo
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
   weapon: 'shotgun', special: null, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
-  cool: 0, busy: null, flash: 0, pain: 0, stride: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
+  cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
 export const hurtLegs = f => (f.wounds.legL >= WOUND ? 1 : 0) + (f.wounds.legR >= WOUND ? 1 : 0);

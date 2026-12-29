@@ -13,9 +13,10 @@ Play it: `./play.sh`, then http://localhost:8600
 - **Crouching:** a third less damage (not to the head), harder to see, doors open quietly.
 - **Peeking (Q/E, at a corner):** only your sight goes round the corner. You cannot be hit there, but you cannot walk or shoot either, and you see less to the sides.
 - **Wounds:** legs slow you and make you limp and bleed; arms make reloading, switching and searching slower; a blow to the head blurs sight and hearing for a while.
-- **Supplies:** everybody starts with the same: pistol (20 bullets), shotgun (8 shells), a medkit, a noise maker, light armour. More only from the fallen: hold F by a body, then choose.
-- **Special weapon:** chosen before each life, one of five, with little ammunition: chainsaw, double shotgun, chaingun, rocket launcher, plasma rifle. Hunters carry one too; from a body you can take it in exchange for yours.
+- **Supplies:** everybody starts with the same: pistol (20 bullets), shotgun (8 shells), a repair kit, a noise maker, light armour. More only from the fallen: hold F by a wreck, then choose.
+- **Special weapon:** chosen before each life, one of five, with little ammunition: chainsaw, double shotgun, chaingun, rocket launcher, plasma rifle. Hunters carry one too; from a wreck you can take it in exchange for yours.
 - **Medkit:** health, or arms and legs. Not both.
+- **Robots:** everybody is a humanoid robot, each hunter in its own paint. You see which weapon it really holds, whether it is reloading, and it limps on a damaged leg. A badly damaged one gives off sparks. Visors glow, but dimmer when crouched.
 - **The bell:** after four minutes without a fight it gives away roughly where everybody is.
 
 Level, pictures and sounds are from [Freedoom](https://freedoom.github.io) 0.13.0 (licence and credits in `data/`). Nothing from id Software's Doom is in here.

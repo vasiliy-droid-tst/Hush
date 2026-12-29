@@ -2,6 +2,7 @@
 // command per fighter and tells what happened through this.on(event). (Later the host of an online game runs this.)
 import { TALL, LOW } from './level.js';
 import * as R from './rules.js';
+import { STRIDE } from './pose.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const tallOf = f => TALL + (LOW - TALL) * f.low, eyeOf = f => f.z + R.MOVE.eye + (R.MOVE.eyeLow - R.MOVE.eye) * f.low;
@@ -52,8 +53,9 @@ export class Sim {
     const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (f.busy?.k === 'heal' || f.busy?.k === 'search' ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
     const tx = (cs * fx + sn * sx) * v, ty = (sn * fx - cs * sx) * v, k = Math.min(1, dt * 10); f.vx = (f.vx || 0) + (tx - (f.vx || 0)) * k; f.vy = (f.vy || 0) + (ty - (f.vy || 0)) * k;
     if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f)); this.apart(f); L.crossed(f, px, py); this.teleport(f, px, py); }
-    this.fall(f, dt); const gone = Math.hypot(f.x - px, f.y - py); f.speed = gone / dt; f.stride += gone;
-    const each = gait === 'run' ? 88 : gait === 'crouch' ? 46 : 62; if (f.stride > each) { f.stride = 0; const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim), 'step', f); }
+    this.fall(f, dt); const gone = Math.hypot(f.x - px, f.y - py); f.speed = gone / dt; 
+    // a sound each time a foot comes down (phase: 0..1 for two steps; the picture of the legs uses the same)
+    const was = f.phase * 2 | 0; f.phase += gone / 2 / STRIDE[gait === 'still' ? 'walk' : gait]; const now = f.phase * 2 | 0; f.phase %= 1; if (now !== was) { const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim), 'step', f); }
     this.engines(f, c, dt);
     if (R.hurtLegs(f) && (f.trail += gone) > 70) { f.trail = 0; this.bleed(f.x + rnd() * 6, f.y + rnd() * 6, f.z, 3 + Math.random() * 3); }
 

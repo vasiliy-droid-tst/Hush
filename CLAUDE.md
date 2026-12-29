@@ -8,3 +8,6 @@ Plain JavaScript modules, own small WebGL 2 renderer, no libraries. PC (mouse an
 - Special weapons: `SPECIALS`, `arm`, `take('special')` in rules.js; what flies and blasts: `flying`, `boom` in sim.js; which gun a hunter takes: `gun` in bot.js; pictures in the hand: `hand` in main.js.
 - Another level: `tools/pack.py <wad> MAPxx data/x.wad`. Doors that need a hidden switch stand open from the start (level.js).
 - Agreed with the user, not built yet: online play for 2-6, one life per round; BFG for whoever is furthest behind; more levels; reading the user's own DOOM.WAD from their device.
+- Models, all made in code: js/shape.js (tools: box, plate, turn, loft; x forward, y left, z up), js/models.js (the robot, your arms, the weapons, `HELD` = where hands and sights go), js/pose.js (walking, crouching, holding, reloading, falling: pure numbers), main.js `robot(f)` and `hand(dt, cam)` put them in the picture, view.js `models()` draws them. One step = `STRIDE` in pose.js, which also times the step sounds in sim.js.
+- The robot must fit the hit zones (56 high, 34 crouched). After changes: `gjs -m tests/pose.js`. Look at models: tests/turn.html, then `show([['robot', angle, size, 0, 28]], 1)` in the browser's console.
+- Words on screen: wreck, repair kit, hull, damaged (robots, not people). In the code still medkits, blood, body.
