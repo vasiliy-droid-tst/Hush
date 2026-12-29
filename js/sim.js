@@ -60,6 +60,8 @@ export class Sim {
     this.engines(f, c, dt);
     if (R.hurtLegs(f) && (f.trail += gone) > 70) { f.trail = 0; this.bleed(f.x + rnd() * 6, f.y + rnd() * 6, f.z, 3 + Math.random() * 3); }
 
+    // beside a wreck the use key does two things: a short press opens the door you look at, holding it searches
+    if (f.tap > 0) { if (!c.use) { f.tap = 0; this.open(f); } else f.tap = Math.max(0, f.tap - dt); }
     // hands: one thing at a time
     const b = f.busy;
     if (b) {
@@ -95,7 +97,10 @@ export class Sim {
   apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 32 && d > 0.01) this.level.move(f, dx / d * (32 - d), dy / d * (32 - d), tallOf(f)); } }
   bodyNear(f, far = 52) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && b.deadT > 1 && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }
   use(f, c) {
-    if (this.bodyNear(f)) return; const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
+    if (this.bodyNear(f)) f.tap = 0.3; else this.open(f);
+  }
+  open(f) {
+    const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
   }
   teleport(f, px, py) {
     for (const { l, to } of this.tele) { const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (f.x - l.x1) * l.dy - (f.y - l.y1) * l.dx; if (a > 0 === b > 0) continue; const q = ((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len; if (q < 0 || q > 1) continue;

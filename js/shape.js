@@ -23,13 +23,13 @@ export class Shape {
   on(j) { this.joint = j; this.m = MID; return this; }
   put(...m) { this.m = m.length ? all(...m) : MID; return this; }
   paint([r, g, b, gloss = 0.5, glow = 0]) { this.c = [r, g, b]; this.gloss = gloss; this.glow = glow; return this; }
-  tri(a, b, c, na, nb, nc) { const m = this.m; for (const [p, n] of [[a, na], [b, nb], [c, nc]]) { const q = at(m, ...p), k = [m[0] * n[0] + m[4] * n[1] + m[8] * n[2], m[1] * n[0] + m[5] * n[1] + m[9] * n[2], m[2] * n[0] + m[6] * n[1] + m[10] * n[2]], l = Math.hypot(...k) || 1; this.v.push(...q, k[0] / l, k[1] / l, k[2] / l, ...this.c, this.gloss, this.glow, this.joint); } }
+  tri(a, b, c, na, nb, nc) { const m = this.m; for (const [p, n] of [[a, na], [b, nb], [c, nc]]) { const q = at(m, ...p), k = [m[0] * n[0] + m[4] * n[1] + m[8] * n[2], m[1] * n[0] + m[5] * n[1] + m[9] * n[2], m[2] * n[0] + m[6] * n[1] + m[10] * n[2]], l = Math.hypot(...k) || 1; this.v.push(...q, k[0] / l, k[1] / l, k[2] / l, ...this.c, this.gloss + (this.edge ? 2 : 0), this.glow, this.joint); } }
   face(ps, out) { let n = unit(cross(sub3(ps[1], ps[0]), sub3(ps[2], ps[0]))); if (dot3(n, out) < 0) n = [-n[0], -n[1], -n[2]]; for (let i = 1; i + 1 < ps.length; i++) this.tri(ps[0], ps[i], ps[i + 1], n, n, n); }
   // a box with cut edges, its middle at (x, y, z)
   box(x, y, z, w, d, h, b = Math.min(w, d, h) * 0.14) {
     const X = w / 2, Y = d / 2, Z = h / 2, P = (a, i, j, k) => [x + i * (a === 0 ? X : X - b), y + j * (a === 1 ? Y : Y - b), z + k * (a === 2 ? Z : Z - b)], S = [-1, 1];
     for (const s of S) { this.face([P(0, s, -1, -1), P(0, s, 1, -1), P(0, s, 1, 1), P(0, s, -1, 1)], [s, 0, 0]); this.face([P(1, -1, s, -1), P(1, 1, s, -1), P(1, 1, s, 1), P(1, -1, s, 1)], [0, s, 0]); this.face([P(2, -1, -1, s), P(2, 1, -1, s), P(2, 1, 1, s), P(2, -1, 1, s)], [0, 0, s]); }
-    if (b > 0) { for (const s of S) for (const t of S) { this.face([P(0, s, t, -1), P(0, s, t, 1), P(1, s, t, 1), P(1, s, t, -1)], [s, t, 0]); this.face([P(0, s, -1, t), P(0, s, 1, t), P(2, s, 1, t), P(2, s, -1, t)], [s, 0, t]); this.face([P(1, -1, s, t), P(1, 1, s, t), P(2, 1, s, t), P(2, -1, s, t)], [0, s, t]); for (const u of S) this.face([P(0, s, t, u), P(1, s, t, u), P(2, s, t, u)], [s, t, u]); } }
+    if (b > 0) { this.edge = true; for (const s of S) for (const t of S) { this.face([P(0, s, t, -1), P(0, s, t, 1), P(1, s, t, 1), P(1, s, t, -1)], [s, t, 0]); this.face([P(0, s, -1, t), P(0, s, 1, t), P(2, s, 1, t), P(2, s, -1, t)], [s, 0, t]); this.face([P(1, -1, s, t), P(1, 1, s, t), P(2, 1, s, t), P(2, -1, s, t)], [0, s, t]); for (const u of S) this.face([P(0, s, t, u), P(1, s, t, u), P(2, s, t, u)], [s, t, u]); } this.edge = false; }
     return this;
   }
   // turned on a lathe round the x axis: [[x, radius], …]; smooth: rounded along its length too
@@ -49,7 +49,7 @@ export class Shape {
     let area = 0; line.forEach((p, i) => { const q = line[(i + 1) % line.length]; area += p[0] * q[1] - q[0] * p[1]; }); const P = area < 0 ? [...line].reverse() : line, n = P.length;
     const nor = P.map((p, i) => { const q = P[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l]; });
     const inn = P.map((p, i) => { const a = nor[(i + n - 1) % n], c = nor[i], k = b / Math.max(0.35, 1 + a[0] * c[0] + a[1] * c[1]); return [p[0] - (a[0] + c[0]) * k, p[1] - (a[1] + c[1]) * k]; }), H = w / 2, h = Math.max(0, H - b);
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n, o = nor[i]; this.face([[P[i][0], y - h, P[i][1]], [P[j][0], y - h, P[j][1]], [P[j][0], y + h, P[j][1]], [P[i][0], y + h, P[i][1]]], [o[0], 0, o[1]]); for (const s of [-1, 1]) this.face([[P[i][0], y + s * h, P[i][1]], [P[j][0], y + s * h, P[j][1]], [inn[j][0], y + s * H, inn[j][1]], [inn[i][0], y + s * H, inn[i][1]]], [o[0], s, o[1]]); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, o = nor[i]; this.face([[P[i][0], y - h, P[i][1]], [P[j][0], y - h, P[j][1]], [P[j][0], y + h, P[j][1]], [P[i][0], y + h, P[i][1]]], [o[0], 0, o[1]]); this.edge = true; for (const s of [-1, 1]) this.face([[P[i][0], y + s * h, P[i][1]], [P[j][0], y + s * h, P[j][1]], [inn[j][0], y + s * H, inn[j][1]], [inn[i][0], y + s * H, inn[i][1]]], [o[0], s, o[1]]); this.edge = false; }
     // the two faces, ear by ear
     const idx = P.map((_, i) => i), cr = (a, c, d) => (c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0]); let guard = 200;
     while (idx.length > 2 && guard--) for (let i = 0; i < idx.length; i++) { const a = inn[idx[(i + idx.length - 1) % idx.length]], c = inn[idx[i]], d = inn[idx[(i + 1) % idx.length]]; if (cr(a, c, d) <= 1e-9 && idx.length > 3) continue; if (idx.some(k => { const p = inn[k]; return p !== a && p !== c && p !== d && cr(a, c, p) > 1e-9 && cr(c, d, p) > 1e-9 && cr(d, a, p) > 1e-9; })) continue; for (const s of [-1, 1]) this.face([[a[0], y + s * H, a[1]], [c[0], y + s * H, c[1]], [d[0], y + s * H, d[1]]], [0, s, 0]); idx.splice(i, 1); break; }

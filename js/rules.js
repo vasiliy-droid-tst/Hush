@@ -4,14 +4,14 @@ export const STAMINA = { max: 100, run: 16, legs: 2, walk: 9, still: 13, crouch:
 // damage, seconds between shots, magazine, seconds to reload (each: shell by shell), spread (radians), pellets, how far it is heard
 export const WEAPONS = {
   fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320, draw: 0.5 },      // back: from behind it kills
-  pistol:  { name: 'Pistol', dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
-  shotgun: { name: 'Shotgun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
+  pistol:  { name: 'Coil pistol', dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
+  shotgun: { name: 'Scattergun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
   // the special ones: each fighter chooses one per life. auto: keeps going while held; fly: a thing that flies, so fast
-  saw:     { name: 'Chainsaw', special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 90, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Fuel for 10 seconds.' },
-  double:  { name: 'Double shotgun', special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
-  chain:   { name: 'Chaingun', special: true, dmg: 19, every: 0.1, auto: true, mag: 50, spin: 0.7, climb: 0.05, spread: 0.05, aimed: 0.026, zoom: 0.8, loud: 2500, draw: 1.3, about: '50 bullets in 5 seconds. Whirs before it fires and wanders off the longer you hold it.' },
+  saw:     { name: 'Power cutter', special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 90, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Fuel for 10 seconds.' },
+  double:  { name: 'Twin scattergun', special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
+  chain:   { name: 'Rotary gun', special: true, dmg: 19, every: 0.1, auto: true, mag: 50, spin: 0.7, climb: 0.05, spread: 0.05, aimed: 0.026, zoom: 0.8, loud: 2500, draw: 1.3, about: '50 bullets in 5 seconds. Whirs before it fires and wanders off the longer you hold it.' },
   rocket:  { name: 'Rocket launcher', special: true, dmg: 50, every: 1.2, mag: 2, fly: 640, blast: 135, radius: 170, spread: 0.012, aimed: 0.003, zoom: 0.75, loud: 2600, draw: 1.4, about: 'Two rockets. The blast ignores crouching, and hurts you too if you stand near.' },
-  plasma:  { name: 'Plasma rifle', special: true, dmg: 21, every: 0.12, auto: true, mag: 30, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '30 fast glowing shots. They light up the room, and you.' },
+  plasma:  { name: 'Arc rifle', special: true, dmg: 21, every: 0.12, auto: true, mag: 30, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '30 fast glowing shots. They light up the room, and you.' },
 };
 export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma'];
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;

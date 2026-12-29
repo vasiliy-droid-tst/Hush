@@ -45,10 +45,15 @@ precision highp float; in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vO; in vec2 v
 float h(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
 void main() {
-  vec3 N = normalize(vN), V = normalize(uEye - vP), R = reflect(-V, N); float d = distance(vP, uEye), w = n3(vO * 0.9) * 0.6 + n3(vO * 3.7) * 0.4, chip = smoothstep(0.66, 0.74, w) * step(0.29, vK.x) * step(vK.x, 0.45) * (1.0 - vK.y);
-  vec3 base = mix(vC * (0.72 + 0.5 * w), vec3(0.2, 0.2, 0.21), chip * 0.75), k = room(uLight, uNear > 0.0 ? uNear : d, vP); float gloss = mix(vK.x, 0.75, chip) * (0.65 + 0.5 * n3(vO * 2.1));
-  float dif = 0.34 + 0.5 * max(dot(N, normalize(vec3(0.35, 0.25, 0.85))), 0.0) + 0.24 * (N.z * 0.5 + 0.5), rim = pow(1.0 - max(dot(N, V), 0.0), 4.0), env = 0.75 * smoothstep(0.05, 0.75, R.z) + 0.55 * smoothstep(0.55, 0.95, sin(R.x * 5.0 + R.y * 3.0)) * smoothstep(-0.3, 0.5, R.z);
-  vec3 c = (base * dif * 1.25 + gloss * (env * 0.5 + rim * 0.45) * mix(vec3(0.75), base * 2.0, 0.45)) * k; c = mix(c, vC * 1.25, vK.y * uGlow); o = vec4(pow(c, vec3(uGamma)), 1.0);
+  // years of use: paint gone from the edges, chips, scratches along the piece, soot and grease in patches
+  vec3 N = normalize(vN), V = normalize(uEye - vP), R = reflect(-V, N); float d = distance(vP, uEye), edge = step(1.5, vK.x), g0 = vK.x - 2.0 * edge, own = 1.0 - vK.y;
+  float w = n3(vO * 0.9) * 0.6 + n3(vO * 3.7) * 0.4, fine = n3(vO * 6.0), painted = step(0.29, g0) * step(g0, 0.6);
+  float chip = smoothstep(0.62, 0.7, w) * painted, worn = edge * smoothstep(0.3, 0.55, w * 0.6 + fine * 0.4) * step(0.15, g0), scr = smoothstep(0.8, 0.88, n3(vO * vec3(0.5, 7.0, 9.0) + 31.0)) * smoothstep(0.35, 0.6, n3(vO * 0.6 + 9.0)) * painted, bare = max(max(chip * 0.8, worn * 0.85), scr * 0.6) * own;
+  float dirt = smoothstep(0.35, 0.8, n3(vO * 0.33 + 5.0) * 0.65 + fine * 0.35) * own;
+  vec3 base = vC * (0.7 + 0.45 * w); base = mix(base, vec3(0.17, 0.16, 0.15) * (0.7 + 0.6 * fine), bare); base = mix(base, base * vec3(0.42, 0.37, 0.32), dirt * 0.85);
+  vec3 k = room(uLight, uNear > 0.0 ? uNear : d, vP); float gloss = mix(g0 * 0.5, 0.42, bare) * (0.5 + 0.6 * fine) * (1.0 - 0.75 * dirt);
+  float dif = 0.34 + 0.5 * max(dot(N, normalize(vec3(0.35, 0.25, 0.85))), 0.0) + 0.24 * (N.z * 0.5 + 0.5), rim = pow(1.0 - max(dot(N, V), 0.0), 4.0), env = 0.6 * smoothstep(0.05, 0.9, R.z) + 0.3 * smoothstep(0.55, 0.95, sin(R.x * 5.0 + R.y * 3.0)) * smoothstep(-0.3, 0.5, R.z);
+  vec3 c = (base * dif * 1.25 + gloss * (env * 0.4 + rim * 0.3) * mix(vec3(0.6), base * 2.0, 0.5)) * k; c = mix(c, vC * (0.75 + 0.3 * w), vK.y * uGlow); o = vec4(pow(c, vec3(uGamma)), 1.0);
 }`;
 
 export class View {

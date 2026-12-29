@@ -7,14 +7,14 @@ Play it: `./play.sh`, then http://localhost:8600
 
 - **Moving:** walking is heard some way off, running about four times as far, crouching not at all. Running uses stamina; empty it and you pant aloud.
 - **Aiming (hold the right mouse button; the Aim button on a phone):** the gun comes up, the view closes in and shots stray far less, but you walk at about a third of the pace and cannot run. The cross in the middle shows how far a shot may stray.
-- **The shotgun** kills with one blast close up; its pellets spread and lose force quickly, so across a room it only stings. The pistol hits just as hard far away.
-- **Changing weapons** takes 0.5 s (fist), 0.8 s (pistol) or 1.1 s (shotgun), longer with a hurt arm. No shooting meanwhile.
+- **The scattergun** kills with one blast close up; its pellets spread and lose force quickly, so across a room it only stings. The coil pistol hits just as hard far away.
+- **Changing weapons** takes 0.5 s (fist), 0.8 s (coil pistol) or 1.1 s (scattergun), longer with a hurt arm. No shooting meanwhile.
 - **Seeing sounds:** marks on a ring round the middle of the screen point to what you hear: steps (white), shots (red), doors and lifts (blue), the rest (gold). Stronger means nearer. Behind a corner they point to the opening the sound comes through.
 - **Crouching:** a third less damage (not to the head), harder to see, doors open quietly.
 - **Peeking (Q/E, at a corner):** only your sight goes round the corner. You cannot be hit there, but you cannot walk or shoot either, and you see less to the sides.
 - **Wounds:** legs slow you and make you limp and bleed; arms make reloading, switching and searching slower; a blow to the head blurs sight and hearing for a while.
-- **Supplies:** everybody starts with the same: pistol (20 bullets), shotgun (8 shells), a repair kit, a noise maker, light armour. More only from the fallen: hold F by a wreck, then choose.
-- **Special weapon:** chosen before each life, one of five, with little ammunition: chainsaw, double shotgun, chaingun, rocket launcher, plasma rifle. Hunters carry one too; from a wreck you can take it in exchange for yours.
+- **Supplies:** everybody starts with the same: coil pistol (20 bullets), scattergun (8 shells), a repair kit, a noise maker, light armour. More only from the fallen: hold F by a wreck, then choose. (With a door beside it: a short tap on F opens the door.)
+- **Special weapon:** chosen before each life, one of five, with little ammunition: power cutter, twin scattergun, rotary gun, rocket launcher, arc rifle. Hunters carry one too; from a wreck you can take it in exchange for yours.
 - **Medkit:** health, or arms and legs. Not both.
 - **With friends:** one makes a game and passes on the 4-letter code, up to 5 others join. One life per round; the last one standing wins it. Computer hunters (0 to 4, the host chooses) fight everybody. Once down you watch the others. The host's PC runs the game: if it leaves, the game ends. The free PeerJS server only introduces the players, as in Catacombs.
 - **Your weapon on the screen (menu):** on the right, left, in the middle or not at all; small; with or without your hands. Aiming with the right button: hold it, or click on and off.
