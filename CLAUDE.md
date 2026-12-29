@@ -1,5 +1,5 @@
 # Hush (working title): stealthy deathmatch in Doom-like levels
-Plain JavaScript modules, own small WebGL 2 renderer, no libraries. PC and phone. The user is not a programmer: plain words, small steps, ask before every upload.
+Plain JavaScript modules, own small WebGL 2 renderer, no libraries. PC (mouse and keyboard) comes first, the user said on 2026-12-29; phone controls exist, leave them as they are. The user is not a programmer: plain words, small steps, ask before every upload.
 - No Node here: rules are tested with `gjs -m tests/….js` (level, rules, hide, hunt [number]); all finish within seconds.
 - The original Doom's levels, pictures and sounds may never be published; Freedoom's may, with data/FREEDOOM-*.txt beside them. `freedoom/` = the downloads (not in git).
 - Sizes are Doom's own: player 56 high, step 24. x east, y north, z up; yaw counts to the left; pitch > 0 looks down.
