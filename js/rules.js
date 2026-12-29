@@ -8,14 +8,19 @@ export const WEAPONS = {
   shotgun: { name: 'Scattergun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
   // the special ones: each fighter chooses one per life. auto: keeps going while held; fly: a thing that flies, so fast
   saw:     { name: 'Power cutter', special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 90, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Fuel for 10 seconds.' },
-  double:  { name: 'Twin scattergun', special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
+  double:  { name: 'Twin scattergun', special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', more: { shells: 4 }, reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
   chain:   { name: 'Rotary gun', special: true, dmg: 19, every: 0.1, auto: true, mag: 50, spin: 0.7, climb: 0.05, spread: 0.05, aimed: 0.026, zoom: 0.8, loud: 2500, draw: 1.3, about: '50 bullets in 5 seconds. Whirs before it fires and wanders off the longer you hold it.' },
   rocket:  { name: 'Rocket launcher', special: true, dmg: 50, every: 1.2, mag: 2, fly: 640, blast: 135, radius: 170, spread: 0.012, aimed: 0.003, zoom: 0.75, loud: 2600, draw: 1.4, about: 'Two rockets. The blast ignores crouching, and hurts you too if you stand near.' },
   plasma:  { name: 'Arc rifle', special: true, dmg: 21, every: 0.12, auto: true, mag: 30, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '30 fast glowing shots. They light up the room, and you.' },
+  // light: how little moving spoils the aim (1: like a rifle, less: easier); jolt: how the view jumps with each shot [side, up]
+  smg:     { name: 'Repeater', special: true, dmg: 13, every: 0.075, auto: true, mag: 25, ammo: 'bullets', reload: 1.5, more: { bullets: 15 }, light: 0.35, climb: 0.025, jolt: [0.007, 0.002], spread: 0.05, aimed: 0.024, zoom: 0.8, loud: 1700, draw: 0.6, full: 220, weak: 620, least: 0.3, about: 'Small and very fast. Quick to draw, steady while you walk, not as loud as the rest. Weak across a hall. Shares bullets with the pistol; 15 more.' },
+  rifle:   { name: 'Battle rifle', special: true, dmg: 27, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.09, jolt: [0.009, 0.011], spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
 };
-export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma'];
+export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle'];       // (sent by number online: only add at the end)
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
-export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; if (kind === 'double') f.shells = Math.min(MOST.shells, f.shells + 4); return f; }
+export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return f; }
+// shots left in the special weapon and in the pocket for it
+export const left = f => !f.special ? 0 : f.mag[f.special] + (f[WEAPONS[f.special].ammo] || 0);
 export const ORDER = ['fist', 'pistol', 'shotgun'];
 export const START = { mag: { pistol: 10, shotgun: 4 }, bullets: 10, shells: 4, medkits: 1, lures: 1, armour: 40 };
 export const MOST = { bullets: 40, shells: 16, medkits: 2, lures: 3, armour: 40 };
@@ -45,7 +50,7 @@ export const slow = f => hurtArms(f) ? SLOWARM : 1;
 export const canRun = f => !f.winded && hurtLegs(f) < 2 && f.low < 0.3 && !f.busy && f.stamina > 0;
 // how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
 export function stray(f) {
-  const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5, move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
+  const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5 * (w.light ?? 1), move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
   return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0);
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
@@ -70,7 +75,7 @@ export function zoneAt(h, side) {
 export function shown(f, light) {
   const v = (0.12 + 0.88 * Math.min(1, light / 220)) * (1 - 0.4 * f.low) * (f.gait === 'run' ? 1.3 : f.gait === 'walk' ? 1 : 0.8); return Math.min(1, Math.max(v, f.flash > 0 ? 1 : 0));
 }
-export const has = (b, k) => k === 'special' ? (b.special && (b.mag[b.special] > 0 || b.special === 'double') ? 1 : 0) : k === 'bullets' ? b.bullets + b.mag.pistol : k === 'shells' ? b.shells + b.mag.shotgun : b[k];
+export const has = (b, k) => k === 'special' ? (b.special && (b.mag[b.special] > 0 || WEAPONS[b.special].ammo) ? 1 : 0) : k === 'bullets' ? b.bullets + b.mag.pistol : k === 'shells' ? b.shells + b.mag.shotgun : b[k];
 // takes one kind of thing from a body, as much as one can carry. Returns how many
 export function take(f, b, k) {
   if (k === 'special') {      // one at a time: the same kind adds its shots, another kind is exchanged

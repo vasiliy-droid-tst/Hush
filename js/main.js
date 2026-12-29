@@ -81,7 +81,7 @@ function event(e) {
   if (e.t === 'boom') { puff('MISL', 'BCD', e, { each: 0.12, size: 1.7, bright: true }); glows.push({ x: e.x, y: e.y, z: e.z + 20, t: 0.45, all: 0.45, k: 2.2, c: FIRE }); shake = Math.max(shake, 1 - Math.hypot(e.x - me.x, e.y - me.y) / 700); }
   if (e.t === 'hit') { sparks(e.x, e.y, e.z, 6 + Math.min(14, e.dmg / 4)); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.08, all: 0.08, k: 0.5, c: FIRE }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is damaged.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You damaged their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
   if (e.t === 'fire') { const m = mood(e.f); m.s = 0; m.kick = 1; }
-  if (e.t === 'fire' && e.f === me) { shotT = 0; if (e.w === 'chain') input.kick((Math.random() - 0.5) * 0.012, -0.006); if (e.w === 'shotgun') sound.pump(); }
+  if (e.t === 'fire' && e.f === me) { shotT = 0; if (e.w === 'chain') input.kick((Math.random() - 0.5) * 0.012, -0.006); const j = R.WEAPONS[e.w].jolt; if (j) input.kick((Math.random() - 0.5) * 2 * j[0], -j[1] * (0.6 + 0.8 * Math.random()) * (1 - 0.3 * me.aim)); if (e.w === 'shotgun') sound.pump(); }
   if (e.t === 'took' && e.f === me) say(e.what === 'special' ? `You have the ${R.WEAPONS[me.special].name.toLowerCase()} now (key 4).` : `+${e.n} ${NAMES[e.what].toLowerCase()}`);
   if (e.t === 'healed' && e.f === me) say(e.what === 'limbs' ? 'Arms and legs repaired.' : 'Hull repaired.');
   if (e.t === 'searched' && e.f === me) loot(e.body);
@@ -96,7 +96,7 @@ function event(e) {
 
 // ---- seeing what you hear: a mark on a ring round the middle, towards where the sound comes from (through the doorway it
 // came by, just as your ears tell it), stronger the nearer it is. Only what is really within hearing.
-const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', saw: 'shot', double: 'shot', chain: 'shot', rocket: 'shot', plasma: 'shot', boom: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
+const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', saw: 'shot', double: 'shot', chain: 'shot', rocket: 'shot', plasma: 'shot', smg: 'shot', rifle: 'shot', boom: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
 const ICON = { step: '<ellipse cx="8" cy="8" rx="3.300" ry="5.500"/><circle cx="8" cy="17.500" r="2.600"/><ellipse cx="16" cy="5.500" rx="3.300" ry="5" /><circle cx="16" cy="14.500" r="2.600"/>', shot: '<path d="M12 1l2.500 7 7-2.500-4 6.500 4 6.500-7-2.500-2.500 7-2.500-7-7 2.500 4-6.500-4-6.500 7 2.500z"/>', door: '<path d="M5 22V2h14v20h-3V5H8v17z"/><circle cx="13.500" cy="13" r="1.500"/>', other: '<path d="M4 9h4l6-5v16l-6-5H4z"/><path d="M17 8q3 4 0 8" fill="none" stroke="currentColor" stroke-width="2"/>' };
 function cue(e) {
   if (!play || me.dead || e.from === me || !e.loud) return; const type = CUE[e.kind] || 'other';
@@ -149,7 +149,7 @@ function robot(f, dt) {
 let now = 0;
 function hand(dt, cam) {
   const w = me.weapon, m = mood(me), b = me.busy, want = b ? (b.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : b.k === 'reload' ? 0 : 1) : me.lean > 0.3 ? 0.9 : 0; if (b?.k === 'swap') lift = want; else lift += (want - lift) * Math.min(1, dt * 11);
-  m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' ? 12 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0)));
+  m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' || w === 'smg' ? 12 : w === 'rifle' ? 8 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0)));
   sway[0] += (Math.max(-1.2, Math.min(1.2, (input.yaw - sway[2]) * 14)) - sway[0]) * Math.min(1, dt * 9); sway[1] += (Math.max(-0.8, Math.min(0.8, (input.pitch - sway[3]) * 10)) - sway[1]) * Math.min(1, dt * 9); sway[2] = input.yaw; sway[3] = input.pitch;
   const p = firstPerson(w, C, { side: { left: -1, middle: 0 }[held.side] ?? 1, small: held.small ? 1 : 0, tall: high(), up: me.aim, lift, bx: Math.sin(a) * 0.55 * g - sway[0], bz: -Math.abs(Math.cos(a)) * 0.5 * g + Math.sin(now * 1.6) * 0.07 + sway[1], kick: m.kick, s: shotT, turn: m.turn, cut: shotT < 0.15, ...shotOf(me) }), light = Math.min(255, sim.lightAt(me) + 14);
   const list = held.side === 'hidden' || (!held.hands && p.gun) ? [] : [{ mesh: slender(me.color || 0) ? view.mesh('scoutArms' + (me.color || 0), () => M.scoutArms(PAINT[me.color || 0])) : view.mesh('arms' + (me.color || 0), () => M.arms(PAINT[me.color || 0])), joints: p.arms, light }]; if (p.gun && held.side !== 'hidden') list.push({ mesh: view.mesh(w, () => M.gun(w)), joints: p.gun, light, glow: R.WEAPONS[w].mag ? 0.12 + 0.88 * Math.min(1, me.mag[w] / R.WEAPONS[w].mag) ** 0.7 : 1 }); return { list, lens: 0.577 - 0.1 * me.aim + 0.1 * high() };

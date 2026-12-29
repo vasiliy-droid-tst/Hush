@@ -11,6 +11,8 @@ export function gunJoints(name, G, st) {
   if (name === 'pistol') { const back = mag < 1 && q < 0.85 ? 1 : s < 0.05 ? s / 0.05 : clamp(1 - (s - 0.05) / 0.09); a = mul(G, tr(-2 * back, 0, 0)); if (q >= 0) b = q < 0.22 ? all(G, ry(0.28), tr(0, 0, -q * 60), ry(-0.28)) : q < 0.5 ? NONE : all(G, ry(0.28), tr(0, 0, -6 * (1 - ease((q - 0.5) / 0.22))), ry(-0.28)); }
   if (name === 'shotgun') a = mul(G, tr(-3.8 * (s > 0.34 && s < 0.78 ? Math.sin((s - 0.34) / 0.44 * Math.PI) : 0), 0, 0));
   if (name === 'double') { const o = q < 0 ? 0 : ease(q / 0.12) * (1 - ease((q - 0.84) / 0.1)); a = all(G, tr(HINGE[0], 0, HINGE[1]), ry(0.62 * o), tr(-HINGE[0], 0, -HINGE[1])); b = q >= 0 && q < 0.3 ? (q < 0.12 ? a : all(a, tr(-(q - 0.12) * 70, 0, (q - 0.12) * 20))) : q >= 0.3 && q < 0.5 ? NONE : q >= 0.5 && q < 0.72 ? mul(a, tr(-7 * (1 - ease((q - 0.5) / 0.22)), 0, 0)) : a; }
+  // (repeater, battle rifle: the bolt jumps back; the magazine drops out and a fresh one goes in)
+  if (name === 'smg' || name === 'rifle') { a = mul(G, tr(-1.7 * (q > 0.78 && q < 0.92 ? Math.sin((q - 0.78) / 0.14 * Math.PI) : s < 0.03 ? s / 0.03 : clamp(1 - (s - 0.03) / 0.05)), 0, 0)); if (q >= 0) { const [x, z] = HELD[name].cell, off = q < 0.22 ? q / 0.22 : q < 0.5 ? 9 : 1 - ease((q - 0.5) / 0.2); b = off > 1 ? NONE : all(G, tr(x, 0, z), ry(-0.5 * off * (name === 'rifle' ? 1 : 0.2)), tr(-x, 0, -z), tr(0, 0, -11 * off * off)); } }
   if (name === 'chain') a = all(G, tr(0, 0, 2.6), rx(turn), tr(0, 0, -2.6));
   if (name === 'rocket') a = mag < 1 ? NONE : s < 0.9 ? mul(G, tr(-6 * (1 - ease((s - 0.4) / 0.5)), 0, 0)) : G;
   if (name === 'saw') { const v = mag > 0 ? (st.cut ? t * 26 : t * 3) % 1.5 : 0; a = mul(G, tr(v, 0, 0)); b = mul(G, tr(-v, 0, 0)); }
@@ -23,7 +25,7 @@ function hands(name, G, J, st) {
   const h = HELD[name], q = st.q ?? -1, right = h.grip ? all(G, tr(...h.grip), rx(-Math.PI / 2), REAR) : mul(G, RIGHT); if (!h.fore) return [right, null]; let f = h.fore, M = G;
   if (name === 'shotgun') M = J[1]; if (name === 'double') M = J[1];
   // while reloading the left hand goes down for more and comes back to where it belongs
-  const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4] }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
+  const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4], smg: [5.4, 0.4, -4.6], rifle: [6.6, 0.4, -4.4] }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
   f = mix(f, port, go); f = add3(f, [-6, 1, -10], away);
   const X = h.cup ? (go > 0.5 ? [[0, -1, 0], [0, 0, -1], [1, 0, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) : h.top ? [[0, -1, 0], [0, 0, 1], [-1, 0, 0]] : [[0, -1, 0], [0, 0, -1], [1, 0, 0]], bar = h.cup ? (go > 0.5 ? 0.4 : 0.2) : 0.85;
   return [right, all(M, basis(...X, f), tr(-1.25, bar, 0))];
@@ -50,7 +52,7 @@ function limbs(C, R, L) {
 }
 
 // a whole robot. o: { x, y, z, yaw, pitch, low, phase, go (0..1 how much it walks), way (towards where, seen from the front), run, weapon, ready (0 relaxed .. 1), aim, kick, dead (seconds, or -1), fall (the way it falls), limp: [right, left], ground(x, y) }
-const CARRY = { pistol: [11, -2.6, -2.5], shotgun: [6.5, -4.6, -4.5], double: [6.5, -4.6, -4.5], chain: [6, -5.5, -11], rocket: [2.5, -7.4, -0.8], plasma: [7, -4.6, -4], saw: [11, -4, -7] };
+const CARRY = { pistol: [11, -2.6, -2.5], shotgun: [6.5, -4.6, -4.5], double: [6.5, -4.6, -4.5], chain: [6, -5.5, -11], rocket: [2.5, -7.4, -0.8], plasma: [7, -4.6, -4], saw: [11, -4, -7], smg: [10, -3.6, -3.2], rifle: [7, -4.6, -4.2] };
 export function robotPose(o) {
   const w = o.weapon, D = o.dead ?? -1, down = D < 0 ? 0 : ease(D / 0.75), knees = D < 0 ? 0 : ease(D / 0.35), low = Math.max(o.low, 0.45 * knees), go = o.go * (1 - knees), run = o.run * go, face = rz(o.yaw), t = o.t || 0;
   // falling: over the feet, away from the shot, with a small bounce
