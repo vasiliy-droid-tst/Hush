@@ -33,7 +33,7 @@ export class Bot {
     for (const o of S.fighters) {
       if (o === f || o.dead) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
       const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
-      if (field && d < 1800) sees = S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.9 }) || S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.5 });
+      if (field && d < 1800) { const mid = S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.6 }); sees = mid || S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.92 }); if (sees) this.part = mid ? 0.62 : 0.92; }
       if (sees) { const s = R.shown(o, S.lightAt(o)) * (f.daze ? 0.35 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6); this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
@@ -80,10 +80,10 @@ export class Bot {
     if (!o) { if (this.t > 0.6 && S.t - this.last.t > 0.5) { this.hold = undefined; this.goal = { x: this.last.x, y: this.last.y }; this.go('search'); } return; }
     const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), sh = R.has(f, 'shells'), bu = R.has(f, 'bullets'); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
-    this.look = Math.atan2(dy, dx) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * 0.62), d) + this.err[1] * sharp * 0.6;
+    this.look = Math.atan2(dy, dx) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * (this.part || 0.62)), d) + this.err[1] * sharp * 0.6;
     const want = sh && (d < 520 || !bu) ? 'shotgun' : bu ? 'pistol' : sh ? 'shotgun' : 'fist', w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
     const on = Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.8 : 1);
-    if (f.weapon === 'fist') { this.dir = Math.atan2(dy, dx); this.gas = 1; c.run = d > 120; if (d < 52 && on) c.firePressed = true; return; }
+    if (f.weapon === 'fist') { const look = this.look; if (d < 60 || S.nav.straight(f, o.x, o.y)) { this.path = null; this.dir = Math.atan2(dy, dx); this.gas = 1; } else { /* a ledge or a wall between: go round */ if (!this.path || S.t - (this.planT || 0) > 2) { this.planT = S.t; this.plan(o.x, o.y); } if (this.path && this.follow(c, dt)) this.path = null; if (d < 300) this.look = look; } c.run = d > 120; if (d < 52 && on) c.firePressed = true; return; }
     if (on && f.cool <= 0 && f.mag[f.weapon] > 0) { if (f.weapon === 'shotgun' && d > 700 && bu) c.weapon = 'pistol'; else if (Math.random() < (f.weapon === 'pistol' ? 0.12 : 0.3)) c.firePressed = true; }
     if (!f.mag[f.weapon]) { if (f.weapon === 'shotgun' && f.mag.pistol && d < 400) c.weapon = 'pistol'; else c.reload = true; }
     // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
