@@ -10,8 +10,9 @@ document.body.classList.toggle('touch', isTouch());
 async function load() {
   const r = await fetch('data/map02.wad', { cache: 'no-cache' }); if (!r.ok) throw new Error('The level could not be loaded.');
   wad = new Wad(await r.arrayBuffer()); level = new Level(wad.level('MAP02')); nav = new Nav(level); view = new View($('c'), wad, level); sound = new Sound(wad, nav); input = new Input($('c'), $);
-  input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch()) pause(); };
+  input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch() && performance.now() > settling) pause(); };
   const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
+  if (!navigator.keyboard?.lock || isTouch()) $('fullRow').hidden = true; $('oFull').checked = localStorage.getItem('hush.full') !== '0'; $('oFull').onchange = e => localStorage.setItem('hush.full', e.target.checked ? '1' : '0');
   opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
   choose(); begin(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
 }
@@ -26,7 +27,15 @@ function begin() {
 }
 // each hunter that comes sees and shoots a little better than the last
 function hunter() { const f = R.arm(sim.add('Hunter', sim.farStart()), R.SPECIALS[Math.random() * R.SPECIALS.length | 0]), n = Math.min(6, me.kills); f.color = 1 + (Math.random() * (PAINT.length - 1) | 0); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05 })); }
-function go() { if (over) begin(); if (!armed) { armed = true; R.arm(me, choice); } sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) $('c').requestPointerLock?.(); else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
+// Chrome and Edge can hand every key to a full-screen page (only on https or localhost): then Ctrl+W reaches the game
+let settling = 0;
+function fullscreen() {
+  if (!navigator.keyboard?.lock || !$('oFull').checked) return; settling = performance.now() + 1500;
+  const grab = () => { if (play && !input.locked) $('c').requestPointerLock?.(); };          // going full screen can let go of the mouse
+  (document.fullscreenElement ? Promise.resolve() : document.documentElement.requestFullscreen()).then(() => navigator.keyboard.lock()).then(() => { input.ctrl = !!document.fullscreenElement; grab(); setTimeout(() => { settling = 0; if (play && !input.locked) pause('Click to go on.'); }, 1500); }).catch(() => { settling = 0; input.ctrl = false; });
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { input.ctrl = false; navigator.keyboard?.unlock?.(); } });
+function go() { if (over) begin(); if (!armed) { armed = true; R.arm(me, choice); } sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) { $('c').requestPointerLock?.(); fullscreen(); } else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
 function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over ? 'Hunt again' : 'Go on'; document.exitPointerLock?.(); best(); choose(); }
 
 function say(t) { const p = document.createElement('p'); p.textContent = t; $('log').prepend(p); while ($('log').children.length > 4) $('log').lastChild.remove(); setTimeout(() => { p.style.opacity = 0; }, 4500); setTimeout(() => p.remove(), 5600); }
@@ -64,7 +73,7 @@ function showCues(dt) {
 }
 
 function key(k) {
-  if (k === 'Pause') { pause(); return; } if (!play || me.dead) return;
+  if (k === 'Pause' || k === 'Escape') { pause(); return; } if (!play || me.dead) return;
   if (panel) { const n = +(/^(?:Digit|Numpad)(\d)$/.exec(k)?.[1] || 0); if (n && panel.pick[n - 1]) { panel.pick[n - 1](); return; } if (k === 'KeyH' && panel.kind === 'heal') { shut(); return; } }
   if (k === 'KeyH') { heal(); return; }
   const G = R.guns(me), i = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[k]; if (i !== undefined && G[i]) order.weapon = G[i]; if (k === 'Next' || k === 'Prev') order.weapon = G[(G.indexOf(me.busy?.k === 'swap' ? me.busy.to : me.weapon) + (k === 'Next' ? 1 : G.length - 1)) % G.length];

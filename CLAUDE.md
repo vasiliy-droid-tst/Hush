@@ -11,4 +11,4 @@ Plain JavaScript modules, own small WebGL 2 renderer, no libraries. PC (mouse an
 - Models, all made in code: js/shape.js (tools: box, plate, turn, loft; x forward, y left, z up), js/models.js (the robot, your arms, the weapons, `HELD` = where hands and sights go), js/pose.js (walking, crouching, holding, reloading, falling: pure numbers), main.js `robot(f)` and `hand(dt, cam)` put them in the picture, view.js `models()` draws them. One step = `STRIDE` in pose.js, which also times the step sounds in sim.js.
 - The robot must fit the hit zones (56 high, 34 crouched). After changes: `gjs -m tests/pose.js`. Look at models: tests/turn.html, then `show([['robot', angle, size, 0, 28]], 1)` in the browser's console.
 - Words on screen: wreck, repair kit, hull, damaged (robots, not people). In the code still medkits, blood, body.
-- Never use Ctrl as a game key: Ctrl+W (walking!) closes the browser tab and a page cannot stop it. Crouch is C.
+- Ctrl+W closes the browser tab. Only Chrome and Edge, full screen, on https or localhost, can hand it to the game (`fullscreen()` in main.js); only then does Ctrl crouch (`input.ctrl`). C always does. Firefox has no such lock.
