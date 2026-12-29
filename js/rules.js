@@ -3,14 +3,18 @@ export const MOVE = { walk: 118, run: 250, crouch: 56, eye: 45, eyeLow: 27 };
 export const STAMINA = { max: 100, run: 16, legs: 2, walk: 9, still: 13, crouch: 18, winded: 4, again: 25 };      // a full ring runs for about 6 seconds
 // damage, seconds between shots, magazine, seconds to reload (each: shell by shell), spread (radians), pellets, how far it is heard
 export const WEAPONS = {
-  fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320 },      // back: from behind it kills
-  pistol:  { name: 'Pistol', dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.012, loud: 2300 },
-  shotgun: { name: 'Shotgun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.055, loud: 3200 },
+  fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320, draw: 0.5 },      // back: from behind it kills
+  pistol:  { name: 'Pistol', dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
+  shotgun: { name: 'Shotgun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1 },
 };
 export const ORDER = ['fist', 'pistol', 'shotgun'];
 export const START = { mag: { pistol: 10, shotgun: 4 }, bullets: 10, shells: 4, medkits: 1, lures: 1, armour: 40 };
 export const MOST = { bullets: 40, shells: 16, medkits: 2, lures: 3, armour: 40 };
-export const SWITCH = 0.5, SEARCH = 3, HEAL = 3.2, HEALS = 60;
+// the gun held up to the eye: seconds to raise it, walking speed left, and how much quieter such slow steps are
+export const AIM = { up: 0.25, pace: 0.38, hush: 0.5 };
+// changing weapons: half the time the old one goes down, half the new one comes up (draw: how long that new one takes)
+export const switchTime = (f, to) => WEAPONS[to].draw * slow(f);
+export const SEARCH = 3, HEAL = 3.2, HEALS = 60;
 export const HIT = { head: 2, body: 1, armL: 0.6, armR: 0.6, legL: 0.6, legR: 0.6 };
 export const CROUCH = 2 / 3;              // what gets through to a crouching body (not to the head, not from blasts)
 export const ARMOUR = 0.25;               // the part of a blow to the body that armour takes
@@ -22,7 +26,7 @@ export const LOUD = { walk: 300, run: 1250, crouch: 0, limp: 1.6, door: 650, doo
 export const BELL = { after: 240, every: 15 };      // nobody found the other for so long: the bell gives both away
 
 export const newFighter = (id, name) => ({
-  id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
+  id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
   weapon: 'shotgun', mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
   cool: 0, busy: null, flash: 0, pain: 0, stride: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
@@ -30,6 +34,11 @@ export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) 
 export const hurtLegs = f => (f.wounds.legL >= WOUND ? 1 : 0) + (f.wounds.legR >= WOUND ? 1 : 0);
 export const slow = f => hurtArms(f) ? SLOWARM : 1;
 export const canRun = f => !f.winded && hurtLegs(f) < 2 && f.low < 0.3 && !f.busy && f.stamina > 0;
+// how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
+export function stray(f) {
+  const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5, move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
+  return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0);
+}
 export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)];
 // one blow: takes health and armour, leaves wounds. Returns what it did
 export function strike(f, zone, dmg, { blast = false } = {}) {

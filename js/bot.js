@@ -84,7 +84,8 @@ export class Bot {
     const want = sh && (d < 520 || !bu) ? 'shotgun' : bu ? 'pistol' : sh ? 'shotgun' : 'fist', w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
     const on = Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.8 : 1);
     if (f.weapon === 'fist') { const look = this.look; if (d < 60 || S.nav.straight(f, o.x, o.y)) { this.path = null; this.dir = Math.atan2(dy, dx); this.gas = 1; } else { /* a ledge or a wall between: go round */ if (!this.path || S.t - (this.planT || 0) > 2) { this.planT = S.t; this.plan(o.x, o.y); } if (this.path && this.follow(c, dt)) this.path = null; if (d < 300) this.look = look; } c.run = d > 120; if (d < 52 && on) c.firePressed = true; return; }
-    if (on && f.cool <= 0 && f.mag[f.weapon] > 0) { if (f.weapon === 'shotgun' && d > 700 && bu) c.weapon = 'pistol'; else if (Math.random() < (f.weapon === 'pistol' ? 0.12 : 0.3)) c.firePressed = true; }
+    c.aim = !f.busy && f.mag[f.weapon] > 0 && d > 170;
+    if (on && f.cool <= 0 && f.mag[f.weapon] > 0 && (f.aim > 0.8 || !c.aim)) { if (f.weapon === 'shotgun' && d > 700 && bu) c.weapon = 'pistol'; else if (Math.random() < (f.weapon === 'pistol' ? 0.12 : 0.3)) c.firePressed = true; }
     if (!f.mag[f.weapon]) { if (f.weapon === 'shotgun' && f.mag.pistol && d < 400) c.weapon = 'pistol'; else c.reload = true; }
     // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }

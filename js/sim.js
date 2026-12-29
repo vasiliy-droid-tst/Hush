@@ -44,26 +44,26 @@ export class Sim {
     let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt * 5, 0, 1); if (Math.abs(want - f.low) < 0.05) f.low = want;
     // walking, running, stamina
     let fx = clamp(c.fwd || 0, -1, 1), sx = clamp(c.side || 0, -1, 1), n = Math.hypot(fx, sx); if (n > 1) { fx /= n; sx /= n; n = 1; } if (still || n < 0.08) { fx = sx = n = 0; }
-    const run = c.run && n > 0.5 && fx > -0.3 && R.canRun(f), gait = !n ? 'still' : run ? 'run' : f.low > 0.5 ? 'crouch' : 'walk'; f.gait = gait;
+    const up = c.aim && !still && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
+    const run = !c.aim && c.run && n > 0.5 && fx > -0.3 && R.canRun(f), gait = !n ? 'still' : run ? 'run' : f.low > 0.5 ? 'crouch' : 'walk'; f.gait = gait;
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
-    const v = n ? R.pace(f, gait) * (f.busy?.k === 'heal' || f.busy?.k === 'search' ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
+    const v = n ? R.pace(f, gait) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (f.busy?.k === 'heal' || f.busy?.k === 'search' ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
     const tx = (cs * fx + sn * sx) * v, ty = (sn * fx - cs * sx) * v, k = Math.min(1, dt * 10); f.vx = (f.vx || 0) + (tx - (f.vx || 0)) * k; f.vy = (f.vy || 0) + (ty - (f.vy || 0)) * k;
     if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f)); this.apart(f); L.crossed(f, px, py); this.teleport(f, px, py); }
     this.fall(f, dt); const gone = Math.hypot(f.x - px, f.y - py); f.speed = gone / dt; f.stride += gone;
-    const each = gait === 'run' ? 88 : gait === 'crouch' ? 46 : 62; if (f.stride > each) { f.stride = 0; const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1), 'step', f); }
+    const each = gait === 'run' ? 88 : gait === 'crouch' ? 46 : 62; if (f.stride > each) { f.stride = 0; const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim), 'step', f); }
     if (R.hurtLegs(f) && (f.trail += gone) > 70) { f.trail = 0; this.bleed(f.x + rnd() * 6, f.y + rnd() * 6, f.z, 3 + Math.random() * 3); }
 
     // hands: one thing at a time
     const b = f.busy;
     if (b) {
-      b.t -= dt;
+      b.t -= dt; if (b.k === 'swap' && b.t < b.all / 2) f.weapon = b.to;       // (half way: the old one is down, the new one comes up)
       if (b.k === 'search' && (!c.use || n > 0.3 || Math.hypot(b.body.x - f.x, b.body.y - f.y) > 60)) f.busy = null;
       else if (b.k === 'reload' && b.each && c.firePressed && f.mag[f.weapon] > 0) f.busy = null;
       else if (b.t <= 0) {
         f.busy = null;
-        if (b.k === 'swap') f.weapon = b.to;
         if (b.k === 'heal') { R.treat(f, b.what); this.tell({ t: 'healed', f, what: b.what }); }
         if (b.k === 'search') { f.looting = b.body; b.body.searched = true; this.tell({ t: 'searched', f, body: b.body }); }
         if (b.k === 'reload') { const w = W[f.weapon], add = w.each ? 1 : Math.min(w.mag - f.mag[f.weapon], f[w.ammo]); f.mag[f.weapon] += add; f[w.ammo] -= add; this.tell({ t: 'loaded', f }); if (w.each && f.mag[f.weapon] < w.mag && f[w.ammo] > 0) this.reload(f); }
@@ -72,7 +72,7 @@ export class Sim {
     if (f.looting && (Math.hypot(f.looting.x - f.x, f.looting.y - f.y) > 64 || c.done)) f.looting = null;
     if (f.looting && c.take) { for (const k of c.take === 'all' ? Object.keys(R.MOST) : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
     if (!f.busy && !still) {
-      if (c.weapon && c.weapon !== f.weapon) { f.busy = { k: 'swap', to: c.weapon, t: R.SWITCH * R.slow(f), all: R.SWITCH * R.slow(f) }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
+      if (c.weapon && c.weapon !== f.weapon) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
       else if (c.reload) this.reload(f);
       else if (c.heal && f.medkits > 0 && (c.heal === 'limbs' ? R.hurtArms(f) + R.hurtLegs(f) > 0 : f.hp < 100)) { f.busy = { k: 'heal', what: c.heal, t: R.HEAL, all: R.HEAL }; this.noise(f.x, f.y, f.z + 40, R.LOUD.heal, 'heal', f); }
       else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); this.lures.push({ x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
@@ -109,7 +109,7 @@ export class Sim {
     const w = R.WEAPONS[f.weapon]; f.cool = w.every * (f.weapon === 'fist' ? R.slow(f) : 1); f.looting = null;
     if (w.mag && f.mag[f.weapon] <= 0) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.reload(f); return; }
     const z = eyeOf(f) - 3; f.shots++; this.tell({ t: 'fire', f, w: f.weapon }); this.noise(f.x, f.y, z, w.loud, f.weapon, f); if (w.mag) { f.mag[f.weapon]--; f.flash = 0.12; }
-    const sway = w.spread ? w.spread + (f.gait === 'run' ? 0.07 : f.gait === 'walk' ? 0.018 : 0) * (f.weapon === 'pistol' ? 1 : 0.5) + (R.hurtArms(f) ? 0.02 : 0) : 0, hits = new Map();
+    const sway = R.stray(f), hits = new Map();
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
       const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach);

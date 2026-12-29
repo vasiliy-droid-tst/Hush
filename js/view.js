@@ -97,7 +97,8 @@ export class View {
     if (L.changed) { L.changed = false; const d = this.secData; for (const s of L.sectors) { d[s.i * 4] = s.floor; d[s.i * 4 + 1] = Math.max(s.floor, s.ceil); d[s.i * 4 + 2] = s.light; } g.bindTexture(g.TEXTURE_2D, this.secT); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, TEXW, this.secH, g.RGBA, g.FLOAT, d); }
     // the camera
     const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), f = [cy * cp, sy * cp, -sp], r0 = [sy, -cy, 0], u0 = [cy * sp, sy * sp, cp], cr = Math.cos(cam.roll || 0), sr = Math.sin(cam.roll || 0), r = r0.map((v, i) => v * cr + u0[i] * sr), u = u0.map((v, i) => v * cr - r0[i] * sr);
-    const asp = W / H, ty = Math.min(Math.tan(cam.fov / 2) / asp, 0.95), sx = 1 / (ty * asp), s = 1 / ty, n = 3, far = 6000, A = (far + n) / (far - n), B = -2 * far * n / (far - n), dot = v => -(v[0] * cam.x + v[1] * cam.y + v[2] * cam.z);
+    const asp = W / H, ty = Math.min(Math.tan(cam.fov / 2) / asp, 0.95) * (cam.zoom || 1), sx = 1 / (ty * asp), s = 1 / ty, n = 3, far = 6000, A = (far + n) / (far - n), B = -2 * far * n / (far - n), dot = v => -(v[0] * cam.x + v[1] * cam.y + v[2] * cam.z);
+    this.wide = ty * asp;      // (half the picture's width at a distance of 1)
     const M = new Float32Array([r[0] * sx, u[0] * s, f[0] * A, f[0], r[1] * sx, u[1] * s, f[1] * A, f[1], r[2] * sx, u[2] * s, f[2] * A, f[2], dot(r) * sx, dot(u) * s, dot(f) * A + B, dot(f)]);
     const common = P => { g.useProgram(P.p); g.uniformMatrix4fv(P.u.uVP, false, M); g.uniform3f(P.u.uEye, cam.x, cam.y, cam.z); if (P.u.uFlash) { g.uniform4fv(P.u.uFlash, this.flash); g.uniform1f(P.u.uGamma, 1 / this.gamma); } if (P.u.uTex) g.uniform1i(P.u.uTex, 0); if (P.u.uSec) { g.uniform1i(P.u.uSec, 1); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.secT); g.activeTexture(g.TEXTURE0); } };
     g.disable(g.BLEND); g.bindVertexArray(this.vao); common(this.prog.world); const U = this.prog.world.u;
@@ -113,7 +114,7 @@ export class View {
     // what is in your hands: Doom's picture for a screen of 320 × 200, standing on the bottom edge
     if (hand) {
       g.clear(g.DEPTH_BUFFER_BIT); const k = Math.min(H / 200, W / 190) * (W < H ? 1 : 0.95); g.uniform3f(S.u.uEye, 0, 0, 99999); g.uniformMatrix4fv(S.u.uVP, false, new Float32Array([2 / W, 0, 0, 0, 0, -2 / H, 0, 0, 0, 0, 0, 0, -1, 1, 0, 1]));
-      for (const [name, bright] of hand.pics) { const t = this.sprite(name); if (!t) continue; const x = W / 2 + (1 - t.left - 160 + hand.x) * k, y = H + (32 - t.top - 200 + 14 + hand.y) * k, w = t.w * k, h = t.h * k, li = bright ? 255 : hand.light, q = (a, b, c, d) => [a, b, 0, c, d, li, 0]; g.bindTexture(g.TEXTURE_2D, t.t); g.bufferData(g.ARRAY_BUFFER, new Float32Array([...q(x, y, 0, 0), ...q(x + w, y, 1, 0), ...q(x + w, y + h, 1, 1), ...q(x, y, 0, 0), ...q(x + w, y + h, 1, 1), ...q(x, y + h, 0, 1)]), g.DYNAMIC_DRAW); g.disable(g.DEPTH_TEST); g.drawArrays(g.TRIANGLES, 0, 6); g.enable(g.DEPTH_TEST); }
+      for (const [name, bright] of hand.pics) { const t = this.sprite(name); if (!t) continue; const m = k * (hand.big || 1), x = W / 2 + (1 - t.left - 160 + hand.x) * m, y = H + (32 - t.top - 200 + 14 + hand.y) * m, w = t.w * m, h = t.h * m, li = bright ? 255 : hand.light, q = (a, b, c, d) => [a, b, 0, c, d, li, 0]; g.bindTexture(g.TEXTURE_2D, t.t); g.bufferData(g.ARRAY_BUFFER, new Float32Array([...q(x, y, 0, 0), ...q(x + w, y, 1, 0), ...q(x + w, y + h, 1, 1), ...q(x, y, 0, 0), ...q(x + w, y + h, 1, 1), ...q(x, y + h, 0, 1)]), g.DYNAMIC_DRAW); g.disable(g.DEPTH_TEST); g.drawArrays(g.TRIANGLES, 0, 6); g.enable(g.DEPTH_TEST); }
     }
     g.bindVertexArray(null);
   }

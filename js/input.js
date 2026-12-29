@@ -3,12 +3,12 @@ export const isTouch = () => { const o = localStorage.getItem('hush.controls'); 
 const clamp1 = v => Math.max(-1, Math.min(1, v));
 export class Input {
   constructor(canvas, $) {
-    this.canvas = canvas; this.keys = new Set(); this.yaw = 0; this.pitch = 0; this.sens = +(localStorage.getItem('hush.sens') || 1); this.k = 1; this.once = {}; this.fire = false; this.lean = 0; this.low = false; this.useHeld = false; this.stick = { id: null, x: 0, y: 0, run: false }; this.playing = () => false; this.onKey = () => {};
+    this.canvas = canvas; this.keys = new Set(); this.yaw = 0; this.pitch = 0; this.sens = +(localStorage.getItem('hush.sens') || 1); this.k = 1; this.once = {}; this.fire = false; this.aim = this.aimTap = false; this.lean = 0; this.low = false; this.useHeld = false; this.stick = { id: null, x: 0, y: 0, run: false }; this.playing = () => false; this.onKey = () => {};
     addEventListener('keydown', e => { if (!this.playing()) return; if (!['F5', 'F11', 'F12'].includes(e.code)) e.preventDefault(); if (e.repeat) return; this.keys.add(e.code); if (e.code === 'KeyF') this.once.use = true; if (e.code === 'KeyR') this.once.reload = true; if (e.code === 'KeyG') this.once.lure = true; this.onKey(e.code); });
-    addEventListener('keyup', e => this.keys.delete(e.code)); const drop = () => { this.keys.clear(); this.fire = false; }; addEventListener('blur', drop);
+    addEventListener('keyup', e => this.keys.delete(e.code)); const drop = () => { this.keys.clear(); this.fire = this.aim = false; }; addEventListener('blur', drop);
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) drop(); this.onLock?.(this.locked); });
     addEventListener('mousemove', e => { if (this.locked) this.turn(e.movementX * 0.0022, e.movementY * 0.0022); });
-    canvas.addEventListener('mousedown', e => { if (this.locked && e.button === 0) { this.fire = true; this.once.fire = true; } }); addEventListener('mouseup', e => { if (e.button === 0) this.fire = false; }); canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('mousedown', e => { if (this.locked && e.button === 0) { this.fire = true; this.once.fire = true; } if (this.locked && e.button === 2) this.aim = true; }); addEventListener('mouseup', e => { if (e.button === 0) this.fire = false; if (e.button === 2) this.aim = false; }); canvas.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('wheel', e => { if (this.locked) { e.preventDefault(); this.onKey(e.deltaY > 0 ? 'Next' : 'Prev'); } }, { passive: false });
     // fingers: the left half walks (push past the ring to run), the right half looks; buttons for the rest
     const stop = e => { e.preventDefault(); e.stopPropagation(); }, zone = $('move'), base = $('stick'), knob = $('knob'), S = this.stick, R = 52, looks = new Map();
@@ -21,11 +21,13 @@ export class Input {
     hold('bFire', () => { this.fire = true; this.once.fire = true; }, () => { this.fire = false; }); hold('bPeekL', () => { this.lean = -1; }, () => { this.lean = 0; }); hold('bPeekR', () => { this.lean = 1; }, () => { this.lean = 0; });
     hold('bUse', () => { this.useHeld = true; this.once.use = true; }, () => { this.useHeld = false; }); hold('bReload', () => { this.once.reload = true; }); hold('bLure', () => { this.once.lure = true; }); hold('bHeal', () => this.onKey('KeyH')); hold('bSwap', () => this.onKey('Next')); hold('bPause', () => this.onKey('Pause'));
     $('bLow').addEventListener('pointerdown', e => { stop(e); this.low = !this.low; $('bLow').classList.toggle('down', this.low); }); this.lowBtn = $('bLow');
+    $('bAim').addEventListener('pointerdown', e => { stop(e); this.aimTap = !this.aimTap; $('bAim').classList.toggle('down', this.aimTap); }); this.aimBtn = $('bAim');
   }
   turn(dx, dy) { this.yaw -= dx * this.sens * this.k; this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + dy * this.sens * this.k)); }
-  reset() { this.keys.clear(); this.once = {}; this.fire = false; this.lean = 0; this.low = false; this.lowBtn.classList.remove('down'); this.useHeld = false; Object.assign(this.stick, { id: null, x: 0, y: 0, run: false }); }
+  unaim() { if (this.aimTap) { this.aimTap = false; this.aimBtn.classList.remove('down'); } }
+  reset() { this.unaim(); this.aim = false; this.keys.clear(); this.once = {}; this.fire = false; this.lean = 0; this.low = false; this.lowBtn.classList.remove('down'); this.useHeld = false; Object.assign(this.stick, { id: null, x: 0, y: 0, run: false }); }
   command() {
     const k = (...c) => c.some(x => this.keys.has(x)) ? 1 : 0, S = this.stick, o = this.once; this.once = {};
-    return { yaw: this.yaw, pitch: this.pitch, fwd: clamp1(k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - S.y), side: clamp1(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + S.x), run: !!k('ShiftLeft', 'ShiftRight') || S.run, crouch: !!k('KeyC', 'ControlLeft', 'ControlRight') || this.low, lean: clamp1(k('KeyE') - k('KeyQ') + this.lean), fire: this.fire, firePressed: !!o.fire, use: !!k('KeyF') || this.useHeld, usePressed: !!o.use, reload: !!o.reload, lure: !!o.lure };
+    return { yaw: this.yaw, pitch: this.pitch, fwd: clamp1(k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - S.y), side: clamp1(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + S.x), run: !!k('ShiftLeft', 'ShiftRight') || S.run, crouch: !!k('KeyC', 'ControlLeft', 'ControlRight') || this.low, lean: clamp1(k('KeyE') - k('KeyQ') + this.lean), fire: this.fire, aim: this.aim || this.aimTap, firePressed: !!o.fire, use: !!k('KeyF') || this.useHeld, usePressed: !!o.use, reload: !!o.reload, lure: !!o.lure };
   }
 }

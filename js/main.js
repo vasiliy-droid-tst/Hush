@@ -2,7 +2,7 @@
 import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Sim, eyeOf } from './sim.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', medkits: 'Medkit', lures: 'Noise maker', armour: 'Armour' };
 const NEXT = 20;                         // seconds until another hunter comes in
-let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, bob = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; const smooth = new Smooth(), walked = new Map();
+let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, bob = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; let crossNow = 20; const smooth = new Smooth(), walked = new Map();
 document.body.classList.toggle('touch', isTouch());
 
 async function load() {
@@ -84,8 +84,8 @@ function hand(dt) {
   else if (w === 'pistol') pics = [[s < 0.07 ? 'PISGB0' : s < 0.16 ? 'PISGC0' : 'PISGA0'], ...(s < 0.07 ? [['PISFA0', true]] : [])];
   else pics = [[s < 0.35 ? 'SHTGA0' : s < 0.45 ? 'SHTGB0' : s < 0.56 ? 'SHTGC0' : s < 0.72 ? 'SHTGD0' : s < 0.84 ? 'SHTGC0' : s < 0.94 ? 'SHTGB0' : 'SHTGA0'], ...(s < 0.06 ? [['SHTFA0', true]] : s < 0.12 ? [['SHTFB0', true]] : [])];
   // down while the hands are busy, or while peeking
-  const b = me.busy, want = me.dead ? 1 : b ? (b.k === 'swap' ? 1 : b.k === 'reload' ? 0.55 : 1) : me.lean > 0.3 ? 0.8 : 0; lift += (want - lift) * Math.min(1, dt * 11); const g = Math.min(1, me.speed / 120);
-  return { pics, light, x: Math.sin(bob) * 7 * g, y: Math.abs(Math.cos(bob)) * 5 * g + lift * 100 + (b?.k === 'reload' ? Math.sin(b.t * 14) * 4 : 0) + (s < 0.1 && w !== 'fist' ? 6 : 0) };
+  const b = me.busy, want = me.dead ? 1 : b ? (b.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : b.k === 'reload' ? 0.55 : 1) : me.lean > 0.3 ? 0.8 : 0; if (b?.k === 'swap') lift = want; else lift += (want - lift) * Math.min(1, dt * 11); const g = Math.min(1, me.speed / 120) * (1 - 0.8 * me.aim), up = me.aim * me.aim * (3 - 2 * me.aim);
+  return { pics, light, big: 1 + 0.16 * up, x: Math.sin(bob) * 7 * g, y: Math.abs(Math.cos(bob)) * 5 * g - up * (w === 'pistol' ? 20 : 16) + lift * 100 + (b?.k === 'reload' ? Math.sin(b.t * 14) * 4 : 0) + (s < 0.1 && w !== 'fist' ? 6 : 0) };
 }
 function draw(dt) {
   shotT += dt; for (const f of sim.fighters) { const w = walked.get(f) || { d: 0, x: f.x, y: f.y }; w.d += Math.min(40, Math.hypot(f.x - w.x, f.y - w.y)); w.x = f.x; w.y = f.y; walked.set(f, w); }
@@ -93,8 +93,8 @@ function draw(dt) {
   const k = me.lean, P = me.peekAt || me, limp = R.hurtLegs(me) && me.speed > 20 ? Math.sin(bob) * 0.02 : 0, side = k > 0.01 ? Math.sign((P.x - me.x) * Math.sin(me.yaw) - (P.y - me.y) * Math.cos(me.yaw)) : 0, wide = Math.PI / 2 * 1.02;
   view.flash.fill(0); let n = 0; for (const f of sim.fighters) if (f.flash > 0 && n < 4) { view.flash.set([f.x + Math.cos(f.yaw) * 26, f.y + Math.sin(f.yaw) * 26, eyeOf(f) - 4, 1.1 * f.flash / 0.12], n * 4); n++; }
   for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < 0.07 * ((o.last ?? 3) + 1));
-  const cam = { x: me.x + (P.x - me.x) * k, y: me.y + (P.y - me.y) * k, z: camZ, yaw: play ? input.yaw : me.yaw, pitch: play && !me.dead ? input.pitch : me.pitch * (me.dead ? 0 : 1), roll: me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide * (1 - 0.3 * k) };
-  input.k = 1 - 0.35 * k; view.draw(cam, dt, { people: sim.fighters.filter(f => f !== me).map(f => ({ f, frame: FRAME(f), dye: 176 })), blood: sim.blood, fx, lures: sim.lures, hand: me.dead ? null : hand(dt) }); if (play) hud(dt);
+  const cam = { x: me.x + (P.x - me.x) * k, y: me.y + (P.y - me.y) * k, z: camZ, yaw: play ? input.yaw : me.yaw, pitch: play && !me.dead ? input.pitch : me.pitch * (me.dead ? 0 : 1), roll: me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.38 * k) * (1 - (1 - (R.WEAPONS[me.weapon].zoom || 1)) * me.aim) };
+  input.k = (1 - 0.35 * k) * (1 - 0.45 * me.aim); view.draw(cam, dt, { people: sim.fighters.filter(f => f !== me).map(f => ({ f, frame: FRAME(f), dye: 176 })), blood: sim.blood, fx, lures: sim.lures, hand: me.dead ? null : hand(dt) }); if (play) hud(dt);
 }
 const text = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function hud(dt) {
@@ -102,6 +102,8 @@ function hud(dt) {
   text('hp', String(Math.ceil(me.hp))); $('hp').className = me.hp < 35 ? 'low' : ''; text('arm', me.armour > 0.5 ? `Armour ${Math.ceil(me.armour)}` : 'No armour'); const w = R.WEAPONS[me.weapon]; text('mag', w.mag ? String(me.mag[me.weapon]) : '–'); text('rest', w.mag ? `${w.name}, ${me[w.ammo]} more` : w.name); text('bag', `Medkits ${me.medkits}, noise makers ${me.lures}`);
   for (const e of $('man').children) { const z = e.dataset.z, h = z === 'head' ? me.daze > 0 : z === 'body' ? me.hp < 35 : me.wounds[z] >= R.WOUND; e.setAttribute('class', h ? 'hurt' : ''); }
   $('ringV').style.strokeDasharray = `${me.stamina} 100`; $('ring').setAttribute('class', me.winded || me.stamina < 20 ? 'low' : ''); $('ring').style.opacity = me.stamina > 99 ? 0 : 1; $('dot').className = me.lean > 0.3 || me.dead ? 'off' : '';
+  // the cross opens and closes with how far a shot may stray
+  const gap = Math.max(3, Math.tan(R.stray(me)) / (view.wide || 1) * innerWidth / 2), cr = $('cross'); crossNow += (gap - crossNow) * Math.min(1, dt * 14); cr.style.setProperty('--g', crossNow.toFixed(1) + 'px'); cr.style.opacity = me.lean > 0.3 || me.dead || me.weapon === 'fist' || me.busy ? 0 : 0.85; if (input.aimTap && (me.busy || me.gait === 'run')) input.unaim();
   const s = R.shown(me, sim.lightAt(me)); $('seen').style.transform = `scaleX(${s.toFixed(2)})`; $('heard').style.transform = `scaleX(${Math.min(1, Math.sqrt(me.noise / 2300)).toFixed(2)})`;
   const b = me.busy; $('bar').style.opacity = b && b.k !== 'swap' ? 1 : 0; if (b && b.k !== 'swap') { $('bar').firstChild.style.transform = `scaleX(${(1 - b.t / b.all).toFixed(3)})`; $('bar').lastChild.textContent = { reload: 'Reloading', heal: 'Using the medkit', search: 'Searching' }[b.k]; }
   text('score', `Hunters down: ${me.kills}` + (nextIn > 0 ? `\nThe next one in ${Math.ceil(nextIn)} s` : '')); $('score').style.whiteSpace = 'pre-line';
