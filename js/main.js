@@ -17,7 +17,7 @@ const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('bes
 
 function begin() {
   for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true;
-  sim = new Sim(level, nav); sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; walked.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; hunter();
+  sim = new Sim(level, nav); sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; walked.clear(); for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; hunter();
 }
 // each hunter that comes sees and shoots a little better than the last
 function hunter() { const f = sim.add('Hunter', sim.farStart()), n = Math.min(6, me.kills); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05 })); }
@@ -27,7 +27,7 @@ function pause(text) { play = false; document.body.classList.remove('play'); $('
 function say(t) { const p = document.createElement('p'); p.textContent = t; $('log').prepend(p); while ($('log').children.length > 4) $('log').lastChild.remove(); setTimeout(() => { p.style.opacity = 0; }, 4500); setTimeout(() => p.remove(), 5600); }
 const PART = { head: 'head', body: 'body', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' };
 function event(e) {
-  if (e.t === 'noise') { sound.noise(e); return; }
+  if (e.t === 'noise') { sound.noise(e); cue(e); return; }
   if (e.t === 'puff') fx.push({ pic: 'PUFF', x: e.x, y: e.y, z: e.z, t: 0 });
   if (e.t === 'hit') { fx.push({ pic: 'BLUD', x: e.x, y: e.y, z: e.z, t: 0, last: 2 }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is hurt.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You hurt their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
   if (e.t === 'fire' && e.f === me) { shotT = 0; if (e.w === 'shotgun') sound.pump(); }
@@ -39,6 +39,21 @@ function event(e) {
     if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(`The hunter got you${e.zone === 'head' ? ' in the head' : ''}. You brought down ${me.kills}.`); }, 2600); }
     else { say('The hunter is down. Search the body before the next one comes.'); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
   }
+}
+
+// ---- seeing what you hear: a mark on a ring round the middle, towards where the sound comes from (through the doorway it
+// came by, just as your ears tell it), stronger the nearer it is. Only what is really within hearing.
+const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
+const ICON = { step: '<ellipse cx="8" cy="8" rx="3.300" ry="5.500"/><circle cx="8" cy="17.500" r="2.600"/><ellipse cx="16" cy="5.500" rx="3.300" ry="5" /><circle cx="16" cy="14.500" r="2.600"/>', shot: '<path d="M12 1l2.500 7 7-2.500-4 6.500 4 6.500-7-2.500-2.500 7-2.500-7-7 2.500 4-6.500-4-6.500 7 2.500z"/>', door: '<path d="M5 22V2h14v20h-3V5H8v17z"/><circle cx="13.500" cy="13" r="1.500"/>', other: '<path d="M4 9h4l6-5v16l-6-5H4z"/><path d="M17 8q3 4 0 8" fill="none" stroke="currentColor" stroke-width="2"/>' };
+function cue(e) {
+  if (!play || me.dead || e.from === me || !e.loud) return; const type = CUE[e.kind] || 'other';
+  if (type === 'door' && me.door && sim.t - me.doorT < 9) { const c = level.centre(me.door); if (c.x === e.x && c.y === e.y) return; }      // (your own door)
+  const reach = e.loud * (me.daze > 0 ? 0.5 : 1); if (Math.hypot(e.x - me.x, e.y - me.y) > reach) return; const h = nav.hear(e.x, e.y, me.x, me.y); if (!h || h.d > reach) return;
+  const id = (e.from ? e.from.id : `${e.x | 0},${e.y | 0}`) + type; let q = cues.get(id); if (!q) { const el = document.createElement('div'); el.className = type; el.innerHTML = `<i></i><svg viewBox="0 0 24 24">${ICON[type]}</svg>`; $('cues').append(el); cues.set(id, q = { el }); }
+  q.a = Math.atan2(h.y - me.y, h.x - me.x); q.t = 0; q.k = 0.35 + 0.65 * (1 - h.d / reach); q.last = type === 'step' ? 1 : 1.6;
+}
+function showCues(dt) {
+  for (const [id, q] of cues) { q.t += dt; if (q.t > q.last || me.dead) { q.el.remove(); cues.delete(id); continue; } const a = input.yaw - q.a; q.el.style.opacity = (q.k * Math.min(1, (q.last - q.t) / q.last * 1.8)).toFixed(2); q.el.style.transform = `rotate(${a.toFixed(3)}rad)`; q.el.lastChild.style.transform = `rotate(${(-a).toFixed(3)}rad) scale(${(0.75 + 0.45 * q.k).toFixed(2)})`; }
 }
 
 function key(k) {
@@ -92,7 +107,7 @@ function hud(dt) {
   text('score', `Hunters down: ${me.kills}` + (nextIn > 0 ? `\nThe next one in ${Math.ceil(nextIn)} s` : '')); $('score').style.whiteSpace = 'pre-line';
   // what is at hand
   if ((peekT -= dt) <= 0) { peekT = 0.15; const free = !me.busy && !me.dead; peekL = free && !!sim.corner(me, -1); peekR = free && !!sim.corner(me, 1); const body = sim.bodyNear(me), door = !body && level.reach(me, me.yaw), t = isTouch(); hud.use = me.dead ? '' : body && !me.looting ? 'Search' : door ? 'Open' : ''; text('hint', t || me.busy || panel || me.dead ? '' : [body ? 'Hold F: search the body' : door ? (me.low > 0.5 ? 'F: open quietly' : 'F: open') : '', peekL && !me.lean ? 'Q: peek left' : '', peekR && !me.lean ? 'E: peek right' : ''].filter(Boolean).join('     ')); if (t) { const keep = input.lean; $('bPeekL').style.display = peekL || keep < 0 ? 'block' : 'none'; $('bPeekR').style.display = peekR || keep > 0 ? 'block' : 'none'; $('bUse').style.display = hud.use || input.useHeld ? 'block' : 'none'; if (hud.use) text('bUse', hud.use); } }
-  bellShow -= dt; $('bellAt').style.opacity = bellShow > 0 ? 1 : 0; $('bellAt').firstChild.style.transform = `rotate(${(input.yaw - bellDir).toFixed(3)}rad)`;
+  showCues(dt); bellShow -= dt; $('bellAt').style.opacity = bellShow > 0 ? 1 : 0; $('bellAt').firstChild.style.transform = `rotate(${(input.yaw - bellDir).toFixed(3)}rad)`;
 }
 window.__hush = { get sim() { return sim; }, get me() { return me; }, get bots() { return bots; }, set bots(v) { bots = v; }, get view() { return view; }, get input() { return input; }, get level() { return level; }, get nav() { return nav; }, get play() { return play; }, go, tick, draw, key, R, order: o => Object.assign(order, o) };
 load().catch(e => { $('go').textContent = 'It did not start'; $('sub').textContent = e.message; console.error(e); });

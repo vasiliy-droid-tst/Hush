@@ -37,7 +37,7 @@ export class Bot {
       if (sees) { const s = R.shown(o, S.lightAt(o)) * (f.daze ? 0.35 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6); this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
-    if (best) { if (this.foe !== best.o) { this.foe = best.o; this.locked = 0; } this.last = { x: best.o.x, y: best.o.y, t: S.t }; if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
+    if (best) { if (this.foe !== best.o) { this.foe = best.o; this.locked = this.last?.o === best.o && S.t - this.last.t < 4 ? this.k.react * 0.6 : 0; } this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o };       // (somebody seen a moment ago is known again at once) if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
   }
 
   think(dt) {
@@ -45,7 +45,7 @@ export class Bot {
     const w = R.WEAPONS[f.weapon], rounds = R.has(f, 'bullets') + R.has(f, 'shells'), hurt = f.hp < 45 || R.hurtLegs(f) > 1; this.wait -= dt;
     if (this.state === 'fight') this.fight(c, dt);
     else {
-      this.locked = 0; const calm = S.t - (this.last?.t ?? -99) > 3.5;
+      const calm = S.t - (this.last?.t ?? -99) > 3.5;
       if (this.state === 'patrol' && !this.path && this.wait <= 0) {
         // short of shots: the fallen have some
         const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.has(b, 'bullets') + R.has(b, 'shells') > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
@@ -89,7 +89,7 @@ export class Bot {
     // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
     const a = Math.atan2(dy, dx), near = f.weapon === 'shotgun' ? 230 : 380, go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
-    if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; if (f.z - g < 30) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
+    if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; const blind = f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
   }
 
   // ---- walking a planned way

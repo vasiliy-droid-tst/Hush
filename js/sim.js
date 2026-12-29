@@ -14,7 +14,7 @@ export class Sim {
   }
   on(fn) { this.listeners.push(fn); }
   tell(e) { for (const f of this.listeners) f(e); }
-  noise(x, y, z, loud, kind, by) { if (by) by.noise = Math.max(by.noise, loud); this.tell({ t: 'noise', x, y, z, loud, kind, by }); }
+  noise(x, y, z, loud, kind, by, from = by) { if (by) by.noise = Math.max(by.noise, loud); this.tell({ t: 'noise', x, y, z, loud, kind, by, from }); }
   add(name, [x, y, a]) { const f = R.newFighter(this.next++, name); Object.assign(f, { x, y, yaw: a, z: this.level.ground(x, y, this.level.sectorAt(x, y).floor) }); this.fighters.push(f); return f; }
   lightAt(f) { return this.level.sectorAt(f.x, f.y).light; }
   // a starting place out of everybody's sight, and as far off as can be
@@ -84,7 +84,7 @@ export class Sim {
   apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) this.level.move(f, dx / d * (26 - d), dy / d * (26 - d), tallOf(f)); } }
   bodyNear(f, far = 52) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && b.deadT > 1 && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }
   use(f, c) {
-    if (this.bodyNear(f)) return; const l = this.level.reach(f, f.yaw); if (!l) return; const how = this.level.use(l, f.low > 0.5); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
+    if (this.bodyNear(f)) return; const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; const how = this.level.use(l, f.low > 0.5); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
   }
   teleport(f, px, py) {
     for (const { l, to } of this.tele) { const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (f.x - l.x1) * l.dy - (f.y - l.y1) * l.dx; if (a > 0 === b > 0) continue; const q = ((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len; if (q < 0 || q > 1) continue;
@@ -142,12 +142,12 @@ export class Sim {
   // ---- noise makers: fly, bounce, then rattle a few times
   throwing(dt) {
     for (const o of this.lures) {
-      if (o.rest) { o.t += dt; if (o.rattles < 5 && o.t > 0.9 + o.rattles * 1.1) { o.rattles++; this.noise(o.x, o.y, o.z, R.LOUD.lure, 'lure', null); } continue; }
+      if (o.rest) { o.t += dt; if (o.rattles < 5 && o.t > 0.9 + o.rattles * 1.1) { o.rattles++; this.noise(o.x, o.y, o.z, R.LOUD.lure, 'lure', null, o.by); } continue; }
       o.vz -= 700 * dt; const c = this.level.cast(o.x, o.y, o.z, o.x + o.vx * dt, o.y + o.vy * dt, o.z + o.vz * dt);
       if (!c.what) { o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; continue; }
       if (c.what === 'wall' && c.line) { const nx = c.line.dy / c.line.len, ny = -c.line.dx / c.line.len, k = 2 * (o.vx * nx + o.vy * ny); o.vx = (o.vx - k * nx) * 0.45; o.vy = (o.vy - k * ny) * 0.45; }
       else { o.vz *= -0.35; o.vx *= 0.5; o.vy *= 0.5; }
-      this.noise(o.x, o.y, o.z, 250, 'tink', null);
+      this.noise(o.x, o.y, o.z, 250, 'tink', null, o.by);
       if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = this.level.sectorAt(o.x, o.y).floor; o.rest = true; o.t = 0; o.rattles = 0; }
     }
     this.lures = this.lures.filter(o => !(o.rest && o.t > 20));

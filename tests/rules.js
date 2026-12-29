@@ -13,7 +13,7 @@ ok([3, 4].includes(hits('body', R.WEAPONS.pistol.dmg)), 'pistol to the body kill
 const place = N.starts()[0], f = S.add('one', place); let secs = 0; { const seen = []; run(f, i => { if (f.gait === 'run') secs += dt; if (f.winded) seen.push(1); return { fwd: 1, run: true, yaw: i / 40 }; }, 9); ok(secs > 5 && secs < 7.5, 'runs ' + secs.toFixed(1) + ' s on a full ring'); ok(seen.length && ev.some(e => e.kind === 'breath'), 'then pants aloud'); }
 run(f, {}, 12); ok(f.stamina > 95, 'rests again');
 // noise
-const loud = c => { ev = []; run(f, i => ({ ...c, yaw: i / 40 }), 2); return Math.max(0, ...ev.filter(e => e.kind === 'step').map(e => e.loud)); }; const a = loud({ fwd: 1, crouch: true }), b = loud({ fwd: 1 }), c = loud({ fwd: 1, run: true }); ok(a < b && b < c, `crouch ${a} < walk ${b} < run ${c}`);
+const loud = c => { ev = []; run(f, i => ({ ...c, yaw: i / 40 }), 2); return Math.max(0, ...ev.filter(e => e.kind === 'step').map(e => e.loud)); }; const a = loud({ fwd: 1, crouch: true }), b = loud({ fwd: 1 }), c = loud({ fwd: 1, run: true }); ok(a === 0 && b < c && c >= b * 3, `crouch ${a} < walk ${b} < run ${c}`);
 // peeking
 const spots = []; for (const i of N.places) { const [x, y] = N.at(i); f.x = x; f.y = y; f.z = L.sectorAt(x, y).floor; f.low = 0; for (let k = 0; k < 8; k++) { f.yaw = k * Math.PI / 4; for (const w of [-1, 1]) { const p = S.corner(f, w); if (p) spots.push([x, y, f.yaw, w, p]); } } }
 ok(spots.length > 200, 'corners to peek round: ' + spots.length + ' of ' + N.places.length * 16 + ' stances'); ok(spots.every(s => N.inside(s[4].x, s[4].y) && L.cast(s[0], s[1], 60 + L.sectorAt(s[0], s[1]).floor - 15, s[4].x, s[4].y, 60 + L.sectorAt(s[0], s[1]).floor - 15).what === null), 'never through a wall');
