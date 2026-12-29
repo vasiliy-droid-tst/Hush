@@ -31,9 +31,10 @@ function hands(name, G, J, st) {
 const WRIST = [-1.6, 0, 0];
 
 // (side: 1 weapon on the right, -1 left, 0 the middle; small: 1 = further off; tall: 1 = a phone held upright)
+// (aiming: up and towards the middle, but below the cross, so that the gun never hides what you aim at)
 // your own view. C: the eye (x forward, y left, z up). v: { up (aimed), lift (lowered), bx, bz (swing), kick, … as in gunJoints }. Returns { gun, arms }
 export function firstPerson(name, C, v) {
-  const h = HELD[name], u = ease(v.up || 0), low = v.lift || 0; const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, hip = [h.hip[0] + far, h.hip[1] * sd, h.hip[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [h.eye + far * 0.6, -(h.side || 0), -h.sight] : hip, u), k = (v.kick || 0) * (h.kick || 0);
+  const h = HELD[name], u = ease(v.up || 0), low = v.lift || 0; const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, hip = [h.hip[0] + far, h.hip[1] * sd, h.hip[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + 1, hip[1] * 0.42, (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u), k = (v.kick || 0) * (h.kick || 0);
   const q = v.q ?? -1, tilt = q < 0 ? 0 : Math.sin(clamp(q) * Math.PI) * (name === 'shotgun' ? 0.7 : 1), shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
   p = [p[0] - k * 0.75 - low * 2 - tilt * 1.5, p[1] + v.bx * (1 - 0.85 * u) + tilt * 1.6 * m, p[2] + v.bz * (1 - 0.85 * u) - low * 13 + k * 0.12 + tilt * 1.4 + shake];
   if (name === 'fist') {
