@@ -43,9 +43,9 @@ t1 = struct.pack('<i', len(defs)); q = 4 + 4*len(defs); body = b''
 for _, b in defs: t1 += struct.pack('<i', q + len(body)); body += b
 keep += [('TEXTURE1', t1 + body), ('PNAMES', struct.pack('<i', len(patches)) + b''.join(p.encode().ljust(8, b'\0') for p in patches)), ('PLAYPAL', get['PLAYPAL'][:768])]
 keep += [('P_START', b'')] + [(p, get[p]) for p in patches] + [('P_END', b''), ('F_START', b'')] + [(f, get[f]) for f in sorted(flat) if f in get and f != 'F_SKY1'] + [('F_END', b''), ('S_START', b'')]
-SPR = ('PLAY', 'PUNG', 'PISG', 'PISF', 'SHTG', 'SHTF', 'PUFF', 'BLUD', 'CLIP')
+SPR = ('PLAY', 'PUNG', 'PISG', 'PISF', 'SHTG', 'SHTF', 'PUFF', 'BLUD', 'CLIP', 'SAWG', 'SHT2', 'CHGG', 'CHGF', 'MISG', 'MISF', 'PLSG', 'PLSF', 'MISL', 'PLSS', 'PLSE')
 keep += [(k, v) for k, v in L if k[:4] in SPR and k[4:5].isalpha() and k[4:] and not (k[:4] == 'PLAY' and k[4] in 'OPQRSTUVW') and k != 'PLAYPAL'] + [('S_END', b'')]
-SND = 'PISTOL SHOTGN SGCOCK DOROPN DORCLS PSTART PSTOP SWTCHN PLPAIN PLDETH PUNCH ITEMUP TELEPT OOF DBLOAD TINK WPNUP NOWAY'.split()
+SND = 'PISTOL SHOTGN SGCOCK DOROPN DORCLS PSTART PSTOP SWTCHN PLPAIN PLDETH PUNCH ITEMUP TELEPT OOF DBLOAD TINK WPNUP NOWAY SAWUP SAWIDL SAWFUL SAWHIT DSHTGN DBOPN DBCLS RLAUNC BAREXP PLASMA FIRXPL'.split()
 keep += [('DS' + s, get['DS' + s]) for s in SND]
 blob, dirs = b'', b''
 for k, v in keep: dirs += struct.pack('<ii8s', 12 + len(blob), len(v), k.encode()); blob += v

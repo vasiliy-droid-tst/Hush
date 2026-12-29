@@ -24,6 +24,7 @@ export class Input {
     $('bAim').addEventListener('pointerdown', e => { stop(e); this.aimTap = !this.aimTap; $('bAim').classList.toggle('down', this.aimTap); }); this.aimBtn = $('bAim');
   }
   turn(dx, dy) { this.yaw -= dx * this.sens * this.k; this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + dy * this.sens * this.k)); }
+  kick(dx, dy) { this.yaw += dx; this.pitch = Math.max(-1.4, this.pitch + dy); }
   unaim() { if (this.aimTap) { this.aimTap = false; this.aimBtn.classList.remove('down'); } }
   reset() { this.unaim(); this.aim = false; this.keys.clear(); this.once = {}; this.fire = false; this.lean = 0; this.low = false; this.lowBtn.classList.remove('down'); this.useHeld = false; Object.assign(this.stick, { id: null, x: 0, y: 0, run: false }); }
   command() {

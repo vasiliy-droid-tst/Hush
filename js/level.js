@@ -171,7 +171,7 @@ export class Level {
         const was = s.floor; s.floor += m.dir * m.speed * dt;
         if (m.dir < 0 && s.floor <= s.downTo) { s.floor = s.downTo; m.dir = 0; m.wait = 3; }
         if (m.dir > 0 && s.floor >= s.floor0) { s.floor = s.floor0; s.mover = null; this.on?.({ t: 'liftstop', sec: s }); }
-        for (const b of bodies) if (Math.abs(b.z - was) < 2 && this.sectorAt(b.x, b.y) === s) b.z = s.floor;
+        for (const b of bodies) if ((Math.abs(b.z - was) < 2 || b.z < s.floor) && this.sectorAt(b.x, b.y) === s) b.z = s.floor;
       }
     }
   }

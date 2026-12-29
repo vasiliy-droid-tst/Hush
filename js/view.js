@@ -4,11 +4,11 @@ import { STEP, NOT } from './level.js';
 import { tallOf } from './sim.js';
 const TEXW = 256;
 const LIGHT = `
-uniform vec4 uFlash[4]; uniform float uGamma;
+uniform vec4 uFlash[8]; uniform vec3 uTint[8]; uniform float uGamma;
 vec3 lit(vec3 c, float light, float dist, vec3 p) {
-  float shade = 2.0 - (light + 12.0) / 128.0, dark = clamp(shade - min(0.72, 46.0 / max(dist, 1.0)), 0.0, 0.965), k = 1.0 - dark;
-  for (int i = 0; i < 4; i++) { float d = distance(p, uFlash[i].xyz); k += uFlash[i].w * max(0.0, 1.0 - d / 520.0) * max(0.0, 1.0 - d / 520.0); }
-  return pow(c * min(k, 1.25), vec3(uGamma));
+  float shade = 2.0 - (light + 12.0) / 128.0, dark = clamp(shade - min(0.72, 46.0 / max(dist, 1.0)), 0.0, 0.965), q; vec3 k = vec3(1.0 - dark);
+  for (int i = 0; i < 8; i++) { if (uFlash[i].w <= 0.0) break; q = max(0.0, 1.0 - distance(p, uFlash[i].xyz) / 520.0); k += uTint[i] * uFlash[i].w * q * q; }
+  return pow(c * min(k, vec3(1.4)), vec3(uGamma));
 }`;
 const WORLD_V = `#version 300 es
 precision highp float; precision highp sampler2D;
@@ -40,7 +40,7 @@ export class View {
   constructor(canvas, wad, level) {
     this.canvas = canvas; this.wad = wad; this.level = level; const g = this.g = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!g) throw new Error('This browser cannot draw 3D (WebGL 2 is missing).');
     this.tex = new Map(); this.prog = { world: this.program(WORLD_V, WORLD_F), sky: this.program(WORLD_V, SKY_F), spr: this.program(SPR_V, SPR_F) };
-    this.sharp = 1; this.gamma = 1; this.flash = new Float32Array(16); this.time = 0; this.build();
+    this.sharp = 1; this.gamma = 1; this.flash = new Float32Array(32); this.tint = new Float32Array(24); this.time = 0; this.build();
     this.dyn = g.createBuffer(); this.dynA = g.createVertexArray(); g.bindVertexArray(this.dynA); g.bindBuffer(g.ARRAY_BUFFER, this.dyn); [[3, 0], [2, 12], [2, 20]].forEach(([n, o], i) => { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, g.FLOAT, false, 28, o); }); g.bindVertexArray(null);
     this.frames(); g.enable(g.DEPTH_TEST);
   }
@@ -87,12 +87,12 @@ export class View {
   moving(key) { const m = /^f:(FWATER|NUKAGE|BLOOD|LAVA)\d$/.exec(key); return m ? this.pic('f:' + m[1] + (1 + (this.time * 4 | 0) % (m[1] === 'NUKAGE' || m[1] === 'BLOOD' ? 3 : 4))) || this.pic(key) : this.pic(key); }
   // which picture shows a player from which side: { A: [[name, mirrored] × 8] }
   frames() {
-    this.fr = {}; for (const { name } of this.wad.lumps) { if (!/^PLAY[A-N]/.test(name)) continue; for (let i = 4; i + 1 < name.length; i += 2) { const f = this.fr[name[i]] ||= [], r = +name[i + 1]; if (r === 0) for (let k = 0; k < 8; k++) f[k] = [name, false]; else f[r - 1] = [name, i > 4]; } }
+    this.fr = {}; for (const { name } of this.wad.lumps) { const m = /^PLAY[A-N]/.test(name) ? '' : /^MISLA/.test(name) ? 'rocket' : null; if (m === null) continue; for (let i = 4; i + 1 < name.length; i += 2) { const f = this.fr[m || name[i]] ||= [], r = +name[i + 1]; if (r === 0) for (let k = 0; k < 8; k++) f[k] = [name, false]; else f[r - 1] = [name, i > 4]; } }
   }
 
   size() { const c = this.canvas, k = Math.min(devicePixelRatio || 1, 1.75) * this.sharp, w = Math.max(1, Math.round(c.clientWidth * k)), h = Math.max(1, Math.round(c.clientHeight * k)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
   // cam: { x, y, z, yaw, pitch, roll, fov }; people: [{ f, frame, yaw, dye, crouch }]
-  draw(cam, dt, { people = [], blood = [], fx = [], lures = [], hand = null }) {
+  draw(cam, dt, { people = [], blood = [], fx = [], lures = [], bolts = [], hand = null }) {
     const g = this.g, L = this.level; this.time += dt; this.size(); const W = this.canvas.width, H = this.canvas.height; g.viewport(0, 0, W, H); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
     if (L.changed) { L.changed = false; const d = this.secData; for (const s of L.sectors) { d[s.i * 4] = s.floor; d[s.i * 4 + 1] = Math.max(s.floor, s.ceil); d[s.i * 4 + 2] = s.light; } g.bindTexture(g.TEXTURE_2D, this.secT); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, TEXW, this.secH, g.RGBA, g.FLOAT, d); }
     // the camera
@@ -100,7 +100,7 @@ export class View {
     const asp = W / H, ty = Math.min(Math.tan(cam.fov / 2) / asp, 0.95) * (cam.zoom || 1), sx = 1 / (ty * asp), s = 1 / ty, n = 3, far = 6000, A = (far + n) / (far - n), B = -2 * far * n / (far - n), dot = v => -(v[0] * cam.x + v[1] * cam.y + v[2] * cam.z);
     this.wide = ty * asp;      // (half the picture's width at a distance of 1)
     const M = new Float32Array([r[0] * sx, u[0] * s, f[0] * A, f[0], r[1] * sx, u[1] * s, f[1] * A, f[1], r[2] * sx, u[2] * s, f[2] * A, f[2], dot(r) * sx, dot(u) * s, dot(f) * A + B, dot(f)]);
-    const common = P => { g.useProgram(P.p); g.uniformMatrix4fv(P.u.uVP, false, M); g.uniform3f(P.u.uEye, cam.x, cam.y, cam.z); if (P.u.uFlash) { g.uniform4fv(P.u.uFlash, this.flash); g.uniform1f(P.u.uGamma, 1 / this.gamma); } if (P.u.uTex) g.uniform1i(P.u.uTex, 0); if (P.u.uSec) { g.uniform1i(P.u.uSec, 1); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.secT); g.activeTexture(g.TEXTURE0); } };
+    const common = P => { g.useProgram(P.p); g.uniformMatrix4fv(P.u.uVP, false, M); g.uniform3f(P.u.uEye, cam.x, cam.y, cam.z); if (P.u.uFlash) { g.uniform4fv(P.u.uFlash, this.flash); g.uniform3fv(P.u.uTint, this.tint); g.uniform1f(P.u.uGamma, 1 / this.gamma); } if (P.u.uTex) g.uniform1i(P.u.uTex, 0); if (P.u.uSec) { g.uniform1i(P.u.uSec, 1); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.secT); g.activeTexture(g.TEXTURE0); } };
     g.disable(g.BLEND); g.bindVertexArray(this.vao); common(this.prog.world); const U = this.prog.world.u;
     for (const p of this.parts) { if (p.key === 'sky') { common(this.prog.sky); g.bindTexture(g.TEXTURE_2D, this.sky.t); g.uniform2f(this.prog.sky.u.uSize, 64, 64); } else { const t = this.moving(p.key); if (!t) continue; g.bindTexture(g.TEXTURE_2D, t.t); g.uniform2f(U.uSize, t.w, t.h); } g.drawArrays(g.TRIANGLES, p.at, p.n); }
     // blood on the floor, then everybody and everything that stands
@@ -108,9 +108,11 @@ export class View {
     if (blood.length) { const v = []; for (const b of blood) { const z = b.z + 0.4, k = b.r, li = L.sectorAt(b.x, b.y).light, e = b.x * 7 + b.y; const q = (x, y) => [b.x + x * k, b.y + y * k, z, (x + 1) / 2, (y + 1) / 2, li, e]; v.push(...q(-1, -1), ...q(1, -1), ...q(1, 1), ...q(-1, -1), ...q(1, 1), ...q(-1, 1)); } g.uniform1f(S.u.uBlob, 1); g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(-1, -2); g.bufferData(g.ARRAY_BUFFER, new Float32Array(v), g.DYNAMIC_DRAW); g.drawArrays(g.TRIANGLES, 0, v.length / 7); g.disable(g.POLYGON_OFFSET_FILL); }
     g.uniform1f(S.u.uBlob, 0); const right = [sy, -cy];
     const stand = (t, x, y, z, k, flip, light, squash = 1) => { if (!t) return; const l = (flip ? t.w - t.left : t.left) * k, a = -l, b = t.w * k - l, h = t.h * k * squash, z0 = z, [u, v] = flip ? [1, 0] : [0, 1], q = (s, zz, uu, vv) => [x + right[0] * s, y + right[1] * s, zz, uu, vv, light, 0]; const d = [...q(a, z0 + h, u, 0), ...q(b, z0 + h, v, 0), ...q(b, z0, v, 1), ...q(a, z0 + h, u, 0), ...q(b, z0, v, 1), ...q(a, z0, u, 1)]; g.bindTexture(g.TEXTURE_2D, t.t); g.bufferData(g.ARRAY_BUFFER, new Float32Array(d), g.DYNAMIC_DRAW); g.drawArrays(g.TRIANGLES, 0, 6); };
-    for (const p of people) { const rot = Math.floor((((Math.atan2(p.f.y - cam.y, p.f.x - cam.x) - p.f.yaw) / (Math.PI / 4) + 4.5) % 8 + 8) % 8), [name, flip] = this.fr[p.frame][rot] || this.fr[p.frame][0]; stand(this.sprite(name, p.dye), p.f.x, p.f.y, p.f.z, 1, flip, L.sectorAt(p.f.x, p.f.y).light, p.f.dead ? 1 : 1 - 0.37 * p.f.low); }
+    const turned = (o, fr) => fr[Math.floor((((Math.atan2(o.y - cam.y, o.x - cam.x) - o.yaw) / (Math.PI / 4) + 4.5) % 8 + 8) % 8)] || fr[0];
+    for (const p of people) { const [name, flip] = turned(p.f, this.fr[p.frame]); stand(this.sprite(name, p.dye), p.f.x, p.f.y, p.f.z, 1, flip, L.sectorAt(p.f.x, p.f.y).light, p.f.dead ? 1 : 1 - 0.37 * p.f.low); }
     for (const o of lures) stand(this.sprite('CLIPA0'), o.x, o.y, o.z, 0.7, false, L.sectorAt(o.x, o.y).light + 40);
-    for (const o of fx) { const t = this.sprite(o.pic + 'ABCD'[Math.min(o.last ?? 3, o.t / 0.07 | 0)] + '0'); if (t) stand(t, o.x, o.y, o.z - t.h / 2, 1, false, o.pic === 'PUFF' && o.t < 0.1 ? 255 : L.sectorAt(o.x, o.y).light); }
+    for (const o of bolts) { const [n, flip] = o.kind === 'rocket' ? turned(o, this.fr.rocket) : ['PLSS' + 'AB'[(this.time * 12 | 0) % 2] + '0', false], t = this.sprite(n); if (t && Math.hypot(o.x - cam.x, o.y - cam.y) > 30) stand(t, o.x, o.y, o.z - t.h / 2, 1, flip, 400); }
+    for (const o of fx) { const t = this.sprite(o.pic + o.seq[Math.min(o.seq.length - 1, o.t / o.each | 0)] + '0'), k = o.size || 1; if (t) stand(t, o.x, o.y, o.z - t.h * k / 2, k, false, o.bright || (o.pic === 'PUFF' && o.t < 0.1) ? 400 : L.sectorAt(o.x, o.y).light); }
     // what is in your hands: Doom's picture for a screen of 320 × 200, standing on the bottom edge
     if (hand) {
       g.clear(g.DEPTH_BUFFER_BIT); const k = Math.min(H / 200, W / 190) * (W < H ? 1 : 0.95); g.uniform3f(S.u.uEye, 0, 0, 99999); g.uniformMatrix4fv(S.u.uVP, false, new Float32Array([2 / W, 0, 0, 0, 0, -2 / H, 0, 0, 0, 0, 0, 0, -1, 1, 0, 1]));

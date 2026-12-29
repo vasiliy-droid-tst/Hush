@@ -6,7 +6,16 @@ export const WEAPONS = {
   fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320, draw: 0.5 },      // back: from behind it kills
   pistol:  { name: 'Pistol', dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
   shotgun: { name: 'Shotgun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
+  // the special ones: each fighter chooses one per life. auto: keeps going while held; fly: a thing that flies, so fast
+  saw:     { name: 'Chainsaw', special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 90, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Fuel for 10 seconds.' },
+  double:  { name: 'Double shotgun', special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
+  chain:   { name: 'Chaingun', special: true, dmg: 19, every: 0.1, auto: true, mag: 50, spin: 0.7, climb: 0.05, spread: 0.05, aimed: 0.026, zoom: 0.8, loud: 2500, draw: 1.3, about: '50 bullets in 5 seconds. Whirs before it fires and wanders off the longer you hold it.' },
+  rocket:  { name: 'Rocket launcher', special: true, dmg: 50, every: 1.2, mag: 2, fly: 640, blast: 135, radius: 170, spread: 0.012, aimed: 0.003, zoom: 0.75, loud: 2600, draw: 1.4, about: 'Two rockets. The blast ignores crouching, and hurts you too if you stand near.' },
+  plasma:  { name: 'Plasma rifle', special: true, dmg: 21, every: 0.12, auto: true, mag: 30, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '30 fast glowing shots. They light up the room, and you.' },
 };
+export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma'];
+export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
+export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; if (kind === 'double') f.shells = Math.min(MOST.shells, f.shells + 4); return f; }
 export const ORDER = ['fist', 'pistol', 'shotgun'];
 export const START = { mag: { pistol: 10, shotgun: 4 }, bullets: 10, shells: 4, medkits: 1, lures: 1, armour: 40 };
 export const MOST = { bullets: 40, shells: 16, medkits: 2, lures: 3, armour: 40 };
@@ -22,12 +31,12 @@ export const WOUND = 14;                  // this much in one arm or leg and it 
 export const DAZE = 5;                    // seconds of blurred sight after a blow to the head
 export const SLOWARM = 1.5, LIMP = [1, 0.72, 0.55];
 // how far a sound carries along corridors
-export const LOUD = { walk: 300, run: 1250, crouch: 0, limp: 1.6, door: 650, doorQuiet: 130, lift: 700, reload: 340, swap: 140, search: 230, heal: 280, breath: 480, lure: 1500, land: 420, pain: 600, die: 900, dry: 160, tele: 1200 };
+export const LOUD = { walk: 300, run: 1250, crouch: 0, limp: 1.6, door: 650, doorQuiet: 130, lift: 700, reload: 340, swap: 140, search: 230, heal: 280, breath: 480, lure: 1500, land: 420, pain: 600, die: 900, dry: 160, boom: 4200, spin: 480, splash: 500, tele: 1200 };
 export const BELL = { after: 240, every: 15 };      // nobody found the other for so long: the bell gives both away
 
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
-  weapon: 'shotgun', mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
+  weapon: 'shotgun', special: null, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
   cool: 0, busy: null, flash: 0, pain: 0, stride: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
@@ -37,7 +46,7 @@ export const canRun = f => !f.winded && hurtLegs(f) < 2 && f.low < 0.3 && !f.bus
 // how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
 export function stray(f) {
   const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5, move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
-  return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0);
+  return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0);
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
@@ -61,9 +70,14 @@ export function zoneAt(h, side) {
 export function shown(f, light) {
   const v = (0.12 + 0.88 * Math.min(1, light / 220)) * (1 - 0.4 * f.low) * (f.gait === 'run' ? 1.3 : f.gait === 'walk' ? 1 : 0.8); return Math.min(1, Math.max(v, f.flash > 0 ? 1 : 0));
 }
-export const has = (b, k) => k === 'bullets' ? b.bullets + b.mag.pistol : k === 'shells' ? b.shells + b.mag.shotgun : b[k];
+export const has = (b, k) => k === 'special' ? (b.special && (b.mag[b.special] > 0 || b.special === 'double') ? 1 : 0) : k === 'bullets' ? b.bullets + b.mag.pistol : k === 'shells' ? b.shells + b.mag.shotgun : b[k];
 // takes one kind of thing from a body, as much as one can carry. Returns how many
 export function take(f, b, k) {
+  if (k === 'special') {      // one at a time: the same kind adds its shots, another kind is exchanged
+    const n = b.special; if (!has(b, k)) return 0;
+    if (n === f.special) { const m = Math.min(b.mag[n], WEAPONS[n].mag - f.mag[n]); f.mag[n] += m; b.mag[n] -= m; return m; }
+    const old = f.special, left = old ? f.mag[old] : 0; if (old) { delete f.mag[old]; if (f.weapon === old) f.weapon = 'fist'; } f.special = n; f.mag[n] = b.mag[n]; delete b.mag[n]; b.special = old; if (old) b.mag[old] = left; return 1;
+  }
   const n = Math.min(Math.floor(has(b, k)), Math.max(0, Math.ceil(MOST[k] - f[k]))); if (n <= 0) return 0; f[k] += n; let m = n;
   const g = k === 'bullets' ? 'pistol' : k === 'shells' ? 'shotgun' : null; const a = Math.min(m, b[k]); b[k] -= a; m -= a; if (g) b.mag[g] -= m; return n;
 }

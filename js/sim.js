@@ -8,7 +8,7 @@ export const tallOf = f => TALL + (LOW - TALL) * f.low, eyeOf = f => f.z + R.MOV
 
 export class Sim {
   constructor(level, nav) {
-    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = [];
+    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = [];
     level.on = e => { const c = level.centre(e.sec); this.tell({ ...e, x: c.x, y: c.y, z: e.sec.floor + 40 }); if (e.t !== 'shut' && e.t !== 'liftstop') this.noise(c.x, c.y, e.sec.floor, e.t === 'lift' ? R.LOUD.lift : e.quiet ? R.LOUD.doorQuiet : R.LOUD.door, e.t, null); };
     this.tele = level.lines.filter(l => l.sp === 97).map(l => ({ l, to: level.things.find(t => t.type === 14 && level.sectorAt(t.x, t.y).tag === l.tag) })).filter(t => t.to);
   }
@@ -27,7 +27,7 @@ export class Sim {
     this.level.tick(dt, alive.map(f => { f.tall = tallOf(f); return f; }));
     for (const f of alive) this.move(f, commands.get(f) || {}, dt);
     for (const f of this.fighters) if (f.dead) { f.deadT += dt; this.fall(f, dt); }
-    this.throwing(dt);
+    this.throwing(dt); this.flying(dt);
     // nobody has met anybody for a long time: the bell
     if (alive.length > 1) { this.quiet += dt; if (this.quiet > R.BELL.after && (this.bell -= dt) <= 0) { this.bell = R.BELL.every; this.tell({ t: 'bell', who: alive.map(f => ({ id: f.id, x: f.x + rnd() * 160, y: f.y + rnd() * 160 })) }); } }
   }
@@ -49,11 +49,12 @@ export class Sim {
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
-    const v = n ? R.pace(f, gait) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (f.busy?.k === 'heal' || f.busy?.k === 'search' ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
+    const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (f.busy?.k === 'heal' || f.busy?.k === 'search' ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
     const tx = (cs * fx + sn * sx) * v, ty = (sn * fx - cs * sx) * v, k = Math.min(1, dt * 10); f.vx = (f.vx || 0) + (tx - (f.vx || 0)) * k; f.vy = (f.vy || 0) + (ty - (f.vy || 0)) * k;
     if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f)); this.apart(f); L.crossed(f, px, py); this.teleport(f, px, py); }
     this.fall(f, dt); const gone = Math.hypot(f.x - px, f.y - py); f.speed = gone / dt; f.stride += gone;
     const each = gait === 'run' ? 88 : gait === 'crouch' ? 46 : 62; if (f.stride > each) { f.stride = 0; const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim), 'step', f); }
+    this.engines(f, c, dt);
     if (R.hurtLegs(f) && (f.trail += gone) > 70) { f.trail = 0; this.bleed(f.x + rnd() * 6, f.y + rnd() * 6, f.z, 3 + Math.random() * 3); }
 
     // hands: one thing at a time
@@ -70,16 +71,23 @@ export class Sim {
       }
     }
     if (f.looting && (Math.hypot(f.looting.x - f.x, f.looting.y - f.y) > 64 || c.done)) f.looting = null;
-    if (f.looting && c.take) { for (const k of c.take === 'all' ? Object.keys(R.MOST) : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
+    if (f.looting && c.take) { const swap = !f.special || f.mag[f.special] + (f.special === 'double' ? f.shells : 0) <= 0 || f.special === f.looting.special;       // (everything: but never your own special weapon for theirs, unless it is spent)
+      for (const k of c.take === 'all' ? [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
     if (!f.busy && !still) {
-      if (c.weapon && c.weapon !== f.weapon) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
+      if (c.weapon && c.weapon !== f.weapon && R.guns(f).includes(c.weapon)) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
       else if (c.reload) this.reload(f);
       else if (c.heal && f.medkits > 0 && (c.heal === 'limbs' ? R.hurtArms(f) + R.hurtLegs(f) > 0 : f.hp < 100)) { f.busy = { k: 'heal', what: c.heal, t: R.HEAL, all: R.HEAL }; this.noise(f.x, f.y, f.z + 40, R.LOUD.heal, 'heal', f); }
       else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); this.lures.push({ x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
       else if (c.usePressed) this.use(f, c);
       else if (c.use && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
-      if (!f.busy && (c.firePressed || (c.fire && f.weapon === 'fist')) && f.cool <= 0) this.fire(f);
+      const w = W[f.weapon], held = c.fire && (w.auto || f.weapon === 'fist'), full = !w.mag || f.mag[f.weapon] > 0;
+      if (!f.busy && f.cool <= 0 && (c.firePressed || (held && full)) && (!w.spin || f.spin >= 1 || !full)) this.fire(f);
     }
+  }
+  // the chaingun has to turn before it fires; the saw hums as long as it is in the hands
+  engines(f, c, dt) {
+    const w = R.WEAPONS[f.weapon], on = !!w.spin && c.fire && !f.busy && !f.peek && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.spin || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
+    if (!on && !(w.idle && !f.busy && f.mag[f.weapon] > 0 && f.cool <= 0)) { f.hum = 0; return; } if ((f.hum = (f.hum || 0) - dt) > 0) return; f.hum = on ? 0.3 : 0.45; this.noise(f.x, f.y, f.z + 40, on ? R.LOUD.spin : w.idle, on ? 'spin' : 'sawidle', f);
   }
   apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 26 && d > 0.01) this.level.move(f, dx / d * (26 - d), dy / d * (26 - d), tallOf(f)); } }
   bodyNear(f, far = 52) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && b.deadT > 1 && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }
@@ -90,7 +98,7 @@ export class Sim {
     for (const { l, to } of this.tele) { const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (f.x - l.x1) * l.dy - (f.y - l.y1) * l.dx; if (a > 0 === b > 0) continue; const q = ((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len; if (q < 0 || q > 1) continue;
       f.x = to.x; f.y = to.y; f.z = this.level.sectorAt(to.x, to.y).floor; f.yaw = to.a * Math.PI / 180; f.vx = f.vy = 0; this.tell({ t: 'tele', f, x: f.x, y: f.y, z: f.z }); this.noise(f.x, f.y, f.z, R.LOUD.tele, 'tele', f); return; }
   }
-  reload(f) { const w = R.WEAPONS[f.weapon]; if (!w.mag || f.mag[f.weapon] >= w.mag || f[w.ammo] <= 0) return; const t = w.reload * R.slow(f); f.busy = { k: 'reload', each: w.each, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.reload, 'reload', f); }
+  reload(f) { const w = R.WEAPONS[f.weapon]; if (!w.mag || !w.ammo || f.mag[f.weapon] >= w.mag || f[w.ammo] <= 0) return; const t = w.reload * R.slow(f); f.busy = { k: 'reload', each: w.each, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.reload, 'reload', f); }
 
   // is there a corner to look round? way: -1 left, +1 right. Returns where the sight would be, or null
   corner(f, way) {
@@ -108,10 +116,11 @@ export class Sim {
   fire(f) {
     const w = R.WEAPONS[f.weapon]; f.cool = w.every * (f.weapon === 'fist' ? R.slow(f) : 1); f.looting = null;
     if (w.mag && f.mag[f.weapon] <= 0) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.reload(f); return; }
-    const z = eyeOf(f) - 3; f.shots++; this.tell({ t: 'fire', f, w: f.weapon }); this.noise(f.x, f.y, z, w.loud, f.weapon, f); if (w.mag) { f.mag[f.weapon]--; f.flash = 0.12; }
+    const z = eyeOf(f) - 3; f.shots++; this.tell({ t: 'fire', f, w: f.weapon }); this.noise(f.x, f.y, z, w.loud, f.weapon, f); if (w.mag) { f.mag[f.weapon]--; if (!w.reach) f.flash = 0.12; } if (w.climb) f.heat = Math.min(1, f.heat + 0.09);
     const sway = R.stray(f), hits = new Map();
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
+      if (w.fly) { this.bolts.push({ kind: f.weapon, x: f.x, y: f.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
       const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach);
       if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
@@ -125,7 +134,7 @@ export class Sim {
   hurt(f, o, r, at, w) {
     this.quiet = 0; this.bell = 0; o.pain = 0.25; o.hitFrom = f ? Math.atan2(f.y - o.y, f.x - o.x) : null; if (o.busy && o.busy.k !== 'swap') o.busy = null; this.tell({ t: 'hit', by: f, f: o, ...r, x: at.x, y: at.y, z: at.z, w }); if (w === 'fist') this.noise(o.x, o.y, o.z, R.WEAPONS.fist.hit, 'thump', f);
     this.bleed(o.x + rnd() * 14, o.y + rnd() * 14, o.z, 5 + Math.random() * 5); this.noise(o.x, o.y, o.z + 40, r.killed ? R.LOUD.die : R.LOUD.pain, r.killed ? 'die' : 'pain', o);
-    if (r.killed) { if (f) f.kills++; o.busy = null; o.deadT = 0; this.bleed(o.x, o.y, o.z, 20); this.tell({ t: 'dead', f: o, by: f, w, zone: r.zone }); }
+    if (r.killed) { if (f && f !== o) f.kills++; o.busy = null; o.deadT = 0; this.bleed(o.x, o.y, o.z, 20); this.tell({ t: 'dead', f: o, by: f, w, zone: r.zone }); }
   }
   body(me, x, y, z, dx, dy, dz, upto, fist) {
     let best = null; const d2 = dx * dx + dy * dy, d = Math.sqrt(d2);
@@ -133,11 +142,30 @@ export class Sim {
       if (o === me || o.dead) continue; const t = ((o.x - x) * dx + (o.y - y) * dy) / d2; if (t < 0 || t > upto || (best && t > best.t)) continue;
       const side = ((o.x - x) * dy - (o.y - y) * dx) / d, h = (z + dz * t - o.z) / tallOf(o); if (Math.abs(side) > (fist ? 22 : 13)) continue; if (h < 0 || h > 1.02) { if (!fist) continue; }
       // (right of the line for the shooter is the left of somebody who faces them)
-      const facing = Math.cos(me.yaw - o.yaw) > 0 ? 1 : -1, zone = fist ? (h > 0.8 ? 'head' : 'body') : R.zoneAt(h, -side * facing); if (zone) best = { f: o, t, zone, x: x + dx * t - dx / d * 8, y: y + dy * t - dy / d * 8, z: z + dz * t };
+      const facing = dx * Math.cos(o.yaw) + dy * Math.sin(o.yaw) > 0 ? 1 : -1, zone = fist ? (h > 0.8 ? 'head' : 'body') : R.zoneAt(h, -side * facing); if (zone) best = { f: o, t, zone, x: x + dx * t - dx / d * 8, y: y + dy * t - dy / d * 8, z: z + dz * t };
     }
     return best;
   }
   bleed(x, y, z, r) { this.blood.push({ x, y, z: this.level.sectorAt(x, y).floor, r }); if (this.blood.length > 150) this.blood.shift(); this.tell({ t: 'blood' }); }
+
+  // ---- rockets and plasma
+  flying(dt) {
+    for (const b of this.bolts) {
+      b.t += dt; const w = R.WEAPONS[b.kind], dx = b.vx * dt, dy = b.vy * dt, dz = b.vz * dt, c = this.level.cast(b.x, b.y, b.z, b.x + dx, b.y + dy, b.z + dz), h = this.body(b.by, b.x, b.y, b.z, dx, dy, dz, c.t, false);
+      if (!h && !c.what) { b.x += dx; b.y += dy; b.z += dz; if (b.t > 6) b.gone = true; continue; }
+      b.gone = true; const q = h || c, s = Math.hypot(dx, dy, dz) || 1, x = q.x - dx / s * 6, y = q.y - dy / s * 6, z = q.z - dz / s * 6;
+      if (h) { const r = R.strike(h.f, h.zone, w.dmg, { blast: !!w.blast }); if (r) this.hurt(b.by, h.f, r, h, b.kind); }
+      if (w.blast) this.boom(x, y, z, w, b); else if (c.what !== 'sky' || h) { this.tell({ t: 'splash', x, y, z }); this.noise(x, y, z, R.LOUD.splash, 'splash', null, b.by); }
+    }
+    this.bolts = this.bolts.filter(b => !b.gone);
+  }
+  boom(x, y, z, w, b) {      // hurts everybody it can see, the one who fired too; crouching does not help
+    this.tell({ t: 'boom', x, y, z }); this.noise(x, y, z, R.LOUD.boom, 'boom', null, b.by);
+    for (const o of this.fighters) {
+      if (o.dead) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: o.z + t * 0.9 }))) continue;
+      const k = w.blast * (1 - d / w.radius), l = R.strike(o, Math.random() < 0.5 ? 'legL' : 'legR', k * 0.35, { blast: true }), r = o.dead ? l : R.strike(o, 'body', k * 0.8, { blast: true }); if (l?.wounded && !r.killed) r.wounded = true, r.zone = l.zone; this.hurt(b.by, o, r, { x: o.x, y: o.y, z: mid }, b.kind);
+    }
+  }
 
   // ---- noise makers: fly, bounce, then rattle a few times
   throwing(dt) {

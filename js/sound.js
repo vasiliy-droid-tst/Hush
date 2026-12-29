@@ -1,7 +1,7 @@
 // What you hear. Shots, doors and cries come from Freedoom; steps, breath and the bell are made here. Every noise reaches you
 // the way it reaches a hunter: along corridors and through doorways (nav.hear), duller the further it had to go.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const KINDS = { pistol: ['PISTOL', 1], shotgun: ['SHOTGN', 1], open: ['DOROPN', 0.7], close: ['DORCLS', 0.7], shut: ['DORCLS', 0.3], lift: ['PSTART', 0.7], pain: ['PLPAIN', 0.8], die: ['PLDETH', 0.9], thump: ['PUNCH', 0.8], dry: ['TINK', 0.6], swap: ['WPNUP', 0.35], take: ['ITEMUP', 0.4], tele: ['TELEPT', 0.7], land: ['OOF', 0.5], tink: ['TINK', 0.6] };
+const KINDS = { pistol: ['PISTOL', 1], shotgun: ['SHOTGN', 1], open: ['DOROPN', 0.7], close: ['DORCLS', 0.7], shut: ['DORCLS', 0.3], lift: ['PSTART', 0.7], pain: ['PLPAIN', 0.8], die: ['PLDETH', 0.9], thump: ['PUNCH', 0.8], dry: ['TINK', 0.6], swap: ['WPNUP', 0.35], take: ['ITEMUP', 0.4], tele: ['TELEPT', 0.7], land: ['OOF', 0.5], tink: ['TINK', 0.6], saw: ['SAWFUL', 0.55], sawidle: ['SAWIDL', 0.4], double: ['DSHTGN', 1], chain: ['PISTOL', 0.8], rocket: ['RLAUNC', 1], plasma: ['PLASMA', 0.6], boom: ['BAREXP', 1.2], splash: ['FIRXPL', 0.45] };
 export class Sound {
   constructor(wad, nav) { this.wad = wad; this.nav = nav; this.buf = new Map(); this.me = null; this.vol = +(localStorage.getItem('hush.vol') ?? 0.8); }
   start() {
@@ -34,8 +34,9 @@ export class Sound {
     if (k) { const o = this.route(e, k[1] * (e.loud < 200 && e.kind !== 'dry' ? 0.45 : 1)); if (!o) return; this.play(k[0], o, e.by ? 0.92 + (e.by.id % 3) * 0.05 : 1); return; }
     if (e.kind === 'step') { const own = e.by === this.me, v = e.loud > 500 ? 1 : e.loud > 100 ? 0.6 : 0.16, o = this.route(e, (own ? 0.55 : 1.5) * v); if (!o) return; this.hiss(o, 0.09, e.loud > 500 ? 420 : 300, 1, { decay: 3 }); this.hiss(o, 0.04, 1900, 0.35, { type: 'bandpass', decay: 4 }); if (e.loud > 260 && e.loud < 600) this.hiss(o, 0.22, 700, 0.35, { type: 'bandpass', decay: 1.5, delay: 0.08 }); return; }
     const o = this.route(e, 1); if (!o) return;
+    if (e.kind === 'spin') { this.tone(o, 70 + 90 * e.by.spin, 100 + 110 * e.by.spin, 0.32, 0.16, { type: 'sawtooth' }); this.hiss(o, 0.3, 900 + 900 * e.by.spin, 0.25, { type: 'bandpass', q: 2, decay: 0.6 }); }
     if (e.kind === 'breath') { this.hiss(o, 0.42, 1300, 0.5, { type: 'bandpass', q: 1.2, decay: 1, soft: 0.4 }); this.hiss(o, 0.35, 700, 0.55, { type: 'bandpass', q: 1.2, decay: 1.2, soft: 0.3, delay: 0.45 }); }
-    if (e.kind === 'reload') { if (e.by?.busy?.each) this.play('DBLOAD', o, 1.5); else { this.hiss(o, 0.05, 2500, 0.6, { type: 'bandpass', q: 3, decay: 4 }); this.play('SGCOCK', o, 1.3, 1.1); } }
+    if (e.kind === 'reload') { if (e.by?.weapon === 'double') { this.play('DBOPN', o, 1); this.play('DBLOAD', o, 1, 1.0); this.play('DBCLS', o, 1, 2.1); } else if (e.by?.busy?.each) this.play('DBLOAD', o, 1.5); else { this.hiss(o, 0.05, 2500, 0.6, { type: 'bandpass', q: 3, decay: 4 }); this.play('SGCOCK', o, 1.3, 1.1); } }
     if (e.kind === 'heal' || e.kind === 'search') for (let i = 0; i < 6; i++) this.hiss(o, 0.16, 1500 + Math.random() * 1200, 0.35, { type: 'bandpass', q: 0.8, decay: 1.5, soft: 0.3, delay: i * (e.kind === 'heal' ? 0.5 : 0.45) + Math.random() * 0.1 });
     if (e.kind === 'lure') for (let i = 0; i < 4; i++) this.hiss(o, 0.05, 2600 + Math.random() * 900, 0.9, { type: 'bandpass', q: 5, decay: 4, delay: i * 0.09 });
   }

@@ -1,8 +1,10 @@
 // Hush: the page itself: loads the level, runs the hunt, shows it.
 import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Sim, eyeOf } from './sim.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', medkits: 'Medkit', lures: 'Noise maker', armour: 'Armour' };
+const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
+let choice = localStorage.getItem('hush.special') || 'double', armed = false, glows = [];
 const NEXT = 20;                         // seconds until another hunter comes in
-let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, bob = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; let crossNow = 20; const smooth = new Smooth(), walked = new Map();
+let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, bob = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; const FIRE = [1.15, 0.95, 0.7], BLUE = [0.45, 0.6, 1.5]; let shake = 0, spinA = 0, crossNow = 20; const smooth = new Smooth(), walked = new Map();
 document.body.classList.toggle('touch', isTouch());
 
 async function load() {
@@ -11,39 +13,43 @@ async function load() {
   input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch()) pause(); };
   const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
   opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
-  begin(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
+  choose(); begin(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
 }
 const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('best').textContent = b ? `Best: ${b} hunter${b > 1 ? 's' : ''} in one life` : ''; };
 
+// the special weapon for this life
+function choose() { if (!R.SPECIALS.includes(choice)) choice = 'double'; const el = $('specials'); el.innerHTML = ''; for (const k of R.SPECIALS) { const b = document.createElement('button'); b.textContent = R.WEAPONS[k].name; b.className = k === choice ? 'on' : ''; b.onclick = () => { choice = k; localStorage.setItem('hush.special', k); choose(); }; el.append(b); } $('about').textContent = armed && !over ? `You carry: ${me.special ? R.WEAPONS[me.special].name : 'none'}. Your choice counts from the next life.` : R.WEAPONS[choice].about; }
+
 function begin() {
   for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true;
-  sim = new Sim(level, nav); sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; walked.clear(); for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; hunter();
+  sim = new Sim(level, nav); sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; armed = false; glows = []; walked.clear(); for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; hunter();
 }
 // each hunter that comes sees and shoots a little better than the last
-function hunter() { const f = sim.add('Hunter', sim.farStart()), n = Math.min(6, me.kills); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05 })); }
-function go() { if (over) begin(); sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) $('c').requestPointerLock?.(); else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
-function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over ? 'Hunt again' : 'Go on'; document.exitPointerLock?.(); best(); }
+function hunter() { const f = R.arm(sim.add('Hunter', sim.farStart()), R.SPECIALS[Math.random() * R.SPECIALS.length | 0]), n = Math.min(6, me.kills); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05 })); }
+function go() { if (over) begin(); if (!armed) { armed = true; R.arm(me, choice); } sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) $('c').requestPointerLock?.(); else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
+function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over ? 'Hunt again' : 'Go on'; document.exitPointerLock?.(); best(); choose(); }
 
 function say(t) { const p = document.createElement('p'); p.textContent = t; $('log').prepend(p); while ($('log').children.length > 4) $('log').lastChild.remove(); setTimeout(() => { p.style.opacity = 0; }, 4500); setTimeout(() => p.remove(), 5600); }
 const PART = { head: 'head', body: 'body', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' };
 function event(e) {
   if (e.t === 'noise') { sound.noise(e); cue(e); return; }
-  if (e.t === 'puff') fx.push({ pic: 'PUFF', x: e.x, y: e.y, z: e.z, t: 0 });
-  if (e.t === 'hit') { fx.push({ pic: 'BLUD', x: e.x, y: e.y, z: e.z, t: 0, last: 2 }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is hurt.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You hurt their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
-  if (e.t === 'fire' && e.f === me) { shotT = 0; if (e.w === 'shotgun') sound.pump(); }
-  if (e.t === 'took' && e.f === me) say(`+${e.n} ${NAMES[e.what].toLowerCase()}`);
+  if (e.t === 'puff') puff('PUFF', 'ABCD', e); if (e.t === 'splash') { puff('PLSE', 'ABCDE', e, { bright: true }); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.18, all: 0.18, k: 0.7, c: BLUE }); }
+  if (e.t === 'boom') { puff('MISL', 'BCD', e, { each: 0.12, size: 1.7, bright: true }); glows.push({ x: e.x, y: e.y, z: e.z + 20, t: 0.45, all: 0.45, k: 2.2, c: FIRE }); shake = Math.max(shake, 1 - Math.hypot(e.x - me.x, e.y - me.y) / 700); }
+  if (e.t === 'hit') { puff('BLUD', 'ABC', e); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is hurt.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You hurt their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
+  if (e.t === 'fire' && e.f === me) { shotT = 0; if (e.w === 'chain') input.kick((Math.random() - 0.5) * 0.012, -0.006); if (e.w === 'shotgun') sound.pump(); }
+  if (e.t === 'took' && e.f === me) say(e.what === 'special' ? `You have the ${R.WEAPONS[me.special].name.toLowerCase()} now (key 4).` : `+${e.n} ${NAMES[e.what].toLowerCase()}`);
   if (e.t === 'healed' && e.f === me) say(e.what === 'limbs' ? 'Arms and legs treated.' : 'You feel better.');
   if (e.t === 'searched' && e.f === me) loot(e.body);
   if (e.t === 'bell') { sound.bell(); const o = e.who.find(w => w.id !== me.id); if (o) { bellShow = 6; bellDir = Math.atan2(o.y - me.y, o.x - me.x); } }
   if (e.t === 'dead') {
-    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(`The hunter got you${e.zone === 'head' ? ' in the head' : ''}. You brought down ${me.kills}.`); }, 2600); }
-    else { say('The hunter is down. Search the body before the next one comes.'); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
+    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(e.by === me ? `Your own rocket got you. You brought down ${me.kills}.` : `The hunter got you${e.zone === 'head' ? ' in the head' : ''}. You brought down ${me.kills}.`); }, 2600); }
+    else { say(`The hunter is down${R.has(e.f, 'special') ? `. It carried a ${R.WEAPONS[e.f.special].name.toLowerCase()}` : ''}. Search the body before the next one comes.`); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
   }
 }
 
 // ---- seeing what you hear: a mark on a ring round the middle, towards where the sound comes from (through the doorway it
 // came by, just as your ears tell it), stronger the nearer it is. Only what is really within hearing.
-const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
+const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', saw: 'shot', double: 'shot', chain: 'shot', rocket: 'shot', plasma: 'shot', boom: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
 const ICON = { step: '<ellipse cx="8" cy="8" rx="3.300" ry="5.500"/><circle cx="8" cy="17.500" r="2.600"/><ellipse cx="16" cy="5.500" rx="3.300" ry="5" /><circle cx="16" cy="14.500" r="2.600"/>', shot: '<path d="M12 1l2.500 7 7-2.500-4 6.500 4 6.500-7-2.500-2.500 7-2.500-7-7 2.500 4-6.500-4-6.500 7 2.500z"/>', door: '<path d="M5 22V2h14v20h-3V5H8v17z"/><circle cx="13.500" cy="13" r="1.500"/>', other: '<path d="M4 9h4l6-5v16l-6-5H4z"/><path d="M17 8q3 4 0 8" fill="none" stroke="currentColor" stroke-width="2"/>' };
 function cue(e) {
   if (!play || me.dead || e.from === me || !e.loud) return; const type = CUE[e.kind] || 'other';
@@ -60,12 +66,13 @@ function key(k) {
   if (k === 'Pause') { pause(); return; } if (!play || me.dead) return;
   if (panel) { const n = +(/^(?:Digit|Numpad)(\d)$/.exec(k)?.[1] || 0); if (n && panel.pick[n - 1]) { panel.pick[n - 1](); return; } if (k === 'KeyH' && panel.kind === 'heal') { shut(); return; } }
   if (k === 'KeyH') { heal(); return; }
-  const i = { Digit1: 0, Digit2: 1, Digit3: 2 }[k]; if (i !== undefined) order.weapon = R.ORDER[i]; if (k === 'Next' || k === 'Prev') order.weapon = R.ORDER[(R.ORDER.indexOf(me.busy?.k === 'swap' ? me.busy.to : me.weapon) + (k === 'Next' ? 1 : 2)) % 3];
+  const G = R.guns(me), i = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[k]; if (i !== undefined && G[i]) order.weapon = G[i]; if (k === 'Next' || k === 'Prev') order.weapon = G[(G.indexOf(me.busy?.k === 'swap' ? me.busy.to : me.weapon) + (k === 'Next' ? 1 : G.length - 1)) % G.length];
 }
 function show(kind, title, rows) { panel = { kind, pick: rows.map(r => r.off ? () => {} : r.go) }; const el = $('panel'); el.innerHTML = ''; const h = document.createElement('h3'); h.textContent = title; el.append(h); rows.forEach((r, i) => { const b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = (isTouch() ? '' : `${i + 1}  `) + r.text; c.textContent = r.n ?? ''; b.append(a, c); b.disabled = !!r.off; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!r.off) r.go(); }; el.append(b); }); el.style.display = 'block'; }
 function shut() { panel = null; $('panel').style.display = 'none'; }
 function heal() { if (me.medkits < 1) { say('No medkit.'); return; } const w = R.hurtArms(me) + R.hurtLegs(me); show('heal', 'Use the medkit on', [{ text: 'Health', n: `+${R.HEALS}`, off: me.hp >= 100, go: () => { order.heal = 'health'; shut(); } }, { text: 'Arms and legs', n: w ? 'hurt' : 'unhurt', off: !w, go: () => { order.heal = 'limbs'; shut(); } }, { text: 'Keep it', go: shut }]); }
-function loot(b) { const rows = Object.keys(R.MOST).filter(k => Math.floor(R.has(b, k)) > 0).map(k => { const full = me[k] >= R.MOST[k]; return { text: NAMES[k] + (full ? ' (you are full)' : ''), n: Math.floor(R.has(b, k)), off: full, go: () => { order.take = k; setTimeout(() => { if (me.looting === b) loot(b); }, 40); } }; }); if (!rows.length) { say('Nothing left on this body.'); order.done = true; shut(); return; } show('loot', 'The body carries', [...rows, { text: 'Take everything', go: () => { order.take = 'all'; order.later = true; shut(); } }, { text: 'Leave it', go: () => { order.done = true; shut(); } }]); }
+const shots = (f, k) => k === 'saw' ? `${Math.round(f.mag.saw / R.WEAPONS.saw.mag * 100)}% fuel` : f.mag[k];
+function loot(b) { const rows = Object.keys(R.MOST).filter(k => Math.floor(R.has(b, k)) > 0).map(k => { const full = me[k] >= R.MOST[k]; return { text: NAMES[k] + (full ? ' (you are full)' : ''), n: Math.floor(R.has(b, k)), off: full, go: () => { order.take = k; setTimeout(() => { if (me.looting === b) loot(b); }, 40); } }; }); if (R.has(b, 'special')) { const s = b.special, w = R.WEAPONS[s], same = s === me.special; rows.push({ text: w.name + (me.special && !same ? ` (for your ${R.WEAPONS[me.special].name.toLowerCase()})` : ''), n: shots(b, s), off: same && (me.mag[s] >= w.mag || !b.mag[s]), go: () => { order.take = 'special'; setTimeout(() => { if (me.looting === b) loot(b); }, 40); } }); } if (!rows.length) { say('Nothing left on this body.'); order.done = true; shut(); return; } show('loot', 'The body carries', [...rows, { text: 'Take everything', go: () => { order.take = 'all'; order.later = true; shut(); } }, { text: 'Leave it', go: () => { order.done = true; shut(); } }]); }
 
 // ---- every picture
 function frame(now) {
@@ -82,28 +89,35 @@ function hand(dt) {
   const w = me.weapon, s = shotT, light = Math.min(255, sim.lightAt(me) + (me.flash > 0 ? 90 : 0)); let pics;
   if (w === 'fist') pics = [[s < 0.09 ? 'PUNGB0' : s < 0.2 ? 'PUNGC0' : s < 0.32 ? 'PUNGD0' : s < 0.42 ? 'PUNGC0' : s < 0.5 ? 'PUNGB0' : 'PUNGA0']];
   else if (w === 'pistol') pics = [[s < 0.07 ? 'PISGB0' : s < 0.16 ? 'PISGC0' : 'PISGA0'], ...(s < 0.07 ? [['PISFA0', true]] : [])];
+  else if (w === 'saw') pics = [[(s < 0.13 ? 'SAWGA0 SAWGB0' : me.mag.saw > 0 ? 'SAWGC0 SAWGD0' : 'SAWGC0 SAWGC0').split(' ')[(performance.now() / 60 | 0) % 2]]];
+  else if (w === 'double') { const b = me.busy, q = b?.k === 'reload' ? 1 - b.t / b.all : -1; pics = [[q < 0 ? (s > 0.12 && s < 0.3 ? 'SHT2B0' : 'SHT2A0') : ['SHT2B0', 'SHT2C0', 'SHT2D0', 'SHT2D0', 'SHT2E0', 'SHT2F0', 'SHT2G0', 'SHT2H0', 'SHT2A0'][Math.min(8, q * 9 | 0)]], ...(s < 0.05 ? [['SHT2I0', true]] : s < 0.11 ? [['SHT2J0', true]] : [])]; }
+  else if (w === 'chain') { spinA += dt * me.spin * 22; pics = [[spinA % 2 < 1 ? 'CHGGA0' : 'CHGGB0'], ...(s < 0.05 ? [[spinA % 2 < 1 ? 'CHGFA0' : 'CHGFB0', true]] : [])]; }
+  else if (w === 'rocket') pics = [[s < 0.3 ? 'MISGB0' : 'MISGA0'], ...(s < 0.24 ? [['MISF' + 'ABCD'[s / 0.06 | 0] + '0', true]] : [])];
+  else if (w === 'plasma') pics = [s < 0.1 ? ['PLSF' + 'AB'[(performance.now() / 50 | 0) % 2] + '0', true] : [s < 0.5 && me.mag.plasma < 1 ? 'PLSGB0' : 'PLSGA0']];
   else pics = [[s < 0.35 ? 'SHTGA0' : s < 0.45 ? 'SHTGB0' : s < 0.56 ? 'SHTGC0' : s < 0.72 ? 'SHTGD0' : s < 0.84 ? 'SHTGC0' : s < 0.94 ? 'SHTGB0' : 'SHTGA0'], ...(s < 0.06 ? [['SHTFA0', true]] : s < 0.12 ? [['SHTFB0', true]] : [])];
   // down while the hands are busy, or while peeking
-  const b = me.busy, want = me.dead ? 1 : b ? (b.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : b.k === 'reload' ? 0.55 : 1) : me.lean > 0.3 ? 0.8 : 0; if (b?.k === 'swap') lift = want; else lift += (want - lift) * Math.min(1, dt * 11); const g = Math.min(1, me.speed / 120) * (1 - 0.8 * me.aim), up = me.aim * me.aim * (3 - 2 * me.aim);
-  return { pics, light, big: 1 + 0.16 * up, x: Math.sin(bob) * 7 * g, y: Math.abs(Math.cos(bob)) * 5 * g - up * (w === 'pistol' ? 20 : 16) + lift * 100 + (b?.k === 'reload' ? Math.sin(b.t * 14) * 4 : 0) + (s < 0.1 && w !== 'fist' ? 6 : 0) };
+  const b = me.busy, want = me.dead ? 1 : b ? (b.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : b.k === 'reload' ? (w === 'double' ? 0 : 0.55) : 1) : me.lean > 0.3 ? 0.8 : 0; if (b?.k === 'swap') lift = want; else lift += (want - lift) * Math.min(1, dt * 11); const g = Math.min(1, me.speed / 120) * (1 - 0.8 * me.aim), up = me.aim * me.aim * (3 - 2 * me.aim);
+  return { pics, light, big: 1 + 0.16 * up, x: Math.sin(bob) * 7 * g, y: Math.abs(Math.cos(bob)) * 5 * g - up * (w === 'pistol' ? 20 : 16) + lift * 100 + (b?.k === 'reload' && w !== 'double' ? Math.sin(b.t * 14) * 4 : 0) + (w === 'saw' ? Math.sin(performance.now() / 25) * (s < 0.13 ? 2 : 0.8) : 0) + (s < 0.1 && w !== 'fist' ? 6 : 0) };
 }
 function draw(dt) {
   shotT += dt; for (const f of sim.fighters) { const w = walked.get(f) || { d: 0, x: f.x, y: f.y }; w.d += Math.min(40, Math.hypot(f.x - w.x, f.y - w.y)); w.x = f.x; w.y = f.y; walked.set(f, w); }
   bob += me.speed * dt / 62 * Math.PI; const want = me.dead ? me.z + 12 : eyeOf(me) + Math.sin(bob * 2) * 1.6 * Math.min(1, me.speed / 120) * (1 - me.low * 0.5); camZ = Math.abs(want - camZ) > 70 ? want : camZ + (want - camZ) * Math.min(1, dt * (me.dead ? 4 : 16));
   const k = me.lean, P = me.peekAt || me, limp = R.hurtLegs(me) && me.speed > 20 ? Math.sin(bob) * 0.02 : 0, side = k > 0.01 ? Math.sign((P.x - me.x) * Math.sin(me.yaw) - (P.y - me.y) * Math.cos(me.yaw)) : 0, wide = Math.PI / 2 * 1.02;
-  view.flash.fill(0); let n = 0; for (const f of sim.fighters) if (f.flash > 0 && n < 4) { view.flash.set([f.x + Math.cos(f.yaw) * 26, f.y + Math.sin(f.yaw) * 26, eyeOf(f) - 4, 1.1 * f.flash / 0.12], n * 4); n++; }
-  for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < 0.07 * ((o.last ?? 3) + 1));
-  const cam = { x: me.x + (P.x - me.x) * k, y: me.y + (P.y - me.y) * k, z: camZ, yaw: play ? input.yaw : me.yaw, pitch: play && !me.dead ? input.pitch : me.pitch * (me.dead ? 0 : 1), roll: me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.38 * k) * (1 - (1 - (R.WEAPONS[me.weapon].zoom || 1)) * me.aim) };
-  input.k = (1 - 0.35 * k) * (1 - 0.45 * me.aim); view.draw(cam, dt, { people: sim.fighters.filter(f => f !== me).map(f => ({ f, frame: FRAME(f), dye: 176 })), blood: sim.blood, fx, lures: sim.lures, hand: me.dead ? null : hand(dt) }); if (play) hud(dt);
+  view.flash.fill(0); let n = 0; const glow = (x, y, z, k, c) => { if (n < 8 && k > 0) { view.flash.set([x, y, z, k], n * 4); view.tint.set(c, n * 3); n++; } };
+  for (const o of glows) { o.t -= dt; glow(o.x, o.y, o.z, o.k * o.t / o.all, o.c); } glows = glows.filter(o => o.t > 0).slice(-5); for (const f of sim.fighters) if (f.flash > 0) glow(f.x + Math.cos(f.yaw) * 26, f.y + Math.sin(f.yaw) * 26, eyeOf(f) - 4, 1.1 * f.flash / 0.12, f.weapon === 'plasma' ? BLUE : FIRE);
+  for (const b of [...sim.bolts].reverse()) { glow(b.x, b.y, b.z, b.kind === 'plasma' ? 0.55 : 0.8, b.kind === 'plasma' ? BLUE : FIRE); if (b.kind === 'rocket' && (b.smoke = (b.smoke || 0) - dt) <= 0) { b.smoke = 0.05; puff('PUFF', 'BCD', b); } } shake = Math.max(0, shake - dt * 1.6);
+  for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < o.each * o.seq.length);
+  const cam = { x: me.x + (P.x - me.x) * k, y: me.y + (P.y - me.y) * k, z: camZ + Math.sin(performance.now() / 19) * shake * 5, yaw: play ? input.yaw : me.yaw, pitch: play && !me.dead ? input.pitch : me.pitch * (me.dead ? 0 : 1), roll: me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.38 * k) * (1 - (1 - (R.WEAPONS[me.weapon].zoom || 1)) * me.aim) };
+  input.k = (1 - 0.35 * k) * (1 - 0.45 * me.aim); view.draw(cam, dt, { people: sim.fighters.filter(f => f !== me).map(f => ({ f, frame: FRAME(f), dye: 176 })), blood: sim.blood, fx, lures: sim.lures, bolts: sim.bolts, hand: me.dead ? null : hand(dt) }); if (play) hud(dt);
 }
 const text = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function hud(dt) {
   red = Math.max(0, red - dt * 0.9); $('red').style.opacity = Math.max(red, me.hp < 30 ? 0.35 : 0); const dz = Math.min(1, me.daze / 2.5); $('dark').style.opacity = Math.max(dz, me.lean * 0.55); $('c').style.filter = dz > 0.02 ? `blur(${(dz * 3.2).toFixed(1)}px)` : ''; if (dz !== hud.dz) { hud.dz = dz; sound.daze(dz); }
-  text('hp', String(Math.ceil(me.hp))); $('hp').className = me.hp < 35 ? 'low' : ''; text('arm', me.armour > 0.5 ? `Armour ${Math.ceil(me.armour)}` : 'No armour'); const w = R.WEAPONS[me.weapon]; text('mag', w.mag ? String(me.mag[me.weapon]) : '–'); text('rest', w.mag ? `${w.name}, ${me[w.ammo]} more` : w.name); text('bag', `Medkits ${me.medkits}, noise makers ${me.lures}`);
+  text('hp', String(Math.ceil(me.hp))); $('hp').className = me.hp < 35 ? 'low' : ''; text('arm', me.armour > 0.5 ? `Armour ${Math.ceil(me.armour)}` : 'No armour'); const w = R.WEAPONS[me.weapon]; text('mag', w.mag ? String(shots(me, me.weapon)).replace(' fuel', '') : '–'); text('rest', w.ammo ? `${w.name}, ${me[w.ammo]} more` : w.name); text('four', me.special && me.weapon !== me.special ? `4: ${R.WEAPONS[me.special].name}, ${shots(me, me.special)}` : ''); text('bag', `Medkits ${me.medkits}, noise makers ${me.lures}`);
   for (const e of $('man').children) { const z = e.dataset.z, h = z === 'head' ? me.daze > 0 : z === 'body' ? me.hp < 35 : me.wounds[z] >= R.WOUND; e.setAttribute('class', h ? 'hurt' : ''); }
   $('ringV').style.strokeDasharray = `${me.stamina} 100`; $('ring').setAttribute('class', me.winded || me.stamina < 20 ? 'low' : ''); $('ring').style.opacity = me.stamina > 99 ? 0 : 1; $('dot').className = me.lean > 0.3 || me.dead ? 'off' : '';
   // the cross opens and closes with how far a shot may stray
-  const gap = Math.max(3, Math.tan(R.stray(me)) / (view.wide || 1) * innerWidth / 2), cr = $('cross'); crossNow += (gap - crossNow) * Math.min(1, dt * 14); cr.style.setProperty('--g', crossNow.toFixed(1) + 'px'); cr.style.opacity = me.lean > 0.3 || me.dead || me.weapon === 'fist' || me.busy ? 0 : 0.85; if (input.aimTap && (me.busy || me.gait === 'run')) input.unaim();
+  const gap = Math.max(3, Math.tan(R.stray(me)) / (view.wide || 1) * innerWidth / 2), cr = $('cross'); crossNow += (gap - crossNow) * Math.min(1, dt * 14); cr.style.setProperty('--g', crossNow.toFixed(1) + 'px'); cr.style.opacity = me.lean > 0.3 || me.dead || w.reach || me.busy ? 0 : 0.85; if (input.aimTap && (me.busy || me.gait === 'run')) input.unaim();
   const s = R.shown(me, sim.lightAt(me)); $('seen').style.transform = `scaleX(${s.toFixed(2)})`; $('heard').style.transform = `scaleX(${Math.min(1, Math.sqrt(me.noise / 2300)).toFixed(2)})`;
   const b = me.busy; $('bar').style.opacity = b && b.k !== 'swap' ? 1 : 0; if (b && b.k !== 'swap') { $('bar').firstChild.style.transform = `scaleX(${(1 - b.t / b.all).toFixed(3)})`; $('bar').lastChild.textContent = { reload: 'Reloading', heal: 'Using the medkit', search: 'Searching' }[b.k]; }
   text('score', `Hunters down: ${me.kills}` + (nextIn > 0 ? `\nThe next one in ${Math.ceil(nextIn)} s` : '')); $('score').style.whiteSpace = 'pre-line';

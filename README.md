@@ -14,6 +14,7 @@ Play it: `./play.sh`, then http://localhost:8600
 - **Peeking (Q/E, at a corner):** only your sight goes round the corner. You cannot be hit there, but you cannot walk or shoot either, and you see less to the sides.
 - **Wounds:** legs slow you and make you limp and bleed; arms make reloading, switching and searching slower; a blow to the head blurs sight and hearing for a while.
 - **Supplies:** everybody starts with the same: pistol (20 bullets), shotgun (8 shells), a medkit, a noise maker, light armour. More only from the fallen: hold F by a body, then choose.
+- **Special weapon:** chosen before each life, one of five, with little ammunition: chainsaw, double shotgun, chaingun, rocket launcher, plasma rifle. Hunters carry one too; from a body you can take it in exchange for yours.
 - **Medkit:** health, or arms and legs. Not both.
 - **The bell:** after four minutes without a fight it gives away roughly where everybody is.
 
