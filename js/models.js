@@ -164,3 +164,14 @@ export function gun(name) { const s = new Shape(); s.on(0); CERAM = COAT[name]; 
 export const GUNNAMES = Object.keys(GUNS);
 // a rocket in the air (its middle at 0), and the noise maker
 export function thing(name) { const s = new Shape(); if (name === 'missile') { s.paint(CERAM).turn([[-4, 1], [2, 1.2], [4, 0.9], [6.4, 0]], 8); s.paint(GOLD).turn([[-1, 1.12], [-1, 1.24], [0, 1.28], [0, 1.16]], 8); s.paint(CORE); for (let i = 0; i < 3; i++) s.put(rx(i * 2.094)).plate([[-2.6, 0.8], [-5.6, 2.8], [-6.2, 2.8], [-5.4, 0.8]], 0.25, 0.05); s.put().paint([1, 0.75, 0.3, 0, 1]).turn([[-10.5, 0], [-6.4, 0.8], [-4, 0.6], [-4, 0]], 8); } else { s.paint(DARK).put(tr(0, 0, 2), ry(-T)).turn([[-2, 0], [-2, 1.8], [-1.4, 2.2], [1.4, 2.2], [2, 1.8], [2, 0]], 14); s.put(tr(0, 0, 2)).paint(YELLOW).box(0, 0, 0, 4.7, 4.7, 0.9, 0.2); s.paint([1, 0.2, 0.1, 0, 1]).ball(0, 0, 2.2, 0.7, 8); } return s.done(); }
+// what can be fitted to a gun. silencer: from its muzzle forward (x); laser: a small box under the barrel; long: a block under the
+// magazine; beam: a line one unit long; spot: where it ends
+const LASER = [1, 0.05, 0.03, 0, 1];
+export function extra(name) {
+  const s = new Shape(); if (name === 'silencer') { s.paint(CORE).turn([[-1.2, 0], [-1.2, 1.1], [-0.8, 1.35], [6.8, 1.35], [7.3, 1.1], [7.3, 0.45], [6.4, 0.4], [6.4, 0]], 14); s.paint(STEEL).turn([[-0.7, 1.4], [-0.3, 1.5], [0.4, 1.5], [0.8, 1.4]], 14).turn([[5.6, 1.4], [5.8, 1.48], [6.4, 1.48], [6.6, 1.4]], 14); }
+  if (name === 'laser') { s.paint(CORE).box(0, 0, 0, 3.4, 1.1, 1.1, 0.25); s.paint(STEEL).box(0, 0, 0.7, 2, 0.8, 0.5, 0.1); s.paint(LASER).put(tr(1.6, 0, 0)).rod(0, 0.25, 0.28, 10, 0.05); }
+  if (name === 'long') { s.paint(CORE).box(0, 0, 0, 2.7, 1.7, 3, 0.25); s.paint(STEEL).box(0, 0, -1.6, 3, 1.9, 0.5, 0.15).box(0, 0, 1.2, 2.9, 1.85, 0.35, 0.1); }
+  if (name === 'beam') s.paint(LASER).turn([[0, 0.09], [1, 0.09]], 5); if (name === 'spot') s.paint(LASER).ball(0, 0, 0, 1, 8); return s.done();
+}
+// where they sit on each gun: [x, z] of the laser and of the longer magazine (and how it leans)
+export const FITS = { laser: { pistol: [6.6, 0.2], shotgun: [14, -1.7], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [9.6, -1.6], rifle: [16.5, -1.1] }, long: { pistol: [-1.6, -6.6, 0.28], shotgun: [3.6, -1.7, 0], chain: [0.4, 6.1, 0], plasma: [4.8, -4.9, 0], smg: [5.5, -7.6, 0], rifle: [9.3, -8.6, -0.5] } };

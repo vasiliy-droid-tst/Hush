@@ -1,6 +1,7 @@
 // What you hear. The weapons are made in voices.js, steps, breath, cries and the bell here; doors, lifts and small things come from Freedoom. Every noise reaches you
 // the way it reaches a hunter: along corridors and through doorways (nav.hear), duller the further it had to go.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+import { fitted } from './rules.js';
 import { VOICES, RATE, voice } from './voices.js';
 // the weapons: which voice, how strong
 const ARMS = { pistol: ['pistol', 1], shotgun: ['shotgun', 1], double: ['double', 1], chain: ['chain', 0.8], rocket: ['rocket', 1], plasma: ['plasma', 0.6], smg: ['smg', 0.7], rifle: ['rifle', 0.95], saw: ['saw', 0.55], sawidle: ['sawidle', 0.4], boom: ['boom', 1.2], splash: ['splash', 0.45], thump: ['fist', 0.8], dry: ['dry', 0.6], swap: ['swap', 0.35] };
@@ -38,10 +39,11 @@ export class Sound {
   tone(out, f0, f1, dur, gain, { type = 'sine', delay = 0 } = {}) { const c = this.c, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + delay; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05); }
   noise(e) {
     if (!this.c || this.c.state === 'suspended') return; const k = KINDS[e.kind], a = ARMS[e.kind];
-    if (a) { const o = this.route(e, a[1] * (e.loud < 200 && e.kind !== 'dry' ? 0.45 : 1)); this.arm(a[0], o, (e.by ? 0.94 + (e.by.id % 3) * 0.04 : 1) * (0.985 + Math.random() * 0.03)); return; }
+    if (a) { const hush = e.by && fitted(e.by, 'silencer', e.kind); const o = this.route(e, (hush ? 0.4 : 1) * a[1] * (e.loud < 200 && e.kind !== 'dry' ? 0.45 : 1)); if (hush && o) this.hiss(o, 0.09, 1500, 1.2, { decay: 3 }); this.arm(a[0], o, (hush ? 1.35 : 1) * (e.by ? 0.94 + (e.by.id % 3) * 0.04 : 1) * (0.985 + Math.random() * 0.03)); return; }
     if (k) { const o = this.route(e, k[1] * (e.loud < 200 && e.kind !== 'dry' ? 0.45 : 1)); if (!o) return; this.play(k[0], o, e.by ? 0.92 + (e.by.id % 3) * 0.05 : 1); return; }
     if (e.kind === 'step') { const own = e.by === this.me, v = e.loud > 500 ? 1 : e.loud > 100 ? 0.6 : 0.16, o = this.route(e, (own ? 0.55 : 1.5) * v); if (!o) return; this.hiss(o, 0.09, e.loud > 500 ? 420 : 300, 1, { decay: 3 }); this.hiss(o, 0.04, 1900, 0.35, { type: 'bandpass', decay: 4 }); this.tone(o, 210 + Math.random() * 60, 150, 0.07, 0.16, { type: 'triangle' }); if (e.loud > 260 && e.loud < 600) this.hiss(o, 0.22, 700, 0.35, { type: 'bandpass', decay: 1.5, delay: 0.08 }); return; }
     const o = this.route(e, 1); if (!o) return;
+    if (e.kind === 'hum') { this.tone(o, 190, 194, 0.8, 0.035, { type: 'triangle' }); this.tone(o, 2900, 2905, 0.8, 0.006); return; }
     if (e.kind === 'spin') { this.tone(o, 70 + 90 * e.by.spin, 100 + 110 * e.by.spin, 0.32, 0.16, { type: 'sawtooth' }); this.hiss(o, 0.3, 900 + 900 * e.by.spin, 0.25, { type: 'bandpass', q: 2, decay: 0.6 }); }
     // robots: a blow rings, a fall runs down and crashes, a landing thuds
     if (e.kind === 'pain') { this.tone(o, 620 + Math.random() * 300, 560, 0.16, 0.22, { type: 'square' }); this.tone(o, 1730, 1650, 0.28, 0.14, { type: 'triangle' }); this.hiss(o, 0.09, 2600, 0.7, { type: 'bandpass', q: 1.5, decay: 4 }); }

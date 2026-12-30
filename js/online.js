@@ -3,19 +3,20 @@
 // of how messages travel: `net` needs send(msg) and sendTo(id, msg). Tested in tests/online.js.
 import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js';
 export const STEP = 1 / 60, SEATS = 6, REST = 7, BEHIND = 0.1; const SEND = 3;      // the host tells everybody 20 times a second
-const GUNS = ['fist', 'pistol', 'shotgun', ...R.SPECIALS], GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search'], TAKE = [...Object.keys(R.MOST), 'special', 'all'];
+const GUNS = ['fist', 'pistol', 'shotgun', ...R.SPECIALS], GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit'], TAKE = [...Object.keys(R.MOST), 'special', 'all', 'fitGun', 'fitSelf'];
+const fitNo = f => R.SLOTS.gun.indexOf(f.fit.gun) + 1 + 8 * (R.SLOTS.self.indexOf(f.fit.self) + 1) + (f.night ? 64 : 0);
 const num = (v, a = -1, b = 1) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 
 // ---- one command (what is pressed during one step), as a short list
-const BITS = ['run', 'crouch', 'fire', 'aim', 'firePressed', 'use', 'usePressed', 'reload', 'lure', 'done'];
+const BITS = ['run', 'crouch', 'fire', 'aim', 'firePressed', 'use', 'usePressed', 'reload', 'lure', 'done', 'night'];
 export const packCmd = c => [BITS.reduce((s, k, i) => s | (c[k] ? 1 << i : 0), 0), Math.round((c.fwd || 0) * 100), Math.round((c.side || 0) * 100), Math.round((c.yaw || 0) * 1e4), Math.round((c.pitch || 0) * 1e4), Math.round(c.lean || 0), c.weapon ? GUNS.indexOf(c.weapon) + 1 : 0, c.heal === 'limbs' ? 2 : c.heal ? 1 : 0, c.take ? TAKE.indexOf(c.take) + 1 : 0];
 export function openCmd(a) {
   if (!Array.isArray(a)) a = []; const c = { fwd: num(a[1] / 100), side: num(a[2] / 100), yaw: num(a[3] / 1e4, -1e4, 1e4), pitch: num(a[4] / 1e4, -1.4, 1.4), lean: num(a[5]) }; BITS.forEach((k, i) => { c[k] = !!(a[0] >> i & 1); });
   if (GUNS[a[6] - 1]) c.weapon = GUNS[a[6] - 1]; if (a[7]) c.heal = a[7] === 2 ? 'limbs' : 'health'; if (TAKE[a[8] - 1]) c.take = TAKE[a[8] - 1]; return c;
 }
 // ---- what everybody can see of a fighter
-const packF = f => [f.id, r2(f.x), r2(f.y), r2(f.z), r3(f.yaw), r3(f.pitch), r2(f.low), r2(f.aim), r2(f.spin), r3(f.phase), r2(f.vx || 0), r2(f.vy || 0), r2(f.speed), GAITS.indexOf(f.gait), GUNS.indexOf(f.weapon), GUNS.indexOf(f.special), r2(f.mag[f.weapon] ?? 1), Math.ceil(f.hp), (f.dead ? 1 : 0) | (f.wounds.legR >= R.WOUND ? 2 : 0) | (f.wounds.legL >= R.WOUND ? 4 : 0), f.busy ? BUSY.indexOf(f.busy.k) + 1 : 0, r2(f.busy?.t || 0), r2(f.busy?.all || 1)];
-const goods = f => ({ mag: { ...f.mag }, special: f.special, spare: f.spare, bullets: f.bullets, shells: f.shells, medkits: f.medkits, lures: f.lures, armour: f.armour });
+const packF = f => [f.id, r2(f.x), r2(f.y), r2(f.z), r3(f.yaw), r3(f.pitch), r2(f.low), r2(f.aim), r2(f.spin), r3(f.phase), r2(f.vx || 0), r2(f.vy || 0), r2(f.speed), GAITS.indexOf(f.gait), GUNS.indexOf(f.weapon), GUNS.indexOf(f.special), r2(f.mag[f.weapon] ?? 1), Math.ceil(f.hp), (f.dead ? 1 : 0) | (f.wounds.legR >= R.WOUND ? 2 : 0) | (f.wounds.legL >= R.WOUND ? 4 : 0), f.busy ? BUSY.indexOf(f.busy.k) + 1 : 0, r2(f.busy?.t || 0), r2(f.busy?.all || 1), fitNo(f), r2(f.carry)];
+const goods = f => ({ mag: { ...f.mag }, special: f.special, spare: f.spare, fit: { ...f.fit }, battery: Math.round(f.battery), bullets: f.bullets, shells: f.shells, medkits: f.medkits, lures: f.lures, armour: f.armour });
 // everything about yourself
 const SKIP = new Set(['id', 'name', 'color', 'door', 'doorT', 'tall', 'see', 'peek']);
 function packMe(f) { const o = {}; for (const k in f) { const v = f[k]; if (SKIP.has(k) || v === undefined) continue; o[k] = k === 'busy' && v ? { ...v, body: v.body ? v.body.id : 0 } : k === 'looting' ? (v ? v.id : 0) : v && typeof v === 'object' ? { ...v } : v; } return o; }
@@ -27,21 +28,21 @@ const foreseen = e => e.t === 'fire' ? e.f : e.t === 'noise' && e.by && !LATER.h
 export function resetLevel(level) { for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true; }
 
 export class Host {
-  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.round = 0; this.sim = null; this.bots = []; this.onRound = this.onOver = this.onWho = () => {}; this.seat(0, name); this.players.get(0).special = special; }
-  seat(id, name) { const base = String(name || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest'; let n = base, k = 2; while ([...this.players.values()].some(p => p.name === n)) n = `${base} ${k++}`; this.players.set(id, { id, name: n, special: 'double', wins: 0, f: null, q: [], ack: 0, idle: 0 }); }
+  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.extras = false; this.round = 0; this.sim = null; this.bots = []; this.onRound = this.onOver = this.onWho = () => {}; this.seat(0, name); this.players.get(0).special = special; }
+  seat(id, name) { const base = String(name || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest'; let n = base, k = 2; while ([...this.players.values()].some(p => p.name === n)) n = `${base} ${k++}`; this.players.set(id, { id, name: n, special: 'double', fit: null, wins: 0, f: null, q: [], ack: 0, idle: 0 }); }
   who() { return [...this.players.values()].map(p => ({ name: p.name, wins: p.wins, alive: !!p.f && !p.f.dead })); }
-  tellWho() { const list = this.who(); this.net.send({ t: 'who', list }); this.onWho(list); }
+  tellWho() { const list = this.who(); this.net.send({ t: 'who', list, x: this.extras }); this.onWho(list); }
   join(id, name) { this.seat(id, name); this.net.sendTo(id, { t: 'welcome', name: this.players.get(id).name }); if (this.sim) this.net.sendTo(id, this.roundFor(this.players.get(id))); this.tellWho(); if (this.sim && this.waiting) this.end = 2; }
   leave(id) { const p = this.players.get(id); if (!p) return; this.players.delete(id); if (p.f && !p.f.dead && this.sim) { R.strike(p.f, 'body', 1e4, { blast: true }); p.f.deadT = 0; p.f.busy = null; this.sim.tell({ t: 'dead', f: p.f, by: null, w: 'left', zone: 'body' }); } this.tellWho(); }
   message(id, m) {
-    const p = this.players.get(id); if (!p || !m) return; if (m.t === 'pick' && R.SPECIALS.includes(m.special)) p.special = m.special;
+    const p = this.players.get(id); if (!p || !m) return; if (m.t === 'pick' && R.SPECIALS.includes(m.special)) { p.special = m.special; p.fit = R.goodFit(m.fit); }
     if (m.t === 'c' && Array.isArray(m.l) && m.r === this.round) for (const a of m.l.slice(0, 30)) { const c = openCmd(a); c.n = num(a[9], 0, 1e9); c.see = num(m.see, 0, 1e9); p.q.push(c); if (p.q.length > 60) p.q.shift(); }
   }
   roundFor(p) { return { t: 'round', n: this.round, who: this.sim.fighters.map(f => [f.id, f.name, f.color]), you: p.f ? p.f.id : 0, list: this.who(), sec: this.level.sectors.filter(s => s.floor !== s.floor0 || s.ceil !== s.ceil0).map(s => [s.i, r2(s.floor), r2(s.ceil)]) }; }
   start() {
     resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); let color = 0;
-    for (const p of this.players.values()) { p.f = R.arm(S.add(p.name, S.farStart()), p.special); p.f.color = color++; p.q = []; p.ack = 0; p.idle = 0; }
-    for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const f = R.arm(S.add('Hunter ' + i, S.farStart()), R.SPECIALS[Math.random() * R.SPECIALS.length | 0]); f.color = color++; this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1 })); }
+    for (const p of this.players.values()) { p.f = R.arm(S.add(p.name, S.farStart()), p.special); if (this.extras) R.outfit(p.f, p.fit); p.f.color = color++; p.q = []; p.ack = 0; p.idle = 0; }
+    for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const f = R.arm(S.add('Hunter ' + i, S.farStart()), R.SPECIALS[Math.random() * R.SPECIALS.length | 0]); f.color = color++; if (this.extras) R.outfit(f, R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1 })); }
     this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.onRound(S, this.players.get(0).f, this.round); this.onWho(this.who());
   }
   tick(c) {
@@ -67,7 +68,7 @@ export class Host {
 export class Guest {
   constructor(level, nav, net) { this.level = level; this.nav = nav; this.net = net; this.sim = null; this.me = null; this.round = 0; this.onRound = this.onOver = this.onWho = this.onGoods = () => {}; this.off = [0, 0, 0]; this.slip = 0; }
   message(m) {
-    if (m.t === 'who') this.onWho(m.list); if (m.t === 'over') { this.onOver(m); this.onWho(m.list); } if (m.t === 'round') this.begin(m); if (m.t === 's' && this.sim && m.r === this.round) this.news(m);
+    if (m.t === 'who') { this.extras = !!m.x; this.onWho(m.list); } if (m.t === 'over') { this.onOver(m); this.onWho(m.list); } if (m.t === 'round') this.begin(m); if (m.t === 's' && this.sim && m.r === this.round) this.news(m);
   }
   begin(m) {
     resetLevel(this.level); this.round = m.n; const S = this.sim = new Sim(this.level, this.nav); S.guest = true; this.level.on = null; this.by = new Map(); for (const [id, name, color] of m.who) { const f = R.newFighter(id, name); f.color = color; f.special = 'double'; f.vx = f.vy = 0; S.fighters.push(f); this.by.set(id, f); }
@@ -80,7 +81,7 @@ export class Guest {
     for (const [i, a, b] of m.sec) this.goal.set(i, [a, b]); let fresh = false; if (m.inv) { const o = this.by.get(m.inv[0]); fresh = !!o && JSON.stringify(goods(o)) !== JSON.stringify(m.inv[1]); this.goods(...m.inv); }
     if (m.me) this.correct(m); if (!this.ready) { this.show(0); this.ready = true; this.onRound(S, me, this.round, this.held.list); }
     S.lures = m.lures.map(([id, x, y, z, rest, t]) => ({ id, x, y, z, rest: !!rest, t })); const old = new Map(S.bolts.map(b => [b.id, b])); S.bolts = m.bolts.map(([id, k, x, y, z, vx, vy, vz, by]) => ({ id, kind: k ? 'rocket' : 'plasma', x, y, z, vx, vy, vz, yaw: Math.atan2(vy, vx), t: old.get(id)?.t || 0, smoke: old.get(id)?.smoke, by: this.by.get(by) }));
-    for (const e of m.ev) { for (const k of WHO) if (k in e) e[k] = this.by.get(e[k]) || null; if (e.inv) this.goods((e.t === 'dead' ? e.f : e.body)?.id, e.inv); if (e.t === 'blood') S.stain(e.x, e.y, e.z, e.r); if (e.t === 'hit' && e.f && e.f !== me) { e.f.pain = 0.25; e.f.hitFrom = e.by ? Math.atan2(e.by.y - e.f.y, e.by.x - e.f.x) : null; } if (e.t === 'fire' && e.f) e.f.flash = 0.12; if (e.t === 'dead' && e.f && !e.f.dead) { e.f.dead = true; e.f.deadT = 0; e.f.busy = null; } for (const fn of S.listeners) fn(e); }
+    for (const e of m.ev) { for (const k of WHO) if (k in e) e[k] = this.by.get(e[k]) || null; if (e.inv) this.goods((e.t === 'dead' ? e.f : e.body)?.id, e.inv); if (e.t === 'blood') S.stain(e.x, e.y, e.z, e.r); if (e.t === 'hit' && e.f && e.f !== me) { e.f.pain = 0.25; e.f.hitFrom = e.by ? Math.atan2(e.by.y - e.f.y, e.by.x - e.f.x) : null; } if (e.t === 'fire' && e.f && !R.fitted(e.f, 'silencer', e.w)) e.f.flash = 0.12; if (e.t === 'dead' && e.f && !e.f.dead) { e.f.dead = true; e.f.deadT = 0; e.f.busy = null; } for (const fn of S.listeners) fn(e); }
     if (fresh) this.onGoods(me.looting);
   }
   // the host's word on me, then everything I did since then once more on top of it; a small difference is smoothed away
@@ -97,6 +98,7 @@ export class Guest {
     if (this.clock == null) return; this.clock += dt; const T = this.clock - BEHIND, L = this.snaps; let i = L.length - 1; while (i > 0 && L[i - 1].T >= T) i--; const B = L[i], A = L[i - 1] || B, k = B.T > A.T ? Math.max(0, Math.min(1, (T - A.T) / (B.T - A.T))) : 1; for (let j = 0; j < 3; j++) this.off[j] *= Math.exp(-dt * 12);
     for (const [id, b] of B.f) {
       const f = this.by.get(id); if (!f || f === this.me) continue; const a = A.f.get(id) || b, far = Math.hypot(a[1] - b[1], a[2] - b[2]) > 90, q = far ? 1 : k, m = j => a[j] + (b[j] - a[j]) * q; f.x = m(1); f.y = m(2); f.z = m(3); f.yaw = a[4] + Math.atan2(Math.sin(b[4] - a[4]), Math.cos(b[4] - a[4])) * q; f.pitch = m(5); f.low = m(6); f.aim = m(7); f.spin = m(8); f.phase = (a[9] + ((b[9] - a[9] + 1.5) % 1 - 0.5) * q + 1) % 1; f.vx = b[10]; f.vy = b[11]; f.speed = b[12]; f.gait = GAITS[b[13]]; f.weapon = GUNS[b[14]]; f.special = GUNS[b[15]] || null; f.hp = b[17]; if (!f.dead) f.mag[f.weapon] = b[16]; f.wounds.legR = b[18] & 2 ? 99 : 0; f.wounds.legL = b[18] & 4 ? 99 : 0;
+      const n = b[22] | 0; f.fit.gun = R.SLOTS.gun[(n & 7) - 1] || null; f.fit.self = R.SLOTS.self[(n >> 3 & 7) - 1] || null; f.night = !!(n & 64); f.carry = b[23] || 0;
       f.busy = b[19] ? { k: BUSY[b[19] - 1], t: b[20], all: b[21] } : null; for (const t of ['flash', 'pain']) f[t] = Math.max(0, f[t] - dt); if (b[18] & 1 && !f.dead) { f.dead = true; f.deadT = 9; } else if (f.dead) f.deadT += dt;
     }
     for (const b of this.sim.bolts) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }

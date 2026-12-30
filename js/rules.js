@@ -16,9 +16,34 @@ export const WEAPONS = {
   smg:     { name: 'Repeater', recoil: [0.0055, 0.0075], special: true, dmg: 13, every: 0.075, auto: true, mag: 25, ammo: 'bullets', reload: 1.5, more: { bullets: 15 }, light: 0.35, climb: 0.025, spread: 0.05, aimed: 0.024, zoom: 0.8, loud: 1700, draw: 0.6, full: 220, weak: 620, least: 0.3, about: 'Small and very fast. Quick to draw, steady while you walk, not as loud as the rest. Weak across a hall. Shares bullets with the pistol; 15 more.' },
   rifle:   { name: 'Battle rifle', recoil: [0.005, 0.021], special: true, dmg: 25, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.055, lean: -0.004, spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
 };
+// ---- attachments (only when switched on before the game): one on the guns, one on yourself. Each gives something and costs something.
+// on: the weapons it fits
+export const EXTRAS = {
+  silencer: { slot: 'gun', name: 'Silencer', on: ['pistol', 'smg', 'rifle'], about: 'Coil pistol, Repeater, Battle rifle: heard only close by, and no flash. Hits 15% less hard, and the gun comes up slower.' },
+  long:     { slot: 'gun', name: 'Larger magazine', on: ['pistol', 'shotgun', 'chain', 'plasma', 'smg', 'rifle'], about: 'Half as many shots again before reloading. No extra ammunition; reloading takes longer and the gun comes up slower.' },
+  laser:    { slot: 'gun', name: 'Laser pointer', on: ['pistol', 'shotgun', 'double', 'chain', 'plasma', 'smg', 'rifle'], about: 'Shots from the hip stray only half as far. But everybody can see the dot and the beam, and you are easier to spot.' },
+  goggles:  { slot: 'self', name: 'Night vision', about: 'Press N to see in the dark. The battery lasts 45 seconds in all. Bright rooms blind you, and the goggles glow and hum a little.' },
+  soles:    { slot: 'self', name: 'Soft soles', about: 'Your steps carry about half as far. You run a little slower.' },
+  plating:  { slot: 'self', name: 'Extra plating', about: 'Arms and legs take about half the damage. Your steps are louder and running tires you sooner.' },
+};
+export const SLOTS = { gun: ['silencer', 'long', 'laser'], self: ['goggles', 'soles', 'plating'] }, BATTERY = 45, FIT = 2.5;       // (sent by number online: only add at the end)
+export const fitted = (f, name, w = f.weapon) => { const e = EXTRAS[name]; return f.fit[e.slot] === name && (!e.on || e.on.includes(w)); };
+export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f, 'long', k) ? Math.round(m * 1.5) : m; };
+export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.2 : 1);
+export const steps = f => f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
+export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4 && f.lean < 0.3;       // is its laser to be seen
+const heavy = (f, k) => fitted(f, 'silencer', k) || fitted(f, 'long', k) ? 1.2 : 1;
+// what does not go into the magazine goes back into the pocket
+export function trim(f) { for (const k in f.mag) { const w = WEAPONS[k], over = f.mag[k] - magOf(f, k); if (over > 0 && w.ammo) { f.mag[k] -= over; f[w.ammo] += over; } } return f; }
+export const goodFit = q => ({ gun: SLOTS.gun.includes(q?.gun) ? q.gun : null, self: SLOTS.self.includes(q?.self) ? q.self : null });
+export const anyFit = () => ({ gun: SLOTS.gun[Math.random() * 3 | 0], self: SLOTS.self[Math.random() * 3 | 0] });
+// at the start of a life: the longer magazines are filled from the pocket
+export function outfit(f, q) { f.fit = goodFit(q); f.battery = f.fit.self === 'goggles' ? BATTERY : 0; f.night = false; for (const k in f.mag) { const w = WEAPONS[k], n = Math.min(magOf(f, k) - f.mag[k], f[w.ammo] || 0); if (n > 0) { f.mag[k] += n; f[w.ammo] -= n; } } return trim(f); }
+// one attachment exchanged with a wreck
+export function swapFit(f, b, slot) { [f.fit[slot], b.fit[slot]] = [b.fit[slot], f.fit[slot]]; if (slot === 'self') { [f.battery, b.battery] = [b.battery, f.battery]; f.night = b.night = false; } trim(f); trim(b); }
 export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle'];       // (sent by number online: only add at the end)
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
-export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; f.spare = WEAPONS[kind].spare || 0; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return f; }
+export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; f.spare = WEAPONS[kind].spare || 0; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return trim(f); }
 // shots left in the special weapon and in the pocket for it
 export const left = f => !f.special ? 0 : f.mag[f.special] + (f[WEAPONS[f.special].ammo] || 0);
 export const ORDER = ['fist', 'pistol', 'shotgun'];
@@ -27,9 +52,9 @@ export const MOST = { bullets: 40, shells: 16, medkits: 2, lures: 3, armour: 40 
 // the gun held up to the eye: seconds to raise it, walking speed left, and how much quieter such slow steps are
 export const AIM = { up: 0.25, pace: 0.38, hush: 0.5 };
 // changing weapons: half the time the old one goes down, half the new one comes up (draw: how long that new one takes)
-export const switchTime = (f, to) => WEAPONS[to].draw * slow(f);
+export const switchTime = (f, to) => WEAPONS[to].draw * slow(f) * heavy(f, to);
 // after running the weapon has to come up before it can shoot: heavier ones take longer, a hurt arm too. DUCK: seconds to go down or up
-export const raise = f => 0.32 * WEAPONS[f.weapon].draw * slow(f);
+export const raise = f => 0.32 * WEAPONS[f.weapon].draw * slow(f) * heavy(f, f.weapon);
 export const DUCK = 0.38;
 export const SEARCH = 3, HEAL = 3.2, HEALS = 60;
 export const HIT = { head: 2, body: 1, armL: 0.6, armR: 0.6, legL: 0.6, legR: 0.6 };
@@ -44,7 +69,7 @@ export const BELL = { after: 240, every: 15 };      // nobody found the other fo
 
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
-  weapon: 'shotgun', special: null, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
+  weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, night: false, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
   cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
@@ -54,7 +79,7 @@ export const canRun = f => !f.winded && hurtLegs(f) < 2 && f.low < 0.3 && !f.bus
 // how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
 export function stray(f) {
   const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5 * (w.light ?? 1), move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
-  return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0) + (f.winded ? 0.022 : 0);       // (out of breath: the hands shake, aimed or not)
+  const hip = beam(f) ? Math.max(w.aimed, w.spread * 0.5) : w.spread; return (hip + (w.aimed - hip) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0) + (f.winded ? 0.022 : 0);       // (out of breath: the hands shake, aimed or not)
 }
 // how a shot throws the aim (radians) [side, up]; lean: always a little to one side. Aimed, crouched: better held; a hurt arm, no breath: worse
 export function recoil(f, name = f.weapon, dice = Math.random) {
@@ -63,10 +88,10 @@ export function recoil(f, name = f.weapon, dice = Math.random) {
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
-export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)];
+export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
 // one blow: takes health and armour, leaves wounds. Returns what it did
 export function strike(f, zone, dmg, { blast = false } = {}) {
-  if (f.dead) return null; let d = dmg * (HIT[zone] ?? 1);
+  if (f.dead) return null; let d = dmg * (HIT[zone] ?? 1); if (zone in f.wounds && f.fit.self === 'plating') d *= 0.55;
   if (f.low > 0.9 && zone !== 'head' && !blast) d *= CROUCH;
   if (zone === 'body' && f.armour > 0) { const a = Math.min(f.armour, d * ARMOUR); f.armour -= a; d -= a; }
   f.hp -= d; const before = (f.wounds[zone] ?? 0) >= WOUND; if (zone in f.wounds) f.wounds[zone] += d; if (zone === 'head') f.daze = DAZE;
@@ -81,15 +106,15 @@ export function zoneAt(h, side) {
 }
 // how easily somebody is seen, 0..1: the light where they stand, crouching, moving, a shot just fired
 export function shown(f, light) {
-  const v = (0.12 + 0.88 * Math.min(1, light / 220)) * (1 - 0.4 * f.low) * (f.gait === 'run' ? 1.3 : f.gait === 'walk' ? 1 : 0.8); return Math.min(1, Math.max(v, f.flash > 0 ? 1 : 0));
+  const v = (0.12 + 0.88 * Math.min(1, light / 220)) * (1 - 0.4 * f.low) * (f.gait === 'run' ? 1.3 : f.gait === 'walk' ? 1 : 0.8); return Math.min(1, Math.max(v, f.flash > 0 ? 1 : 0, beam(f) ? 0.32 : 0, f.night ? 0.22 : 0));
 }
 export const has = (b, k) => k === 'special' ? (b.special && (b.mag[b.special] > 0 || b.spare > 0 || (WEAPONS[b.special].ammo !== 'spare')) ? 1 : 0) : k === 'bullets' ? b.bullets + b.mag.pistol : k === 'shells' ? b.shells + b.mag.shotgun : b[k];
 // takes one kind of thing from a body, as much as one can carry. Returns how many
 export function take(f, b, k) {
   if (k === 'special') {      // one at a time: the same kind adds its shots, another kind is exchanged
     const n = b.special; if (!has(b, k)) return 0;
-    if (n === f.special) { const m = Math.min(b.mag[n], WEAPONS[n].mag - f.mag[n]); f.mag[n] += m; b.mag[n] -= m; const w = WEAPONS[n].spare || 0, q = Math.max(0, Math.min(b.mag[n] + b.spare, 2 * w - f.spare)), s = Math.min(q, b.spare); f.spare += q; b.spare -= s; if (q > s) b.mag[n] -= q - s; return m + q; }
-    const old = f.special, left = old ? f.mag[old] : 0; if (old) { delete f.mag[old]; if (f.weapon === old) f.weapon = 'fist'; } f.special = n; f.mag[n] = b.mag[n]; delete b.mag[n]; b.special = old; if (old) b.mag[old] = left; [f.spare, b.spare] = [b.spare, f.spare]; return 1;
+    if (n === f.special) { const m = Math.min(b.mag[n], magOf(f, n) - f.mag[n]); f.mag[n] += m; b.mag[n] -= m; const w = WEAPONS[n].spare || 0, q = Math.max(0, Math.min(b.mag[n] + b.spare, 2 * w - f.spare)), s = Math.min(q, b.spare); f.spare += q; b.spare -= s; if (q > s) b.mag[n] -= q - s; return m + q; }
+    const old = f.special, left = old ? f.mag[old] : 0; if (old) { delete f.mag[old]; if (f.weapon === old) f.weapon = 'fist'; } f.special = n; f.mag[n] = b.mag[n]; delete b.mag[n]; b.special = old; if (old) b.mag[old] = left; [f.spare, b.spare] = [b.spare, f.spare]; trim(f); trim(b); return 1;
   }
   const n = Math.min(Math.floor(has(b, k)), Math.max(0, Math.ceil(MOST[k] - f[k]))); if (n <= 0) return 0; f[k] += n; let m = n;
   const g = k === 'bullets' ? 'pistol' : k === 'shells' ? 'shotgun' : null; const a = Math.min(m, b[k]); b[k] -= a; m -= a; if (g) b.mag[g] -= m; return n;

@@ -41,6 +41,8 @@ export class Sim {
     const L = this.level, W = R.WEAPONS;
     if (c.yaw !== undefined) { f.yaw = c.yaw; f.pitch = clamp(c.pitch || 0, -1.4, 1.4); }
     for (const k of ['cool', 'flash', 'daze', 'winded', 'pain']) f[k] = Math.max(0, f[k] - dt); f.noise = Math.max(0, f.noise - dt * 1500);
+    // night vision: on and off, until the battery is empty
+    if (c.night && f.fit.self === 'goggles') f.night = !f.night && f.battery > 0; if (f.night) { f.battery = Math.max(0, f.battery - dt); if (!f.battery) f.night = false; if ((f.humT = (f.humT || 0) - dt) <= 0) { f.humT = 0.8; this.noise(f.x, f.y, f.z + 45, 130, 'hum', f); } }
     // peeking: only the sight goes round the corner; the body stays, and can neither walk nor shoot
     const peek = c.lean && !f.busy ? this.corner(f, c.lean) : null; f.peek = peek; f.lean += ((peek ? 1 : 0) - f.lean) * Math.min(1, dt * 9); if (peek) f.peekAt = peek; const still = !!peek;
     let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt / R.DUCK, 0, 1); if (Math.abs(want - f.low) < 0.03) f.low = want;
@@ -52,15 +54,15 @@ export class Sim {
     // (a press of the trigger while the weapon is still coming up after a sprint is kept until it can shoot)
     if (run) f.wish = 0; else if (c.firePressed && f.carry > 0 && !f.busy) f.wish = 0.7; else f.wish = Math.max(0, f.wish - dt);
     const up = c.aim && !run && f.carry < 0.5 && !still && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
-    const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
+    const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * (f.fit.self === 'plating' ? 1.3 : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
-    const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (f.busy?.k === 'heal' || f.busy?.k === 'search' ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
+    const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (['heal', 'search', 'fit'].includes(f.busy?.k) ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
     const tx = (cs * fx + sn * sx) * v, ty = (sn * fx - cs * sx) * v, k = Math.min(1, dt * 10); f.vx = (f.vx || 0) + (tx - (f.vx || 0)) * k; f.vy = (f.vy || 0) + (ty - (f.vy || 0)) * k;
     if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f)); this.apart(f); if (!this.guest) L.crossed(f, px, py); this.teleport(f, px, py); }
     this.fall(f, dt); const gone = Math.hypot(f.x - px, f.y - py); f.speed = gone / dt; 
     // a sound each time a foot comes down (phase: 0..1 for two steps; the picture of the legs uses the same)
-    const was = f.phase * 2 | 0; f.phase += gone / 2 / STRIDE[gait === 'still' ? 'walk' : gait]; const now = f.phase * 2 | 0; f.phase %= 1; if (now !== was) { const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim), 'step', f); }
+    const was = f.phase * 2 | 0; f.phase += gone / 2 / STRIDE[gait === 'still' ? 'walk' : gait]; const now = f.phase * 2 | 0; f.phase %= 1; if (now !== was) { const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim) * R.steps(f), 'step', f); }
     this.engines(f, c, dt);
     if (R.hurtLegs(f) && (f.trail += gone) > 70) { f.trail = 0; this.bleed(f.x + rnd() * 6, f.y + rnd() * 6, f.z, 3 + Math.random() * 3); }
 
@@ -76,11 +78,13 @@ export class Sim {
         f.busy = null;
         if (b.k === 'heal') { R.treat(f, b.what); this.tell({ t: 'healed', f, what: b.what }); }
         if (b.k === 'search') { f.looting = b.body; b.body.searched = true; this.tell({ t: 'searched', f, body: b.body }); }
-        if (b.k === 'reload') { const w = W[f.weapon], add = w.each ? 1 : Math.min(w.mag - f.mag[f.weapon], f[w.ammo]); f.mag[f.weapon] += add; f[w.ammo] -= add; this.tell({ t: 'loaded', f }); if (w.each && f.mag[f.weapon] < w.mag && f[w.ammo] > 0) this.reload(f); }
+        if (b.k === 'fit' && b.body) { R.swapFit(f, b.body, b.slot); this.tell({ t: 'fitted', f, what: f.fit[b.slot], body: b.body }); }
+        if (b.k === 'reload') { const w = W[f.weapon], full = R.magOf(f, f.weapon), add = w.each ? 1 : Math.min(full - f.mag[f.weapon], f[w.ammo]); f.mag[f.weapon] += add; f[w.ammo] -= add; this.tell({ t: 'loaded', f }); if (w.each && f.mag[f.weapon] < full && f[w.ammo] > 0) this.reload(f); }
       }
     }
     if (f.looting && (Math.hypot(f.looting.x - f.x, f.looting.y - f.y) > 64 || c.done)) f.looting = null;
-    if (f.looting && c.take && !this.guest) { const swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own special weapon for theirs, unless it is spent)
+    if (f.looting && (c.take === 'fitGun' || c.take === 'fitSelf') && !this.guest) { const slot = c.take === 'fitGun' ? 'gun' : 'self', b = f.looting; if (b.fit[slot] && !f.busy) { const t = R.FIT * R.slow(f); f.busy = { k: 'fit', slot, body: b, t, all: t }; f.looting = null; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
+    else if (f.looting && c.take && !this.guest) { const swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own special weapon for theirs, unless it is spent)
       for (const k of c.take === 'all' ? [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
     if (!f.busy && !still) {
       if (c.weapon && c.weapon !== f.weapon && R.guns(f).includes(c.weapon)) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
@@ -110,7 +114,7 @@ export class Sim {
     for (const { l, to } of this.tele) { const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (f.x - l.x1) * l.dy - (f.y - l.y1) * l.dx; if (a > 0 === b > 0) continue; const q = ((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len; if (q < 0 || q > 1) continue;
       f.x = to.x; f.y = to.y; f.z = this.level.sectorAt(to.x, to.y).floor; f.yaw = to.a * Math.PI / 180; f.vx = f.vy = 0; this.tell({ t: 'tele', f, x: f.x, y: f.y, z: f.z }); this.noise(f.x, f.y, f.z, R.LOUD.tele, 'tele', f); return; }
   }
-  reload(f) { const w = R.WEAPONS[f.weapon]; if (!w.mag || !w.ammo || f.mag[f.weapon] >= w.mag || f[w.ammo] <= 0) return; const t = w.reload * R.slow(f); f.busy = { k: 'reload', each: w.each, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.reload, 'reload', f); }
+  reload(f) { const w = R.WEAPONS[f.weapon]; if (!w.mag || !w.ammo || f.mag[f.weapon] >= R.magOf(f, f.weapon) || f[w.ammo] <= 0) return; const t = w.reload * R.slow(f) * (R.fitted(f, 'long') && !w.each ? 1.25 : 1); f.busy = { k: 'reload', each: w.each, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.reload, 'reload', f); }
 
   // is there a corner to look round? way: -1 left, +1 right. Returns where the sight would be, or null
   corner(f, way) {
@@ -128,7 +132,7 @@ export class Sim {
   fire(f) {
     const w = R.WEAPONS[f.weapon]; f.cool = w.every * (f.weapon === 'fist' ? R.slow(f) : 1); f.looting = null;
     if (w.mag && f.mag[f.weapon] <= 0) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.reload(f); return; }
-    const z = eyeOf(f) - 3; f.shots++; this.tell({ t: 'fire', f, w: f.weapon }); this.noise(f.x, f.y, z, w.loud, f.weapon, f); if (w.mag) { f.mag[f.weapon]--; if (!w.reach) f.flash = 0.12; } if (w.climb) f.heat = Math.min(1, f.heat + 0.09);
+    const z = eyeOf(f) - 3; f.shots++; this.tell({ t: 'fire', f, w: f.weapon }); this.noise(f.x, f.y, z, R.loudOf(f, f.weapon), f.weapon, f); if (w.mag) { f.mag[f.weapon]--; if (!w.reach && !R.fitted(f, 'silencer')) f.flash = 0.12; } if (w.climb) f.heat = Math.min(1, f.heat + 0.09);
     if (this.guest) return; const sway = R.stray(f), hits = new Map(), then = this.then(f);
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
@@ -138,7 +142,7 @@ export class Sim {
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
     }
     for (const [o, e] of hits) {
-      let dmg = w.dmg; if (w.back && Math.cos(f.yaw - o.yaw) > 0.5) { dmg *= w.back * 1.6; } let worst = null;
+      let dmg = w.dmg * (R.fitted(f, 'silencer') ? 0.85 : 1); if (w.back && Math.cos(f.yaw - o.yaw) > 0.5) { dmg *= w.back * 1.6; } let worst = null;
       for (const [zone, n] of Object.entries(e.zones)) { const r = R.strike(o, zone, dmg * n); if (r) { if (!worst || r.killed || r.dmg > worst.dmg) worst = r; } }
       if (worst) this.hurt(f, o, worst, e.at, f.weapon);
     }

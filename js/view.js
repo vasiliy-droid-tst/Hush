@@ -3,11 +3,12 @@
 import { STEP, NOT } from './level.js';
 const TEXW = 256;
 const LIGHT = `
-uniform vec4 uFlash[8]; uniform vec3 uTint[8]; uniform float uGamma;
+uniform vec4 uFlash[8]; uniform vec3 uTint[8]; uniform float uGamma; uniform float uNight;
 vec3 room(float light, float dist, vec3 p) {
+  light = mix(light, 185.0 + light * 0.6, uNight);      // (night vision: the dark is lifted, bright rooms are far too bright)
   float shade = 2.0 - (light + 12.0) / 128.0, dark = clamp(shade - min(0.72, 46.0 / max(dist, 1.0)), 0.0, 0.965), q; vec3 k = vec3(1.0 - dark);
   for (int i = 0; i < 8; i++) { if (uFlash[i].w <= 0.0) break; q = max(0.0, 1.0 - distance(p, uFlash[i].xyz) / 520.0); k += uTint[i] * uFlash[i].w * q * q; }
-  return min(k, vec3(1.4));
+  return min(k, vec3(1.4 + 1.2 * uNight));
 }
 vec3 lit(vec3 c, float light, float dist, vec3 p) { return pow(c * room(light, dist, p), vec3(uGamma)); }`;
 const WORLD_V = `#version 300 es
@@ -125,7 +126,7 @@ export class View {
     const asp = W / H, ty = Math.min(Math.tan(cam.fov / 2) / asp, 0.95) * (cam.zoom || 1), sx = 1 / (ty * asp), s = 1 / ty, n = 3, far = 6000, A = (far + n) / (far - n), B = -2 * far * n / (far - n), dot = v => -(v[0] * cam.x + v[1] * cam.y + v[2] * cam.z);
     this.at = { f, r, u, ty, asp }; this.wide = ty * asp;      // (half the picture's width at a distance of 1)
     const M = new Float32Array([r[0] * sx, u[0] * s, f[0] * A, f[0], r[1] * sx, u[1] * s, f[1] * A, f[1], r[2] * sx, u[2] * s, f[2] * A, f[2], dot(r) * sx, dot(u) * s, dot(f) * A + B, dot(f)]);
-    const common = P => { g.useProgram(P.p); g.uniformMatrix4fv(P.u.uVP, false, M); g.uniform3f(P.u.uEye, cam.x, cam.y, cam.z); if (P.u.uFlash) { g.uniform4fv(P.u.uFlash, this.flash); g.uniform3fv(P.u.uTint, this.tint); g.uniform1f(P.u.uGamma, 1 / this.gamma); } if (P.u.uTex) g.uniform1i(P.u.uTex, 0); if (P.u.uSec) { g.uniform1i(P.u.uSec, 1); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.secT); g.activeTexture(g.TEXTURE0); } };
+    const common = P => { g.useProgram(P.p); g.uniformMatrix4fv(P.u.uVP, false, M); g.uniform3f(P.u.uEye, cam.x, cam.y, cam.z); if (P.u.uFlash) { g.uniform4fv(P.u.uFlash, this.flash); g.uniform3fv(P.u.uTint, this.tint); g.uniform1f(P.u.uGamma, 1 / this.gamma); g.uniform1f(P.u.uNight, this.night || 0); } if (P.u.uTex) g.uniform1i(P.u.uTex, 0); if (P.u.uSec) { g.uniform1i(P.u.uSec, 1); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.secT); g.activeTexture(g.TEXTURE0); } };
     g.disable(g.BLEND); g.bindVertexArray(this.vao); common(this.prog.world); const U = this.prog.world.u;
     for (const p of this.parts) { if (p.key === 'sky') { common(this.prog.sky); g.bindTexture(g.TEXTURE_2D, this.sky.t); g.uniform2f(this.prog.sky.u.uSize, 64, 64); } else { const t = this.moving(p.key); if (!t) continue; g.bindTexture(g.TEXTURE_2D, t.t); g.uniform2f(U.uSize, t.w, t.h); } g.drawArrays(g.TRIANGLES, p.at, p.n); }
     this.models(solid, common);
