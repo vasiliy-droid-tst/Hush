@@ -47,8 +47,8 @@ export function firstPerson(name, C, v) {
     const s = v.s, z = s < 0.12 ? ease(s / 0.12) : clamp(1 - (s - 0.12) / 0.26), R = all(C, tr(p[0] + z * 11, p[1] + z * 4.5, p[2] + z * 5), rz(0.25 + z * 0.2), rx(-0.3 - z * 1.1), ry(-0.35 * (1 - z))), L = all(C, tr(14 - z * 2, 6.5 + v.bx, -8.5 - v.bz - low * 12), rz(-0.3), rx(0.35), ry(-0.35)); return { gun: null, arms: limbs(C, R, L) };
   }
   // (as the player has placed it by hand: place.js)
-  const o = v.own || [0, 0, 0, 0, 0, 0], e = 1 - ld; p = add3(p, [o[0], o[1] * over, o[2]]);
-  const G = all(C, tr(...p), rz(o[3] * over * e), ry(o[4] * -e), rx(o[5] * over * e), rz(((h.turn || 0.035) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l) };
+  const o = v.own || [0, 0, 0, 0, 0, 0], z = v.load || [0, 0, 0, 0, 0, 0], [a, b, c, d, e, f] = o.map((n, i) => (i < 3 ? n : n * (1 - ld)) + z[i] * ld); p = add3(p, [a, b * over, c]);
+  const G = all(C, tr(...p), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0.035) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l) };
 }
 // forearms go steeply down, close under the weapon; the upper arms run from the elbows to shoulders below and behind the eye,
 // so that an arm always leaves the picture and never just ends (joints: forearm, hand, forearm, hand, two upper arms)
