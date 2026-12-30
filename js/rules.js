@@ -106,6 +106,8 @@ export function zoneAt(h, side) {
   return side > 10 ? 'armR' : side < -10 ? 'armL' : 'body';
 }
 // how easily somebody is seen, 0..1: the light where they stand, crouching, moving, a shot just fired
+// can somebody far away d make out f at all? (an ordinary hunter would need less than 5 seconds: the rule for Qwen's picture)
+export const madeOut = (f, light, d) => f.flash > 0 || 3.4 * shown(f, light) ** 2 * Math.max(0.15, Math.min(1.5, 260 / Math.max(1, d))) > 0.2;
 export function shown(f, light) {
   const v = (0.12 + 0.88 * Math.min(1, light / 220)) * (1 - 0.4 * f.low) * (f.gait === 'run' ? 1.3 : f.gait === 'walk' ? 1 : 0.8); return Math.min(1, Math.max(v, f.flash > 0 ? 1 : 0, beam(f) ? 0.32 : 0, f.night ? 0.22 : 0));
 }

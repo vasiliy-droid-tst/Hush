@@ -20,9 +20,11 @@ ap.add_argument("--bind", default="127.0.0.1")
 ap.add_argument("--ai", default="http://127.0.0.1:8080/v1")
 ap.add_argument("--key-file", default="")
 ap.add_argument("--share", action="store_true")
+ap.add_argument("--journal", default="", help="where Qwen keeps its journal (default: qwen-journal.md beside index.html)")
 o = ap.parse_args()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AI = urllib.parse.urlsplit(o.ai)
+JOURNAL = os.path.abspath(o.journal or os.path.join(ROOT, "qwen-journal.md"))
 ONE = threading.Lock()          # one question at a time
 
 
@@ -38,18 +40,22 @@ class H(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def path_ok(self):          # nothing hidden (.git and the like)
-        return not any(p.startswith(".") for p in urllib.parse.unquote(self.path.split("?")[0]).split("/") if p)
+        # (the journal is about the player: only the game itself gets it, below)
+        return not any(p.startswith(".") or p.lower().startswith("qwen-journal") for p in urllib.parse.unquote(self.path.split("?")[0].split("#")[0]).split("/") if p)
 
     def may_ask(self):
         return o.share or self.client_address[0] == "127.0.0.1"
 
     def answer(self, code, data):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):       # the page has been closed meanwhile
+            self.close_connection = True
 
     def ask(self, method, path, body=None):
         head = {"Content-Type": "application/json"}
@@ -66,7 +72,23 @@ class H(SimpleHTTPRequestHandler):
         finally:
             c.close()
 
+    def journal(self, text=None):
+        try:
+            if text is not None:
+                with open(JOURNAL + ".new", "w", encoding="utf-8") as f:
+                    f.write(text)
+                os.replace(JOURNAL + ".new", JOURNAL)
+                return self.answer(200, {"ok": True})
+            with open(JOURNAL, encoding="utf-8", errors="replace") as f:
+                return self.answer(200, {"text": f.read(40000)})
+        except FileNotFoundError:
+            return self.answer(200, {"text": ""})
+        except OSError:
+            return self.answer(500, {"error": "the journal cannot be written"})
+
     def do_GET(self):
+        if self.path == "/ai/v1/journal":
+            return self.journal() if self.may_ask() else self.answer(403, {"error": "not allowed"})
         if self.path == "/ai/v1/models":
             return self.ask("GET", "/models") if self.may_ask() else self.answer(403, {"error": "not allowed"})
         return super().do_GET() if self.path_ok() else self.send_error(404)
@@ -77,13 +99,15 @@ class H(SimpleHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         origin = urllib.parse.urlsplit(self.headers.get("Origin") or "").netloc
-        if not self.may_ask() or self.path != "/ai/v1/chat/completions" or not 0 < n < 60000 or origin != self.headers.get("Host"):
+        if not self.may_ask() or self.path not in ("/ai/v1/chat/completions", "/ai/v1/journal") or not 0 < n < 60000 or origin != self.headers.get("Host"):
             self.close_connection = True
             return self.answer(403, {"error": "not allowed"})
         try:
             d = json.loads(self.rfile.read(n))
+            if self.path == "/ai/v1/journal":
+                return self.journal(d["text"]) if isinstance(d.get("text"), str) and len(d["text"]) < 40000 else self.answer(400, {"error": "not understood"})
             d = {k: d[k] for k in ("model", "messages", "temperature", "response_format", "chat_template_kwargs") if k in d} | {"max_tokens": min(600, int(d.get("max_tokens") or 400)), "stream": False}
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, AttributeError):
             return self.answer(400, {"error": "not understood"})
         if not ONE.acquire(timeout=30):
             return self.answer(503, {"error": "the AI is busy"})

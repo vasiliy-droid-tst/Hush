@@ -14,17 +14,27 @@ function minds() {
 }
 // what Qwen has learned about you, in the menu
 function learned() {
-  const l = $('lessons'); $('memory').hidden = !(mind.lessons.length || mind.won || mind.lost); $('learnedHead').textContent = `What Qwen knows about you (it won ${mind.won}, you won ${mind.lost})`; l.innerHTML = ''; for (const t of mind.lessons.length ? mind.lessons : ['Nothing yet.']) { const e = document.createElement('li'); e.textContent = t; l.append(e); } if (!$('forget').dataset.sure) $('forget').textContent = 'Forget everything';
+  const l = $('lessons'); $('memory').hidden = !(mind.lessons.length || mind.won || mind.lost); $('learnedHead').textContent = `What Qwen knows about you (it won ${mind.won}, you won ${mind.lost})`; $('journalAt').textContent = mind.file ? 'From its journal, the file qwen-journal.md in the Hush folder. It reads it before every hunt; you may change it.' : ''; l.innerHTML = ''; for (const t of mind.lessons.length ? mind.lessons : ['Nothing yet.']) { const e = document.createElement('li'); e.textContent = t; l.append(e); } if (!$('forget').dataset.sure) $('forget').textContent = 'Forget everything';
 }
-// the picture one of the hunters sees: from its eyes, by the light there is. The others are painted in a colour that stands out (but is as dark as the place)
-const EYES = [640, 360], EYEPAINT = [0.95, 0.12, 0.5];
+// the picture one of the hunters sees: from its eyes, by the light there is. Whoever can be made out (R.madeOut) is bright pink in a grey place, whoever hides well enough is not (the user's idea: as for weak eyes)
+const EYES = [640, 360], SENT = [288, 162], EYEPAINT = [0.95, 0.12, 0.5];
+// for weak eyes: the place in greys with more contrast, the others in strong colour
+function clear(d) {
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], pink = Math.min(r, b * 1.5) - g;
+    if (r > 22 && pink > 9 && pink > r * 0.3) { const k = Math.min(1, (r - 22) / 60) ** 0.6; d[i] = 90 + 165 * k; d[i + 1] = 0; d[i + 2] = 60 + 140 * k; }
+    else { const l = (r * 0.35 + g * 0.5 + b * 0.15) / 255, v = 205 * Math.min(1, l * 1.9) ** 0.8; d[i] = d[i + 1] = d[i + 2] = v; }
+  }
+}
 async function look(b) {
-  const f = b.f, S = sim; if (b.sim !== S || f.dead) return null; const P = f.lean > 0.5 && f.peekAt || f, yaw = f.yaw, cam = { x: P.x, y: P.y, z: eyeOf(f), yaw, pitch: f.pitch, roll: 0, fov: Math.PI / 2 * 1.02, zoom: 1 - (1 - (R.WEAPONS[f.weapon].zoom || 1)) * f.aim }, solid = [], people = [];
-  for (const o of S.fighters) if (o !== f) { const l = robot(o, 0); if (look.paint !== false && !o.dead) l[0].mesh = view.mesh('eyes' + (slender(o.color ?? 1) ? 's' : 'r'), () => slender(o.color ?? 1) ? M.scout(EYEPAINT) : M.robot(EYEPAINT)); solid.push(...l); }
-  const shot = view.snap(cam, ...EYES, { solid, blood: S.blood, fx, bits, bolts: S.bolts }, f.night ? 1 : 0, look.gamma ?? 1.7), here = S.fighters.filter(o => o !== f && !o.dead && [0.6, 0.92].some(k => level.sees({ x: P.x, y: P.y, z: cam.z }, { x: o.x, y: o.y, z: o.z + tallOf(o) * k }))).map(o => ({ o, wx: o.x, wy: o.y, d: Math.hypot(o.x - P.x, o.y - P.y), light: S.lightAt(o) }));
+  const f = b.f, S = sim; if (b.sim !== S || f.dead) return null; const P = f.lean > 0.5 && f.peekAt || f, yaw = f.yaw, cam = { x: P.x, y: P.y, z: eyeOf(f), yaw, pitch: f.pitch, roll: 0, fov: Math.PI / 2 * 1.02, zoom: 1 - (1 - (R.WEAPONS[f.weapon].zoom || 1)) * f.aim }, solid = [], people = [], made = o => !o.dead && R.madeOut(o, Math.max(S.lightAt(o), f.night ? 170 : 0), Math.hypot(o.x - P.x, o.y - P.y) * (f.daze ? 2 : 1));
+  for (const o of S.fighters) if (o !== f) { const l = robot(o, 0); if (made(o)) { l[0].light = 230; l[0].mesh = view.mesh('eyes' + (slender(o.color ?? 1) ? 's' : 'r'), () => slender(o.color ?? 1) ? M.scout(EYEPAINT) : M.robot(EYEPAINT)); } solid.push(...l); }
+  const shot = view.snap(cam, ...EYES, { solid, blood: S.blood, fx, bits, bolts: S.bolts }, f.night ? 1 : 0, look.gamma ?? 1.7), here = S.fighters.filter(o => o !== f && made(o) && [0.6, 0.92].some(k => level.sees({ x: P.x, y: P.y, z: cam.z }, { x: o.x, y: o.y, z: o.z + tallOf(o) * k }))).map(o => ({ o, wx: o.x, wy: o.y, d: Math.hypot(o.x - P.x, o.y - P.y), light: S.lightAt(o) }));
   const pic = await shot, wide = pic.wide; for (const o of here) { const a = Math.atan2(Math.sin(Math.atan2(o.wy - P.y, o.wx - P.x) - yaw), Math.cos(Math.atan2(o.wy - P.y, o.wx - P.x) - yaw)); if (Math.abs(a) < 1.2) { const x = 500 - Math.tan(a) / wide * 500; if (x > -20 && x < 1020) people.push({ ...o, x }); } }
-  const [w, h] = EYES, c = look.c ||= Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d'), im = g.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(pic.data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); g.putImageData(im, 0, 0);
-  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.72)), url = await new Promise(r => { const q = new FileReader(); q.onload = () => r(q.result); q.readAsDataURL(blob); }); return look.last = { url, people, yaw, wide };
+  const [w, h] = EYES, c = look.c ||= Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d'), im = g.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(pic.data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); clear(im.data); g.putImageData(im, 0, 0);
+  // small: Qwen finds people in it just as well, and half a second sooner
+  const s = look.s ||= Object.assign(document.createElement('canvas'), { width: SENT[0], height: SENT[1] }), k = s.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(c, 0, 0, ...SENT);
+  const blob = await new Promise(r => s.toBlob(r, 'image/jpeg', 0.8)), url = await new Promise(r => { const q = new FileReader(); q.onload = () => r(q.result); q.readAsDataURL(blob); }); return look.last = { url, people, yaw, wide };
 }
 // what a hunter had in mind, told when it is over
 const thought = b => b?.led && b.thought ? `Qwen the ${STYLES[b.style].name} thought: “${b.thought}”` : '';
@@ -69,7 +79,7 @@ function begin() {
 }
 function fresh() { input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; watched = null; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; armed = false; glows = []; bits = []; for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; $('board').style.display = 'none'; }
 // each hunter that comes sees and shoots a little better than the last
-function hunter() { const kit = armed && thinks() ? mind.take(STYLES[style] ? style : null) : null, st = kit ? kit.style : styleNow(), f = R.arm(sim.add(thinks() ? `Qwen the ${STYLES[st].name}` : 'Hunter', sim.farStart()), kit ? kit.kit.weapon : gunFor(st)), n = Math.min(6, me.kills); if (armed && extras) R.outfit(f, kit ? kit.kit.fit : st ? STYLES[st].fit : R.anyFit()); f.color = 1 + (Math.random() * (PAINT.length - 1) | 0); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05, style: st, led: thinks() })); }
+function hunter() { const kit = armed && thinks() ? mind.take(STYLES[style] ? style : null) : null, st = kit ? kit.style : styleNow(), f = R.arm(sim.add(thinks() ? `Qwen the ${STYLES[st].name}` : 'Hunter', sim.farStart()), kit ? kit.kit.weapon : gunFor(st)), n = Math.min(6, me.kills); if (armed && extras) R.outfit(f, kit ? kit.kit.fit : st ? STYLES[st].fit : R.anyFit()); f.color = 1 + (Math.random() * (PAINT.length - 1) | 0); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05, style: st, led: thinks() })); if (kit) bots.at(-1).scheme = kit.kit.plan; }
 // Chrome and Edge can hand every key to a full-screen page (only on https or localhost): then Ctrl+W reaches the game
 let settling = 0;
 function fullscreen() {
