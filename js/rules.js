@@ -45,6 +45,7 @@ export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'r
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
 export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; f.spare = WEAPONS[kind].spare || 0; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return trim(f); }
 // shots left in the special weapon and in the pocket for it
+export const rounds = (f, k) => (f.mag[k] || 0) + (f[WEAPONS[k].ammo] || 0);       // all the shots for one gun
 export const left = f => !f.special ? 0 : f.mag[f.special] + (f[WEAPONS[f.special].ammo] || 0);
 export const ORDER = ['fist', 'pistol', 'shotgun'];
 export const START = { mag: { pistol: 10, shotgun: 4 }, bullets: 10, shells: 4, medkits: 1, lures: 1, armour: 40 };

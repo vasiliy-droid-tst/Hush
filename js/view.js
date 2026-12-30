@@ -118,8 +118,17 @@ export class View {
   // cam: { x, y, z, yaw, pitch, roll, fov }; people: [{ f, frame, yaw, dye, crouch }]
   // where on the screen a direction lies, in pixels from the middle
   spot(yaw, pitch) { const { f, r, u, ty, asp } = this.at, c = Math.cos(pitch), d = [Math.cos(yaw) * c, Math.sin(yaw) * c, -Math.sin(pitch)], k = v => v[0] * d[0] + v[1] * d[1] + v[2] * d[2], z = k(f); return [k(r) / z / (ty * asp) * innerWidth / 2, -k(u) / z / ty * innerHeight / 2]; }
-  draw(cam, dt, { solid = [], blood = [], fx = [], bits = [], bolts = [], hand = null }) {
-    const g = this.g, L = this.level; this.time += dt; this.size(); const W = this.canvas.width, H = this.canvas.height; g.viewport(0, 0, W, H); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+  // a second, small picture, read back without holding up the game: → { data (RGBA, bottom row first), w, h }
+  async snap(cam, w, h, what, night, gamma = 1) {
+    const g = this.g, T = this.snapT ||= (() => { const fb = g.createFramebuffer(), c = g.createRenderbuffer(), d = g.createRenderbuffer(); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.bindRenderbuffer(g.RENDERBUFFER, c); g.renderbufferStorage(g.RENDERBUFFER, g.RGBA8, w, h); g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, c); g.bindRenderbuffer(g.RENDERBUFFER, d); g.renderbufferStorage(g.RENDERBUFFER, g.DEPTH_COMPONENT24, w, h); g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.RENDERBUFFER, d); return { fb, w, h, buf: g.createBuffer() }; })();
+    const keep = [this.at, this.wide, this.night, this.gamma]; let wide; this.night = night; this.gamma = gamma; g.bindFramebuffer(g.FRAMEBUFFER, T.fb);
+    try { this.draw(cam, 0, what, T); wide = this.wide; g.bindBuffer(g.PIXEL_PACK_BUFFER, T.buf); g.bufferData(g.PIXEL_PACK_BUFFER, w * h * 4, g.STREAM_READ); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, 0); }
+    finally { g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.bindFramebuffer(g.FRAMEBUFFER, null); [this.at, this.wide, this.night, this.gamma] = keep; }
+    const f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); for (let i = 0; i < 200; i++) { await new Promise(r => setTimeout(r, 6)); const q = g.clientWaitSync(f, 0, 0); if (q === g.ALREADY_SIGNALED || q === g.CONDITION_SATISFIED) break; } g.deleteSync(f);
+    const data = new Uint8Array(w * h * 4); g.bindBuffer(g.PIXEL_PACK_BUFFER, T.buf); g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, data); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); return { data, w, h, wide };
+  }
+  draw(cam, dt, { solid = [], blood = [], fx = [], bits = [], bolts = [], hand = null }, to = null) {
+    const g = this.g, L = this.level; this.time += dt; if (!to) this.size(); const W = to ? to.w : this.canvas.width, H = to ? to.h : this.canvas.height; g.viewport(0, 0, W, H); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
     if (L.changed) { L.changed = false; const d = this.secData; for (const s of L.sectors) { d[s.i * 4] = s.floor; d[s.i * 4 + 1] = Math.max(s.floor, s.ceil); d[s.i * 4 + 2] = s.light; } g.bindTexture(g.TEXTURE_2D, this.secT); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, TEXW, this.secH, g.RGBA, g.FLOAT, d); }
     // the camera
     const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), f = [cy * cp, sy * cp, -sp], r0 = [sy, -cy, 0], u0 = [cy * sp, sy * sp, cp], cr = Math.cos(cam.roll || 0), sr = Math.sin(cam.roll || 0), r = r0.map((v, i) => v * cr + u0[i] * sr), u = u0.map((v, i) => v * cr - r0[i] * sr);

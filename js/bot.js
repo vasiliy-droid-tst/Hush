@@ -9,19 +9,21 @@ export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
 export class Bot {
   constructor(sim, f, skill = {}) {
     this.sim = sim; this.f = f; this.k = { ...SKILL, ...skill }; this.state = 'patrol'; this.t = 0; this.wait = 1; this.path = null; this.aware = new Map(); this.foe = null; this.last = null; this.look = f.yaw; this.pitch = 0; this.sense = 0; this.locked = 0; this.err = [0, 0]; this.errT = 0; this.stuck = 0; this.press = 0;
-    this.style = skill.style || null; this.way = STYLES[this.style] || null; this.led = !!skill.led; this.log = []; this.did = []; this.knows = new Set(); this.order = null; this.stance = null; this.flee = -1; this.thought = '';       // (style, and orders from Qwen: mind.js)
+    this.style = skill.style || null; this.way = STYLES[this.style] || null; this.led = !!skill.led; this.log = []; this.did = []; this.knows = new Set(); this.order = null; this.stance = null; this.flee = -1; this.thought = ''; this.eyed = false; this.spotted = new Set(); this.diary = []; this.holding = false; this.cue = false; this.gunWish = 'any';       // (style, and orders from Qwen: mind.js)
     this.recoil = new Recoil(); this.off = [0, 0]; this.ear = e => { if (e.t === 'fire' && e.f === f) this.recoil.shot(R.recoil(f, e.w)); this.hears(e); }; sim.on(this.ear);
   }
   hears(e) {
     const f = this.f, S = this.sim; if (f.dead) return;
     if (e.t === 'bell') { const o = e.who.filter(w => w.id !== f.id).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
-    if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
+    if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; this.spotted.add(e.by); if (this.led) this.aware.set(e.by, 1.4); /* (the flash gives them away) */ this.holding = false; this.stance = this.stance === 'wait' ? null : this.stance; this.fresh = true; this.note(`hit ${Math.abs(wrap(Math.atan2(e.by.y - f.y, e.by.x - f.x) - f.yaw)) > 1.6 ? 'from behind' : 'from the front'} with the ${R.WEAPONS[e.w]?.name.toLowerCase() || 'gun'}, ${Math.round(Math.hypot(e.by.x - f.x, e.by.y - f.y) / 32)} m away`); if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
     if (e.t !== 'noise' || e.from === f) return;
     if (Math.hypot(e.x - f.x, e.y - f.y) > e.loud) return;
     const h = S.nav.hear(e.x, e.y, f.x, f.y, Math.max(600, e.loud)); const reach = e.loud * this.k.ears * (0.85 + Math.random() * 0.25) * (f.gait === 'run' ? 0.6 : 1) * (f.daze ? 0.5 : 1); if (!h || h.d > reach) return;
-    if (!e.by && (e.kind === 'open' || e.kind === 'close' || e.kind === 'lift') && this.mine > S.t - 7) return;       // its own door
+    if (e.kind === 'lift' && S.level.sectorAt(e.x, e.y).by === f) return;       // (it has walked over the line that starts this lift)
+    if (!e.by && (e.kind === 'open' || e.kind === 'close' || e.kind === 'lift') && this.mine > S.t - (e.kind === 'lift' ? 16 : 7) && (e.kind !== 'lift' || h.d < 500)) return;       // its own door or lift
     const near = 1 - h.d / reach, err = 30 + h.d * 0.18; if (this.state === 'fight') return;
     this.log.push({ kind: e.kind, x: e.x + rnd() * err, y: e.y + rnd() * err, t: S.t }); if (this.log.length > 8) this.log.shift();
+    if (this.led && S.t > (this.wrote || 0)) { this.wrote = S.t + 4; this.note(`heard ${R.WEAPONS[e.kind] ? 'a shot' : e.kind === 'step' ? (e.loud > 800 ? 'running steps' : 'steps') : e.kind === 'lure' ? 'a rattle' : e.kind} ${Math.round(h.d / 32)} m away`); }
     const keen = e.loud >= 1500 || ['pain', 'die', 'breath'].includes(e.kind) ? 2 : near > 0.25 ? 1 : 0.5;
     if (this.state === 'check' && this.keen > keen && this.sim.t - this.heardAt < 4) return;
     if (h.d < 260) this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.2 };
@@ -30,11 +32,27 @@ export class Bot {
     this.check(e.x + rnd() * err, e.y + rnd() * err, keen);
   }
   check(x, y, keen) { this.keen = keen; this.heardAt = this.sim.t; this.goal = { x, y }; if (this.state !== 'check') { this.go('check'); this.wait = 0.35 + Math.random() * 0.5; } else this.path = null; }
+  note(t) { this.diary.push(`${Math.round(this.sim.t)} s: ${t}`); if (this.diary.length > 60) this.diary.shift(); }
+  // what Qwen has seen in the picture: a: { robot, x, fight }; pic: who really stood where in it; t: when it was taken
+  saw(a, pic, t) {
+    if (!a.robot || !pic) { if (this.foe && this.holding) this.holding = this.sim.t - this.heldAt < 6; return; }
+    const near = pic.people.map(p => ({ ...p, off: Math.abs(p.x - a.x) })).filter(p => !p.o.dead && p.off < 90).sort((p, q) => p.off - q.off)[0];
+    // nobody there: a shadow. It looks that way, no more
+    if (!near) { this.glance = { a: pic.yaw - Math.atan((a.x / 500 - 1) * pic.wide), t: 1 }; return; }
+    const o = near.o, fresh = !this.spotted.has(o); this.spotted.add(o); this.aware.set(o, Math.max(1.25, this.aware.get(o) || 0)); if (!this.foe) this.last = { x: near.wx, y: near.wy, t, o };
+    if (fresh) this.note(`you saw the opponent ${Math.round(near.d / 32)} m away, ${o.gait === 'run' ? 'running' : o.low > 0.5 ? 'crouched' : o.speed > 8 ? 'walking' : 'standing still'}, in ${near.light < 100 ? 'the dark' : near.light < 165 ? 'dim light' : 'bright light'}; you chose: ${a.fight}`);
+    this.react(a.fight);
+  }
+  react(how) {
+    const f = this.f, o = this.last?.o; this.stance = how; if (how === 'wait') { if (!this.holding) this.heldAt = this.sim.t; this.holding = true; return; } this.holding = false;
+    if (how === 'flee' && o) { const p = [...this.sim.nav.spots || []].map(p => ({ ...p, k: Math.hypot(p.x - o.x, p.y - o.y) - 0.7 * Math.hypot(p.x - f.x, p.y - f.y) })).sort((a, b) => b.k - a.k)[0]; if (p && this.sim.t > (this.fled ?? -99) + 8) { this.fled = this.sim.t; this.run(p); } }
+  }
   // an order from Qwen: { do, place, fight, why }, and where that place is
   obey(o, p) {
-    this.stance = o.fight; this.thought = o.why; this.did.push(`${o.do} ${o.place}`); if (this.did.length > 4) this.did.shift(); if (this.state === 'fight') { if (o.fight === 'flee' && this.f.hp < 60) this.run(p); return; }
+    this.stance = o.fight; this.thought = o.why; this.gunWish = o.gun || 'any'; this.also = o.also === 'none' ? null : o.also; this.alsoT = this.sim.t; if (o.do !== 'keep') { this.did.push(`${o.do} ${o.place}`); this.note(`${o.do} ${o.place}: ${o.why}`); if (this.did.length > 4) this.did.shift(); } if (this.state === 'fight') { if (this.foe) this.react(o.fight); return; }
+    if (S0(this) || (o.do === 'keep' && (this.path || this.lurk || this.state !== 'patrol'))) return; if (o.do === 'keep') o = { ...o, do: 'sneak' };
     if (o.do === 'stay' && Math.hypot(p.x - this.f.x, p.y - this.f.y) > 130) o = { ...o, do: 'hide' };       // (to stay at a place it has not reached yet: it goes there first)
-    if (o.do === 'lure' && this.f.lures > 0) this.toss = true; const same = this.order && this.order.do === o.do && Math.hypot(this.order.x - p.x, this.order.y - p.y) < 80 && (this.path || this.lurk); this.order = { do: o.do, x: p.x, y: p.y }; if (same) return;
+    if (o.do === 'lure' && this.f.lures > 0) this.toss = true; const same = this.order && this.order.do === o.do && Math.hypot(this.order.x - p.x, this.order.y - p.y) < 80 && (this.path || this.lurk); this.order = { do: o.do, x: p.x, y: p.y, body: p.body }; if (same) return;
     this.go('patrol'); this.last = this.foe ? this.last : null; this.lurk = false; if (o.do === 'stay') { this.lurk = true; this.wait = 9; this.base = this.look; }
   }
   // away from a fight, back turned, for a few seconds
@@ -49,15 +67,18 @@ export class Bot {
       const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
       if (field && d < 1800) { const mid = S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.6 }); sees = mid || S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.92 }); if (sees) this.part = mid ? 0.62 : 0.92; }
       if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0)) * (f.daze ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
-      v = clamp(v, 0, 1.6); this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
+      v = clamp(v, 0, 1.6);
+      // with Qwen's eyes: nobody is recognised until Qwen has seen them in the picture (or they stand right there); a movement makes it look at once
+      if (this.eyed && !this.spotted.has(o)) { if (sees && field && d < 110 && v >= 1) { this.spotted.add(o); this.note(`suddenly the opponent stood right in front of you${o.low > 0.5 ? ', crouched' : o.gait === 'run' ? ', running' : ''}`); } else if (v > 0.99) { v = 0.99; if (!this.cue) this.cue = true; } } else if (v < 0.3) this.spotted.delete(o);
+      this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
     if (best) { if (this.foe !== best.o) { this.foe = best.o; const gone = this.last?.o === best.o ? S.t - this.last.t : 99; if (gone > 0.5) this.locked = gone < 4 ? this.k.react * 0.6 : 0; }       // (a flicker at the edge of a ledge does not start the aiming anew)
-      this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; this.lurk = false; /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else this.foe = null;
+      this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; this.lurk = false; if (this.stance === 'wait' && !this.holding && this.state !== 'fight') { this.holding = true; this.heldAt = S.t; } /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else { this.foe = null; this.holding = false; }
     for (const o of S.fighters) if (o.dead && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
   }
 
   think(dt) {
-    const S = this.sim, f = this.f, c = { fwd: 0, side: 0 }; if (f.dead) return c; this.t += dt; if (f.fit.self === 'goggles' && (this.lampT = (this.lampT || 0) - dt) <= 0) { this.lampT = 1; const l = S.lightAt(f), want = this.state !== 'patrol' && l < 110; if (want !== f.night && (f.night || f.battery > 0)) c.night = true; } if ((this.sense -= dt) <= 0) { this.eyes(0.1); this.sense += 0.1; } this.press -= dt;
+    const S = this.sim, f = this.f, c = { fwd: 0, side: 0 }; if (f.dead) return c; this.t += dt; if (this.also && this.state !== 'fight') this.extra(c); if (f.fit.self === 'goggles' && !this.eyed && (this.lampT = (this.lampT || 0) - dt) <= 0) { this.lampT = 1; const l = S.lightAt(f), want = this.state !== 'patrol' && l < 110; if (want !== f.night && (f.night || f.battery > 0)) c.night = true; } if ((this.sense -= dt) <= 0) { this.eyes(0.1); this.sense += 0.1; if (S.level.sectorAt(f.x, f.y).lift) this.mine = S.t; } this.press -= dt;
     const w = R.WEAPONS[f.weapon], rounds = R.has(f, 'bullets') + R.has(f, 'shells'), hurt = f.hp < 45 || R.hurtLegs(f) > 1; this.wait -= dt;
     if (this.state === 'fight') this.fight(c, dt);
     else {
@@ -66,7 +87,7 @@ export class Bot {
         // short of shots: the fallen have some
         const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.has(b, 'bullets') + R.has(b, 'shells') > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
         const W = this.way, O = this.order && !this.order.done ? this.order : null; this.lurk = false;
-        if (b && !O) { this.goal = { x: b.x, y: b.y, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1] }; }
+        if (b && !O) { this.goal = { x: b.x, y: b.y, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y, body: O.body }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1] }; }
         this.plan(this.goal.x, this.goal.y); this.creep = O ? !['run', 'walk'].includes(O.do) : Math.random() < (W ? W.creep : 0.3); this.dash = O ? O.do === 'run' : !!W?.run && !this.creep; this.rest = O ? (['hide', 'lure'].includes(O.do) ? 22 : 3) : W ? W.hold * (0.6 + Math.random() * 0.8) : 0; if (W?.tricks && !this.led && f.lures > 0 && S.t > 12 && Math.random() < 0.35) this.toss = true;
       }
       if (this.state === 'check' && !this.path && this.wait <= 0 && !this.sweep) { if (!this.plan(this.goal.x, this.goal.y)) this.go('patrol'); }
@@ -79,14 +100,15 @@ export class Bot {
       else if (this.state === 'patrol' && this.base !== undefined && !this.path) this.look = this.base + Math.sin(this.t * 0.8) * 0.9;
       if (this.lurk && !this.path && this.state === 'patrol') c.crouch = true; if (this.toss && !f.busy) { this.toss = false; c.lure = true; }
       if (this.rob) { if (R.has(this.rob, 'bullets') + R.has(this.rob, 'shells') <= 0 || Math.hypot(this.rob.x - f.x, this.rob.y - f.y) > 70) this.rob = null; else if (f.looting) { c.take = 'all'; this.rob = null; } else { c.use = true; c.fwd = c.side = 0; this.wait = 1; this.path = null; } }
-      if (calm && !f.busy && !this.rob) {
+      if (this.eyed && calm && !f.busy && !this.rob) { const g = this.gunWish; if (g !== 'any' && g !== f.weapon && R.guns(f).includes(g) && R.rounds(f, g) > 0) c.weapon = g; else if (w.mag && !f.mag[f.weapon] && f[w.ammo] > 0) c.reload = true; }
+      else if (calm && !f.busy && !this.rob) {
         if (f.medkits && (hurt || R.hurtLegs(f)) && this.state !== 'check') { c.heal = R.hurtLegs(f) && f.hp > 40 ? 'limbs' : 'health'; if (f.hp >= 100) c.heal = 'limbs'; }
         else if (w.mag && f.mag[f.weapon] < R.magOf(f, f.weapon) && f[w.ammo] > 0) c.reload = true;
         else if (f.spare > 0 && f.weapon !== f.special && f.mag[f.special] < R.WEAPONS[f.special].mag * 0.5) c.weapon = f.special;       // (quiet now: load the big one)
         else if (f.weapon !== 'shotgun' && R.has(f, 'shells') > 0) c.weapon = 'shotgun'; else if (f.weapon === 'fist' && R.has(f, 'bullets') > 0) c.weapon = 'pistol';
       }
     }
-    if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
+    if (this.peek && S.t < this.peek.t && this.state !== 'fight' && !f.busy) { c.lean = this.peek.way; c.fwd = c.side = 0; this.dir = null; c.run = false; } if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
     if (this.glance && (this.glance.t -= dt) > 0 && this.state !== 'fight') this.look = this.glance.a;
     // its own recoil throws its aim too, and it pulls back about as fast as a practised hand
     const kick = this.recoil.step(dt); for (let i = 0; i < 2; i++) this.off[i] = (this.off[i] + kick[i]) * Math.exp(-dt * 3);
@@ -96,6 +118,11 @@ export class Bot {
     c.yaw = yaw; c.pitch = f.pitch + clamp((this.state === 'fight' ? this.pitch : 0) + this.off[1] - f.pitch, -turn, turn); return c;
   }
 
+  // the small things Qwen asks for
+  extra(c) {
+    const f = this.f, w = R.WEAPONS[f.weapon], a = this.also; if (this.sim.t - this.alsoT > 5) { this.also = null; return; } if (f.busy) return; this.also = null;
+    if (a === 'reload') c.reload = true; else if (a === 'repair') c.heal = R.hurtLegs(f) && f.hp > 40 || f.hp >= 100 ? 'limbs' : 'health'; else if (a === 'night') c.night = true; else if (a.startsWith('peek')) this.peek = { way: a === 'peek left' ? -1 : 1, t: this.sim.t + 3.2 };
+  }
   // which gun for this distance. What is already in the hands gets the benefit of the doubt: changing takes a second
   gun(d, sh, bu) {
     const f = this.f, s = f.special, own = s && R.WEAPONS[s].ammo === 'spare', m = s ? s === 'double' || (own && (sh || bu) && d < 380) ? f.mag[s] : R.left(f) : 0,       // (no loading of heavy things in somebody's face)
@@ -112,7 +139,9 @@ export class Bot {
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
     const fly = R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, part = f.weapon === 'rocket' && this.part < 0.9 ? 0.12 : this.part || 0.62;       // (rockets go to the feet; what flies is aimed ahead)
     this.look = Math.atan2(dy + (o.vy || 0) * lead, dx + (o.vx || 0) * lead) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * part), d) + this.err[1] * sharp * 0.6;
-    const want = this.gun(d, sh, bu), w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
+    const g = this.gunWish, want = this.eyed && g !== 'any' && R.guns(f).includes(g) && R.rounds(f, g) > 0 && (g === f.weapon || d > 200) ? g : this.gun(d, sh, bu), w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
+    // holding its fire: it lies low and keeps the gun on them, until they are close, or it has been hit, or too long
+    if (this.holding) { if (d < 170 || S.t - this.heldAt > 14) { this.holding = false; this.stance = null; } else { c.crouch = true; c.aim = d > 170 && !f.busy; return; } }
     const on = Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.8 : 1);
     if (w.reach) { this.close(c, dt, o, d); c.run = d > 120; if (d < w.reach - 5 && on) c.firePressed = c.fire = true; return; }
     // only shells left and too far for them: get nearer, out of the line of fire if there is a way round
@@ -159,5 +188,7 @@ export class Bot {
     return false;
   }
 }
+// (searching a wreck or healing is finished first)
+const S0 = b => !!b.rob || b.f.busy?.k === 'heal' || b.f.busy?.k === 'search';
 const clampOn = (l, f) => { const q = clamp(((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len, 0.15, 0.85); return [l.x1 + l.dx * q, l.y1 + l.dy * q]; };
 const dist = (l, f) => { const [x, y] = clampOn(l, f); return Math.hypot(x - f.x, y - f.y); };

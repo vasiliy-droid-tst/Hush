@@ -151,7 +151,7 @@ export class Level {
   crossed(o, px, py) {      // somebody walked from (px, py) to where they are: lifts that notice feet
     for (const l of this.near(o.x, o.y)) if (WALK[l.sp]) {
       const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (o.x - l.x1) * l.dy - (o.y - l.y1) * l.dx; if (a > 0 === b > 0) continue;
-      const q = ((o.x - l.x1) * l.dx + (o.y - l.y1) * l.dy) / (l.len * l.len); if (q >= 0 && q <= 1) for (const s of this.sectors) if (s.tag === l.tag) this.callLift(s);
+      const q = ((o.x - l.x1) * l.dx + (o.y - l.y1) * l.dy) / (l.len * l.len); if (q >= 0 && q <= 1) for (const s of this.sectors) if (s.tag === l.tag) { if (this.callLift(s)) s.by = o; }
     }
   }
   centre(s) { return s.mid ||= { x: s.lines.reduce((a, l) => a + l.x1 + l.x2, 0) / s.lines.length / 2, y: s.lines.reduce((a, l) => a + l.y1 + l.y2, 0) / s.lines.length / 2 }; }

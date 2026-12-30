@@ -49,3 +49,4 @@ body.touch #mags{margin:3px 0 2px}@media(max-height:440px){body.touch #ammo{righ
 #touch #bNight{display:none;right:calc(194px + var(--sr));top:calc(64px + var(--st));width:52px;height:52px}
 /* who thinks for the hunters (mind.js) */
 #aboutStyle,#mindSays{color:var(--dim);font-size:14px;margin:4px 0}#aboutStyle{min-height:20px}#mindSays{color:var(--gold)}#mindSays:empty{display:none}#mindRow[hidden]{display:none}
+#memory{font-size:14px;margin:6px 0 12px}#memory ul{margin:4px 0 8px;padding-left:20px;color:var(--dim)}#memory button{padding:6px 11px;font-size:13px}

@@ -42,7 +42,7 @@ export class Host {
   start() {
     resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); let color = 0;
     for (const p of this.players.values()) { p.f = R.arm(S.add(p.name, S.farStart()), p.special); if (this.extras) R.outfit(p.f, p.fit); p.f.color = color++; p.q = []; p.ack = 0; p.idle = 0; }
-    for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const st = pickStyle(this.style), f = R.arm(S.add((this.led ? 'Qwen' : 'Hunter') + (st ? ` the ${STYLES[st].name} ${i}` : ' ' + i), S.farStart()), gunFor(st)); f.color = color++; if (this.extras) R.outfit(f, st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1, style: st, led: this.led })); }
+    for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const led = this.led && i === 1, n = led ? this.kit?.() : null, st = n ? n.style : pickStyle(this.style), f = R.arm(S.add((led ? 'Qwen' : 'Hunter') + (st ? ` the ${STYLES[st].name} ${i}` : ' ' + i), S.farStart()), n ? n.kit.weapon : gunFor(st)); f.color = color++; if (this.extras) R.outfit(f, n ? n.kit.fit : st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1, style: st, led })); }
     this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.onRound(S, this.players.get(0).f, this.round); this.onWho(this.who());
   }
   tick(c) {
