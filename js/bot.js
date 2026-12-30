@@ -2,13 +2,14 @@
 import * as R from './rules.js';
 import { TALL } from './level.js';
 import { eyeOf, tallOf, wrap } from './sim.js';
+import { Recoil } from './recoil.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
 export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
 
 export class Bot {
   constructor(sim, f, skill = {}) {
     this.sim = sim; this.f = f; this.k = { ...SKILL, ...skill }; this.state = 'patrol'; this.t = 0; this.wait = 1; this.path = null; this.aware = new Map(); this.foe = null; this.last = null; this.look = f.yaw; this.pitch = 0; this.sense = 0; this.locked = 0; this.err = [0, 0]; this.errT = 0; this.stuck = 0; this.press = 0;
-    this.ear = e => this.hears(e); sim.on(this.ear);
+    this.recoil = new Recoil(); this.off = [0, 0]; this.ear = e => { if (e.t === 'fire' && e.f === f) this.recoil.shot(R.recoil(f, e.w)); this.hears(e); }; sim.on(this.ear);
   }
   hears(e) {
     const f = this.f, S = this.sim; if (f.dead) return;
@@ -69,10 +70,12 @@ export class Bot {
     }
     if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
     if (this.glance && (this.glance.t -= dt) > 0 && this.state !== 'fight') this.look = this.glance.a;
-    const turn = this.k.turn * (this.state === 'fight' ? 1.35 : 0.75) * dt, d = wrap(this.look - f.yaw), yaw = f.yaw + clamp(d * Math.min(1, dt * 9), -turn, turn);
+    // its own recoil throws its aim too, and it pulls back about as fast as a practised hand
+    const kick = this.recoil.step(dt); for (let i = 0; i < 2; i++) this.off[i] = (this.off[i] + kick[i]) * Math.exp(-dt * 3);
+    const turn = this.k.turn * (this.state === 'fight' ? 1.35 : 0.75) * dt, d = wrap(this.look + this.off[0] - f.yaw), yaw = f.yaw + clamp(d * Math.min(1, dt * 9), -turn, turn);
     // the way it wants to go, seen from where it looks
     if (this.dir !== undefined && this.dir !== null) { const a = this.dir - yaw; c.fwd = Math.cos(a) * (this.gas ?? 1); c.side = -Math.sin(a) * (this.gas ?? 1); this.dir = null; if (c.fwd < 0.3) c.run = false; }
-    c.yaw = yaw; c.pitch = f.pitch + clamp((this.state === 'fight' ? this.pitch : 0) - f.pitch, -turn, turn); return c;
+    c.yaw = yaw; c.pitch = f.pitch + clamp((this.state === 'fight' ? this.pitch : 0) + this.off[1] - f.pitch, -turn, turn); return c;
   }
 
   // which gun for this distance. What is already in the hands gets the benefit of the doubt: changing takes a second

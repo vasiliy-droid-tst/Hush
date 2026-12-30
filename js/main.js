@@ -81,7 +81,7 @@ function event(e) {
   if (e.t === 'boom') { puff('MISL', 'BCD', e, { each: 0.12, size: 1.7, bright: true }); glows.push({ x: e.x, y: e.y, z: e.z + 20, t: 0.45, all: 0.45, k: 2.2, c: FIRE }); shake = Math.max(shake, 1 - Math.hypot(e.x - me.x, e.y - me.y) / 700); }
   if (e.t === 'hit') { sparks(e.x, e.y, e.z, 6 + Math.min(14, e.dmg / 4)); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.08, all: 0.08, k: 0.5, c: FIRE }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is damaged.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You damaged their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
   if (e.t === 'fire') { const m = mood(e.f); m.s = 0; m.kick = 1; }
-  if (e.t === 'fire' && e.f === me) { shotT = 0; if (e.w === 'chain') input.kick((Math.random() - 0.5) * 0.012, -0.006); const j = R.WEAPONS[e.w].jolt; if (j) input.kick((Math.random() - 0.5) * 2 * j[0], -j[1] * (0.6 + 0.8 * Math.random()) * (1 - 0.3 * me.aim)); if (e.w === 'shotgun') sound.pump(); }
+  if (e.t === 'fire' && e.f === me) { shotT = 0; input.recoil.shot(R.recoil(me, e.w)); if (e.w === 'shotgun') sound.pump(); }
   if (e.t === 'took' && e.f === me) say(e.what === 'special' ? `You have the ${R.WEAPONS[me.special].name.toLowerCase()} now (key 4).` : `+${e.n} ${NAMES[e.what].toLowerCase()}`);
   if (e.t === 'healed' && e.f === me) say(e.what === 'limbs' ? 'Arms and legs repaired.' : 'Hull repaired.');
   if (e.t === 'searched' && e.f === me) loot(e.body);
@@ -128,7 +128,7 @@ function frame(now) {
 }
 // (online the game does not wait for a menu, nor for a page in the background: see `beat`)
 function run(dt) {
-  if (!play && !(online() && sim)) return; left += dt; while (left >= STEP) { left -= STEP; let c = { yaw: input.yaw, pitch: input.pitch, crouch: me.low > 0.5 }; if (play) { c = input.command(); Object.assign(c, order); order = {}; if (panel) c.firePressed = c.firePressed && panel.kind !== 'heal'; if (me.dead && c.firePressed) watched = next(watched); } tick(c); } if (guest) guest.show(dt);
+  if (!play && !(online() && sim)) return; if (play) input.settle(dt); left += dt; while (left >= STEP) { left -= STEP; let c = { yaw: input.yaw, pitch: input.pitch, crouch: me.low > 0.5 }; if (play) { c = input.command(); Object.assign(c, order); order = {}; if (panel) c.firePressed = c.firePressed && panel.kind !== 'heal'; if (me.dead && c.firePressed) watched = next(watched); } tick(c); } if (guest) guest.show(dt);
 }
 function tick(c) {
   if (host) host.tick(c); else if (guest) guest.tick(c); if (online()) { if (Math.abs(Math.atan2(Math.sin(me.yaw - input.yaw), Math.cos(me.yaw - input.yaw))) > 0.5 && !me.dead) input.yaw = me.yaw; if (panel?.kind === 'loot' && (!me.looting || c.firePressed)) shut(); return; }

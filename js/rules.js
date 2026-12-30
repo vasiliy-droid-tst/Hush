@@ -4,17 +4,17 @@ export const STAMINA = { max: 100, run: 16, legs: 2, walk: 9, still: 13, crouch:
 // damage, seconds between shots, magazine, seconds to reload (each: shell by shell), spread (radians), pellets, how far it is heard
 export const WEAPONS = {
   fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320, draw: 0.5 },      // back: from behind it kills
-  pistol:  { name: 'Coil pistol', dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
-  shotgun: { name: 'Scattergun', dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
+  pistol:  { name: 'Coil pistol', recoil: [0.004, 0.02], dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
+  shotgun: { name: 'Scattergun', recoil: [0.012, 0.062], dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
   // the special ones: each fighter chooses one per life. auto: keeps going while held; fly: a thing that flies, so fast
-  saw:     { name: 'Power cutter', special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 90, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Fuel for 10 seconds.' },
-  double:  { name: 'Twin scattergun', special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', more: { shells: 4 }, reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
-  chain:   { name: 'Rotary gun', special: true, dmg: 19, every: 0.1, auto: true, mag: 50, spin: 0.7, climb: 0.05, spread: 0.05, aimed: 0.026, zoom: 0.8, loud: 2500, draw: 1.3, about: '50 bullets in 5 seconds. Whirs before it fires and wanders off the longer you hold it.' },
-  rocket:  { name: 'Rocket launcher', special: true, dmg: 50, every: 1.2, mag: 2, fly: 640, blast: 135, radius: 170, spread: 0.012, aimed: 0.003, zoom: 0.75, loud: 2600, draw: 1.4, about: 'Two rockets. The blast ignores crouching, and hurts you too if you stand near.' },
-  plasma:  { name: 'Arc rifle', special: true, dmg: 21, every: 0.12, auto: true, mag: 30, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '30 fast glowing shots. They light up the room, and you.' },
-  // light: how little moving spoils the aim (1: like a rifle, less: easier); jolt: how the view jumps with each shot [side, up]
-  smg:     { name: 'Repeater', special: true, dmg: 13, every: 0.075, auto: true, mag: 25, ammo: 'bullets', reload: 1.5, more: { bullets: 15 }, light: 0.35, climb: 0.025, jolt: [0.007, 0.002], spread: 0.05, aimed: 0.024, zoom: 0.8, loud: 1700, draw: 0.6, full: 220, weak: 620, least: 0.3, about: 'Small and very fast. Quick to draw, steady while you walk, not as loud as the rest. Weak across a hall. Shares bullets with the pistol; 15 more.' },
-  rifle:   { name: 'Battle rifle', special: true, dmg: 25, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.09, jolt: [0.009, 0.011], spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
+  saw:     { name: 'Power cutter', recoil: [0.004, 0.001], special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 90, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Fuel for 10 seconds.' },
+  double:  { name: 'Twin scattergun', recoil: [0.02, 0.09], special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', more: { shells: 4 }, reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
+  chain:   { name: 'Rotary gun', recoil: [0.006, 0.0085], special: true, dmg: 19, every: 0.1, auto: true, mag: 50, spin: 0.7, climb: 0.05, spread: 0.05, aimed: 0.026, zoom: 0.8, loud: 2500, draw: 1.3, about: '50 bullets in 5 seconds. Whirs before it fires and wanders off the longer you hold it.' },
+  rocket:  { name: 'Rocket launcher', recoil: [0.01, 0.055], special: true, dmg: 50, every: 1.2, mag: 2, fly: 640, blast: 135, radius: 170, spread: 0.012, aimed: 0.003, zoom: 0.75, loud: 2600, draw: 1.4, about: 'Two rockets. The blast ignores crouching, and hurts you too if you stand near.' },
+  plasma:  { name: 'Arc rifle', recoil: [0.004, 0.0075], special: true, dmg: 21, every: 0.12, auto: true, mag: 30, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '30 fast glowing shots. They light up the room, and you.' },
+  // light: how little moving spoils the aim (1: like a rifle, less: easier)
+  smg:     { name: 'Repeater', recoil: [0.0055, 0.0075], special: true, dmg: 13, every: 0.075, auto: true, mag: 25, ammo: 'bullets', reload: 1.5, more: { bullets: 15 }, light: 0.35, climb: 0.025, spread: 0.05, aimed: 0.024, zoom: 0.8, loud: 1700, draw: 0.6, full: 220, weak: 620, least: 0.3, about: 'Small and very fast. Quick to draw, steady while you walk, not as loud as the rest. Weak across a hall. Shares bullets with the pistol; 15 more.' },
+  rifle:   { name: 'Battle rifle', recoil: [0.005, 0.021], special: true, dmg: 25, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.055, lean: -0.004, spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
 };
 export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle'];       // (sent by number online: only add at the end)
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
@@ -55,6 +55,11 @@ export const canRun = f => !f.winded && hurtLegs(f) < 2 && f.low < 0.3 && !f.bus
 export function stray(f) {
   const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5 * (w.light ?? 1), move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
   return (w.spread + (w.aimed - w.spread) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0) + (f.winded ? 0.022 : 0);       // (out of breath: the hands shake, aimed or not)
+}
+// how a shot throws the aim (radians) [side, up]; lean: always a little to one side. Aimed, crouched: better held; a hurt arm, no breath: worse
+export function recoil(f, name = f.weapon, dice = Math.random) {
+  const w = WEAPONS[name]; if (!w.recoil) return [0, 0]; const k = (1 - 0.25 * f.aim) * (1 - 0.2 * f.low) * (hurtArms(f) ? 1.4 : 1) * (f.winded ? 1.2 : 1);
+  return [((dice() * 2 - 1) * w.recoil[0] + (w.lean || 0)) * k, w.recoil[1] * (0.85 + 0.3 * dice()) * k];
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));

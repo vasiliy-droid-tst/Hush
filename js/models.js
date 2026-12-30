@@ -76,10 +76,10 @@ const GUNS = {
 };
 // where hands go, how high the sights are, how the weapon sits in front of the eye (from the hip), what the second hand holds
 export const HELD = {
-  fist: { hip: [15, -6, -8] }, pistol: { hip: [15, -4.2, -6.6], sight: 3.55, eye: 13, fore: [0.6, 0.9, -2.2], cup: true, kick: 1.3, mz: [9.4, 2.2] }, shotgun: { hip: [11, -4.6, -7], sight: 4.05, eye: 8, fore: [12.6, 0, -0.4], kick: 2.6, mz: [24, 2.35] }, double: { hip: [11, -4.8, -7], sight: 3.65, eye: 9, fore: [9, 0, 0], kick: 3.2, mz: [17.6, 2.3] },
+  fist: { hip: [15, -6, -8] }, pistol: { hip: [15, -4.2, -6.6], sight: 3.55, eye: 13, fore: [0.6, 0.9, -2.2], cup: true, kick: 1.7, mz: [9.4, 2.2] }, shotgun: { hip: [11, -4.6, -7], sight: 4.05, eye: 8, fore: [12.6, 0, -0.4], kick: 2.6, mz: [24, 2.35] }, double: { hip: [11, -4.8, -7], sight: 3.65, eye: 9, fore: [9, 0, 0], kick: 3.2, mz: [17.6, 2.3] },
   chain: { hip: [10, -5, -9.5], sight: 8.4, eye: 10, fore: [9, 0, -0.5], kick: 0.5, mz: [21, 3.9] }, rocket: { hip: [9, -5.6, -9], dip: 1.9, sight: 7.1, side: 1.6, eye: 8, fore: [9.4, 0, -0.8], kick: 3, mz: [16.4, 3.6] }, plasma: { hip: [10, -5, -7.5], sight: 5, eye: 10, fore: [11.5, 0, -0.3], kick: 0.45, mz: [18.6, 2.1] }, saw: { hip: [13, -8.5, -10], turn: 0.34, tip: 0.2, fore: [2.6, 0, 6.7], grip: [-9.6, 0, 0.2], top: true, kick: 0, mz: [24, 0] },
   // cell: where the magazine sits, for reloading
-  smg: { hip: [13, -4.6, -7.4], sight: 4.4, eye: 12, fore: [8.6, 0, -1.3], cell: [5.5, -0.6], kick: 0.35, mz: [12.4, 2] }, rifle: { hip: [10.5, -4.9, -7.4], sight: 4.5, eye: 9, fore: [13.4, 0, -0.5], cell: [6.2, 0], kick: 0.85, mz: [27.4, 2.3] },
+  smg: { hip: [13, -4.6, -7.4], sight: 4.4, eye: 12, fore: [8.6, 0, -1.3], cell: [5.5, -0.6], kick: 0.55, mz: [12.4, 2] }, rifle: { hip: [10.5, -4.9, -7.4], sight: 4.5, eye: 9, fore: [13.4, 0, -0.5], cell: [6.2, 0], kick: 1.3, mz: [27.4, 2.3] },
 };
 export const HINGE = [4.4, 0.7];
 

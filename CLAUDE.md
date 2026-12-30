@@ -25,3 +25,4 @@ Plain JavaScript modules, own small WebGL 2 renderer, no libraries. PC (mouse an
 - Tempo rules (2026-12-29, the user: mechanics before levels): `f.carry` 0..1 = weapon lowered by running (`R.raise`: time to bring it up), `f.wish` = a trigger press while it comes up, kept until it can shoot; `R.DUCK` = time to crouch, protection only when fully down; `winded` spoils the aim. Hunters obey the same.
 - No aiming and no shooting at all while sprinting (the user): sprint wins over both buttons, never the other way round.
 - While sprinting the weapon is turned sideways across the body (the user): `v.sprint` in `firstPerson`, `run` in `robotPose`.
+- Recoil: strength per weapon = `recoil: [side, up]` in `WEAPONS`, `R.recoil(f)` (aim, crouch, wounds), the movement itself in js/recoil.js (`BACK` = part that returns by itself), used by input.js (you) and bot.js (hunters). It really moves the aim, so it also works online.
