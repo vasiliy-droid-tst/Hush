@@ -60,7 +60,7 @@ export class Host {
   }
   tell() {
     const S = this.sim, sec = []; for (const s of this.level.sectors) { const k = this.known.get(s.i) || [s.floor0, s.ceil0]; if (k[0] !== s.floor || k[1] !== s.ceil) { this.known.set(s.i, [s.floor, s.ceil]); sec.push([s.i, r2(s.floor), r2(s.ceil)]); } }
-    const all = { t: 's', r: this.round, T: S.t, f: S.fighters.map(packF), sec, lures: S.lures.map(o => [o.id, r2(o.x), r2(o.y), r2(o.z), o.rest ? 1 : 0, r2(o.t), o.kind === 'mine' ? 2 : o.kind ? 1 : 0, o.by?.id || 0]), bolts: S.bolts.map(b => [b.id, b.kind === 'rocket' ? 1 : 0, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.by?.id || 0]) };
+    const all = { t: 's', r: this.round, T: S.t, f: S.fighters.map(packF), sec, lures: S.lures.map(o => [o.id, r2(o.x), r2(o.y), r2(o.z), o.rest ? 1 : 0, r2(o.t), o.kind === 'mine' ? 2 : o.kind ? 1 : 0, o.by?.id || 0, ...(o.n || []).map(v => Math.round(v * 1000) / 1000)]), bolts: S.bolts.map(b => [b.id, b.kind === 'rocket' ? 1 : 0, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.by?.id || 0]) };
     for (const p of this.players.values()) if (p.id) { const f = p.f, m = { ...all, n: p.ack, ev: this.ev.filter(e => !f || e[1] !== f).map(e => e[0]) }; if (f) { m.me = packMe(f); if (f.looting) m.inv = [f.looting.id, goods(f.looting)]; } this.net.sendTo(p.id, m); } this.ev = [];
   }
 }
@@ -80,7 +80,7 @@ export class Guest {
     this.quiet = 0; this.snaps.push({ T: m.T, f: new Map(m.f.map(a => [a[0], a])) }); if (this.snaps.length > 30) this.snaps.shift(); if (this.clock === null || Math.abs(m.T - this.clock) > 0.6) this.clock = m.T; else this.clock += (m.T - this.clock) * 0.08; const S = this.sim, me = this.me;
     for (const [i, a, b] of m.sec) this.goal.set(i, [a, b]); let fresh = false; if (m.inv) { const o = this.by.get(m.inv[0]); fresh = !!o && JSON.stringify(goods(o)) !== JSON.stringify(m.inv[1]); this.goods(...m.inv); }
     if (m.me) this.correct(m); if (!this.ready) { this.show(0); this.ready = true; this.onRound(S, me, this.round, this.held.list); }
-    S.lures = m.lures.map(([id, x, y, z, rest, t, k, by]) => ({ id, x, y, z, rest: !!rest, t, kind: [undefined, 'grenade', 'mine'][k | 0], by: this.by.get(by) })); const old = new Map(S.bolts.map(b => [b.id, b])); S.bolts = m.bolts.map(([id, k, x, y, z, vx, vy, vz, by]) => ({ id, kind: k ? 'rocket' : 'plasma', x, y, z, vx, vy, vz, yaw: Math.atan2(vy, vx), t: old.get(id)?.t || 0, smoke: old.get(id)?.smoke, by: this.by.get(by) }));
+    S.lures = m.lures.map(([id, x, y, z, rest, t, k, by, ...n]) => ({ id, x, y, z, n: n.length === 3 ? n : [0, 0, 1], rest: !!rest, t, kind: [undefined, 'grenade', 'mine'][k | 0], by: this.by.get(by) })); const old = new Map(S.bolts.map(b => [b.id, b])); S.bolts = m.bolts.map(([id, k, x, y, z, vx, vy, vz, by]) => ({ id, kind: k ? 'rocket' : 'plasma', x, y, z, vx, vy, vz, yaw: Math.atan2(vy, vx), t: old.get(id)?.t || 0, smoke: old.get(id)?.smoke, by: this.by.get(by) }));
     for (const e of m.ev) { for (const k of WHO) if (k in e) e[k] = this.by.get(e[k]) || null; if (e.inv) this.goods((e.t === 'dead' ? e.f : e.body)?.id, e.inv); if (e.t === 'blood') S.stain(e.x, e.y, e.z, e.r); if (e.t === 'hit' && e.f && e.f !== me) { e.f.pain = 0.25; e.f.hitFrom = e.by ? Math.atan2(e.by.y - e.f.y, e.by.x - e.f.x) : null; } if (e.t === 'fire' && e.f && !R.fitted(e.f, 'silencer', e.w)) e.f.flash = 0.12; if (e.t === 'dead' && e.f && !e.f.dead) { e.f.dead = true; e.f.deadT = 0; e.f.busy = null; } for (const fn of S.listeners) fn(e); }
     if (fresh) this.onGoods(me.looting);
   }

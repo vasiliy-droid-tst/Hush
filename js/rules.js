@@ -26,11 +26,12 @@ export const EXTRAS = {
   goggles:  { slot: 'self', name: 'Night vision', about: 'Press N to see in the dark. The battery lasts 45 seconds in all. Bright rooms blind you, and the goggles glow and hum a little.' },
   soles:    { slot: 'self', name: 'Soft soles', about: 'Your steps carry about half as far. You run a little slower.' },
   plating:  { slot: 'self', name: 'Extra plating', about: 'Arms and legs take about half the damage. Your steps are louder and running tires you sooner.' },
-  mines:    { slot: 'self', name: 'Mines', about: 'Press X to lay one of two mines at your feet (1.4 seconds, standing still). They burst when somebody else walks or runs near; who crouches can sneak past. A small light blinks on them, and a shot sets them off.' },
+  mines:    { slot: 'self', name: 'Mine gun', about: 'Press X to spit one of two sticky mines where you aim. It clings to the first wall, ceiling or floor it hits and is live after 1.5 seconds. Mines burst when somebody else walks or runs near; who crouches can sneak past. A small light blinks on them, a shot sets them off, and the blast hurts you too.' },
 };
 export const SLOTS = { gun: ['silencer', 'long', 'laser', 'grenade'], self: ['goggles', 'soles', 'plating', 'mines'] }, BATTERY = 45, FIT = 2.5;       // (sent by number online: only add at the end)
+// (mines stick to the first wall, ceiling or floor they hit; from a ceiling the blast goes `above` far, and it feels bodies up to `high` below it)
 // what they throw and lay. fuse, arm: seconds; near: how close somebody on foot sets a mine off; under: how close when crouching
-export const GRENADE = { count: 2, fly: 620, up: 90, fuse: 1.8, blast: 74, radius: 160 }, MINE = { count: 2, lay: 1.4, arm: 1.5, near: 62, under: 20, wait: 0.3, blast: 80, radius: 120 };
+export const GRENADE = { count: 2, fly: 620, up: 90, fuse: 1.8, blast: 74, radius: 160 }, MINE = { count: 2, fly: 640, up: 60, arm: 1.5, near: 62, under: 20, wait: 0.3, blast: 80, radius: 120, above: 185, high: 100 };
 export const called = k => WEAPONS[k]?.name || { grenade: 'Grenade', mine: 'Mine' }[k] || 'Gun';
 export const fitted = (f, name, w = f.weapon) => { const e = EXTRAS[name]; return f.fit[e.slot] === name && (!e.on || e.on.includes(w)); };
 export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f, 'long', k) ? Math.round(m * 1.5) : m; };

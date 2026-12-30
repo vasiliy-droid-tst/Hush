@@ -75,8 +75,8 @@ export class Bot {
     }
     if (best) { if (this.foe !== best.o) { this.foe = best.o; const gone = this.last?.o === best.o ? S.t - this.last.t : 99; if (gone > 0.5) this.locked = gone < 4 ? this.k.react * 0.6 : 0; }       // (a flicker at the edge of a ledge does not start the aiming anew)
       this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; this.lurk = false; if (this.stance === 'wait' && !this.holding && this.state !== 'fight') { this.holding = true; this.heldAt = S.t; } /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else { this.foe = null; this.holding = false; }
-    // a mine on the floor: noticed sooner in the light and near by
-    for (const o of S.lures) if (o.kind === 'mine' && o.by !== f && !this.wary?.has(o.id)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < 300 && Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw)) < 0.7 && Math.random() < 0.09 * (1 - d / 330) * (0.3 + S.level.sectorAt(o.x, o.y).light / 200) && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 5 })) (this.wary ||= new Set()).add(o.id); }
+    // a mine: noticed sooner in the light and near by
+    for (const o of S.lures) if (o.kind === 'mine' && o.by !== f && !this.wary?.has(o.id)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < 300 && Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw)) < 0.7 && Math.random() < 0.09 * (1 - d / 330) * (0.3 + S.level.sectorAt(o.x, o.y).light / 200) && S.level.sees(me, { x: o.x + o.n[0] * 5, y: o.y + o.n[1] * 5, z: o.z + o.n[2] * 5 })) (this.wary ||= new Set()).add(o.id); }
     for (const o of S.fighters) if (o.dead && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
   }
 
@@ -118,8 +118,8 @@ export class Bot {
     if (this.glance && (this.glance.t -= dt) > 0 && this.state !== 'fight') this.look = this.glance.a;
     // a noise not far away, and free air towards it: now and then a grenade instead of a visit
     if (this.state === 'check' && f.grenades > 0 && !this.led && this.goal && S.t > (this.lobT || 0) && S.t - this.heardAt < 2 && R.fitted(f, 'grenade') && !f.busy) { const gx = this.goal.x - f.x, gy = this.goal.y - f.y, far = Math.hypot(gx, gy); if (far < 210 || far > 600 || !S.level.sees({ x: f.x, y: f.y, z: eyeOf(f) }, { x: this.goal.x, y: this.goal.y, z: S.level.sectorAt(this.goal.x, this.goal.y).floor + 40 })) this.lobT = S.t + 1; else { this.look = Math.atan2(gy, gx); this.glance = null; if (Math.abs(wrap(this.look - f.yaw)) < 0.12 && f.cool <= 0 && !f.carry) { this.lobT = S.t + 9; if (Math.random() < 0.5) c.grenade = true; } } }
-    // lying in wait: a mine at its feet; and mines it has noticed: past them only crouching
-    if (f.mines > 0 && !this.led && this.lurk && !this.path && this.state === 'patrol' && !f.busy && S.t > (this.mineT ?? 6)) { this.mineT = S.t + 25; c.mine = true; } if (f.busy?.k === 'mine') c.fwd = c.side = 0, this.dir = null;
+    // lying in wait: a mine out into the room, not too near to itself; and mines it has noticed: past them only crouching
+    if (f.mines > 0 && !this.led && this.lurk && !this.path && this.state === 'patrol' && !f.busy && S.t > (this.mineT ?? 6)) { const q = S.level.cast(f.x, f.y, eyeOf(f), f.x + Math.cos(f.yaw) * 520, f.y + Math.sin(f.yaw) * 520, eyeOf(f)), far = q.what ? q.t * 520 : 520; if (far < 190) this.mineT = S.t + 0.5; else { this.mineT = S.t + 25; c.mine = true; } }
     if (this.wary && this.state !== 'fight' && S.lures.some(o => this.wary.has(o.id) && Math.hypot(o.x - f.x, o.y - f.y) < 130)) { c.crouch = true; c.run = false; }
     // its own recoil throws its aim too, and it pulls back about as fast as a practised hand
     const kick = this.recoil.step(dt); for (let i = 0; i < 2; i++) this.off[i] = (this.off[i] + kick[i]) * Math.exp(-dt * 3);
@@ -132,7 +132,7 @@ export class Bot {
   // the small things Qwen asks for
   extra(c) {
     const f = this.f, w = R.WEAPONS[f.weapon], a = this.also; if (this.sim.t - this.alsoT > 5) { this.also = null; return; } if (f.busy) return; this.also = null;
-    if (a === 'reload') c.reload = true; else if (a === 'repair') c.heal = R.hurtLegs(f) && f.hp > 40 || f.hp >= 100 ? 'limbs' : 'health'; else if (a === 'night') c.night = true; else if (a === 'grenade') c.grenade = true; else if (a === 'mine') { c.mine = true; c.fwd = c.side = 0; } else if (a.startsWith('peek')) this.peek = { way: a === 'peek left' ? -1 : 1, t: this.sim.t + 3.2 };
+    if (a === 'reload') c.reload = true; else if (a === 'repair') c.heal = R.hurtLegs(f) && f.hp > 40 || f.hp >= 100 ? 'limbs' : 'health'; else if (a === 'night') c.night = true; else if (a === 'grenade') c.grenade = true; else if (a === 'mine') c.mine = true; else if (a.startsWith('peek')) this.peek = { way: a === 'peek left' ? -1 : 1, t: this.sim.t + 3.2 };
   }
   // which gun for this distance. What is already in the hands gets the benefit of the doubt: changing takes a second
   gun(d, sh, bu) {

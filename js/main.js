@@ -17,7 +17,8 @@ function learned() {
   const l = $('lessons'); $('memory').hidden = !(mind.lessons.length || mind.won || mind.lost); $('learnedHead').textContent = `What Qwen knows about you (it won ${mind.won}, you won ${mind.lost})`; $('journalAt').textContent = mind.file ? 'From its journal, the file qwen-journal.md in the Hush folder. It reads it before every hunt; you may change it.' : ''; l.innerHTML = ''; for (const t of mind.lessons.length ? mind.lessons : ['Nothing yet.']) { const e = document.createElement('li'); e.textContent = t; l.append(e); } if (!$('forget').dataset.sure) $('forget').textContent = 'Forget everything';
 }
 // noise makers, grenades and mines, in the air and on the floor. A mine blinks once a second when it is armed
-const lying = () => sim.lures.map(o => ({ mesh: view.mesh(o.kind || 'lure', () => M.thing(o.kind || 'lure')), joints: [o.kind === 'mine' ? all(tr(o.x, o.y, o.z), rz(o.id)) : all(tr(o.x, o.y, o.z), rz(o.id + o.t * (o.rest ? 0 : 9)), rx(o.rest ? 0 : o.x * 0.05))], light: level.sectorAt(o.x, o.y).light, glow: o.kind === 'mine' ? (o.t < R.MINE.arm || o.t % 1 < 0.18 ? 1 : 0.05) : o.kind ? 0.4 + 0.6 * (o.t * 8 % 2 | 0) : o.rest && (o.t * 4 | 0) % 2 ? 1 : 0.2 }));
+const flat = o => { const a = Math.abs(o.n[2]) > 0.5 ? [1, 0, 0] : [0, 0, 1], y = cross(o.n, a); return basis(cross(y, o.n), y, o.n, [o.x, o.y, o.z]); };
+const lying = () => sim.lures.map(o => ({ mesh: view.mesh(o.kind || 'lure', () => M.thing(o.kind || 'lure')), joints: [o.kind === 'mine' ? flat(o) : all(tr(o.x, o.y, o.z), rz(o.id + o.t * (o.rest ? 0 : 9)), rx(o.rest ? 0 : o.x * 0.05))], light: level.sectorAt(o.x, o.y).light, glow: o.kind === 'mine' ? (o.t < R.MINE.arm || o.t % 1 < 0.18 ? 1 : 0.05) : o.kind ? 0.4 + 0.6 * (o.t * 8 % 2 | 0) : o.rest && (o.t * 4 | 0) % 2 ? 1 : 0.2 }));
 // the trails of shots, dashed: they fly out from the gun in its colour, hang in the air for a moment and lead back to whoever fired
 const TRAIL = { speed: 9000, stay: 0.9 };
 function trace(e) {
@@ -146,7 +147,7 @@ const human = f => !!f && !(host ? host.bots : bots).some(b => b.f === f);
 function event(e) {
   if (e.t === 'noise') { sound.noise(e); cue(e); return; }
   if (e.t === 'puff') { puff('PUFF', 'ABCD', e); sparks(e.x, e.y, e.z, 2, 80); } if (e.t === 'splash') { puff('PLSE', 'ABCDE', e, { bright: true }); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.18, all: 0.18, k: 0.7, c: BLUE }); }
-  if (e.t === 'laid' && e.f === me) say('The mine is laid. It does not react to you, but its blast does hurt you.');
+  if (e.t === 'laid' && e.f === me) say(e.high ? 'The mine sticks, but too high up to notice anybody below. A shot still sets it off.' : 'The mine sticks. Live in 1.5 seconds; it does not react to you.');
   if (e.t === 'boom') { puff('MISL', 'BCD', e, { each: 0.12, size: 1.7, bright: true }); glows.push({ x: e.x, y: e.y, z: e.z + 20, t: 0.45, all: 0.45, k: 2.2, c: FIRE }); shake = Math.max(shake, 1 - Math.hypot(e.x - me.x, e.y - me.y) / 700); }
   if (e.t === 'hit') { sparks(e.x, e.y, e.z, 6 + Math.min(14, e.dmg / 4)); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.08, all: 0.08, k: 0.5, c: FIRE }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is damaged.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You damaged their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
   if (e.t === 'trace') trace(e);
@@ -185,7 +186,7 @@ function showCues(dt) {
 function key(k) {
   if (k === 'Pause' || k === 'Escape') { pause(); return; } if (!play || me.dead) return;
   if (panel) { const n = +(/^(?:Digit|Numpad)(\d)$/.exec(k)?.[1] || 0); if (n && panel.pick[n - 1]) { panel.pick[n - 1](); return; } if (k === 'KeyH' && panel.kind === 'heal') { shut(); return; } }
-  if (k === 'KeyH') { heal(); return; } if (k === 'KeyV') { if (sim.special === false) return; if (!me.sight && me.power <= 1) say('The special sight has no power yet.'); order.sight = true; return; } if (k === 'KeyT' && me.fit.gun === 'grenade') { if (!R.fitted(me, 'grenade')) say('The grenade thrower does not fit this gun.'); else if (me.grenades < 1) say('No grenades left.'); order.grenade = true; return; } if (k === 'KeyX' && me.fit.self === 'mines') { if (me.mines < 1) say('No mines left.'); else say('Stand still: laying a mine.'); order.mine = true; return; }
+  if (k === 'KeyH') { heal(); return; } if (k === 'KeyV') { if (sim.special === false) return; if (!me.sight && me.power <= 1) say('The special sight has no power yet.'); order.sight = true; return; } if (k === 'KeyT' && me.fit.gun === 'grenade') { if (!R.fitted(me, 'grenade')) say('The grenade thrower does not fit this gun.'); else if (me.grenades < 1) say('No grenades left.'); order.grenade = true; return; } if (k === 'KeyX' && me.fit.self === 'mines') { if (me.mines < 1) say('No mines left.'); order.mine = true; return; }
   if (k === 'KeyN') { if (me.fit.self !== 'goggles') return; if (!me.night && me.battery <= 0) say('The battery is empty.'); order.night = true; return; }
   const G = R.guns(me), i = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[k]; if (i !== undefined && G[i]) order.weapon = G[i]; if (k === 'Next' || k === 'Prev') order.weapon = G[(G.indexOf(me.busy?.k === 'swap' ? me.busy.to : me.weapon) + (k === 'Next' ? 1 : G.length - 1)) % G.length];
 }
@@ -228,6 +229,7 @@ function parts(f, w, J, light) {
   const out = [], add = (n, m) => out.push({ mesh: view.mesh('+' + n, () => M.extra(n)), joints: [m], light }), [mx, mz] = M.HELD[w].mz || [0, 0];
   if (R.fitted(f, 'silencer', w)) { add('silencer', mul(J[0], tr(mx, 0, mz))); J[3] = sc(0.0001); }
   if (R.fitted(f, 'laser', w)) { const [x, z] = M.FITS.laser[w]; add('laser', mul(J[0], tr(x, 0, z))); }
+  if (f.fit.self === 'mines' && M.FITS.laser[w]) { const [x, z] = M.FITS.laser[w], [y, up] = M.FITS.mines[w]; add('mines', mul(J[0], tr(x - 3, y, z + up))); }
   if (R.fitted(f, 'grenade', w)) { const [x, z] = M.FITS.grenade[w]; add('grenade', mul(J[0], tr(x, 0, z))); }
   if (R.fitted(f, 'long', w)) { const [x, z, a] = M.FITS.long[w]; add('long', all(['shotgun'].includes(w) ? J[0] : J[2], tr(x, 0, z), ry(a))); } return out;
 }
