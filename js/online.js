@@ -1,7 +1,7 @@
 // Playing together. The host's PC runs the whole game (Host); a guest's PC (Guest) sends what is pressed, foresees its own
 // robot's moves so that nothing feels late, and shows the others a tenth of a second behind. Knows nothing of pictures or
 // of how messages travel: `net` needs send(msg) and sendTo(id, msg). Tested in tests/online.js.
-import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js';
+import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js'; import { STYLES, pickStyle, gunFor } from './mind.js';
 export const STEP = 1 / 60, SEATS = 6, REST = 7, BEHIND = 0.1; const SEND = 3;      // the host tells everybody 20 times a second
 const GUNS = ['fist', 'pistol', 'shotgun', ...R.SPECIALS], GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit'], TAKE = [...Object.keys(R.MOST), 'special', 'all', 'fitGun', 'fitSelf'];
 const fitNo = f => R.SLOTS.gun.indexOf(f.fit.gun) + 1 + 8 * (R.SLOTS.self.indexOf(f.fit.self) + 1) + (f.night ? 64 : 0);
@@ -28,7 +28,7 @@ const foreseen = e => e.t === 'fire' ? e.f : e.t === 'noise' && e.by && !LATER.h
 export function resetLevel(level) { for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true; }
 
 export class Host {
-  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.extras = false; this.round = 0; this.sim = null; this.bots = []; this.onRound = this.onOver = this.onWho = () => {}; this.seat(0, name); this.players.get(0).special = special; }
+  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.extras = false; this.style = null; this.led = false; this.newBot = null; this.round = 0; this.sim = null; this.bots = []; this.onRound = this.onOver = this.onWho = () => {}; this.seat(0, name); this.players.get(0).special = special; }
   seat(id, name) { const base = String(name || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest'; let n = base, k = 2; while ([...this.players.values()].some(p => p.name === n)) n = `${base} ${k++}`; this.players.set(id, { id, name: n, special: 'double', fit: null, wins: 0, f: null, q: [], ack: 0, idle: 0 }); }
   who() { return [...this.players.values()].map(p => ({ name: p.name, wins: p.wins, alive: !!p.f && !p.f.dead })); }
   tellWho() { const list = this.who(); this.net.send({ t: 'who', list, x: this.extras }); this.onWho(list); }
@@ -42,7 +42,7 @@ export class Host {
   start() {
     resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); let color = 0;
     for (const p of this.players.values()) { p.f = R.arm(S.add(p.name, S.farStart()), p.special); if (this.extras) R.outfit(p.f, p.fit); p.f.color = color++; p.q = []; p.ack = 0; p.idle = 0; }
-    for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const f = R.arm(S.add('Hunter ' + i, S.farStart()), R.SPECIALS[Math.random() * R.SPECIALS.length | 0]); f.color = color++; if (this.extras) R.outfit(f, R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1 })); }
+    for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const st = pickStyle(this.style), f = R.arm(S.add((this.led ? 'Qwen' : 'Hunter') + (st ? ` the ${STYLES[st].name} ${i}` : ' ' + i), S.farStart()), gunFor(st)); f.color = color++; if (this.extras) R.outfit(f, st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1, style: st, led: this.led })); }
     this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.onRound(S, this.players.get(0).f, this.round); this.onWho(this.who());
   }
   tick(c) {

@@ -1,9 +1,19 @@
 // Hush: the page itself: loads the level, runs the hunt, shows it.
-import { Wad } from './wad.js'; import { Placing, blend } from './place.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Sim, eyeOf } from './sim.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { robotPose, firstPerson } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { Host, Guest, resetLevel } from './online.js';
+import { Wad } from './wad.js'; import { Placing, blend } from './place.js'; import { Mind, STYLES, pickStyle, gunFor } from './mind.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Sim, eyeOf } from './sim.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { robotPose, firstPerson } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { Host, Guest, resetLevel } from './online.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', medkits: 'Repair kit', lures: 'Noise maker', armour: 'Armour' };
 const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
 let choice = localStorage.getItem('hush.special') || 'double', armed = false, glows = [];
 const NEXT = 20;
+// the hunters' minds: the game itself or Qwen, and in which style they hunt
+const mind = new Mind(); let led = localStorage.getItem('hush.mind') === 'qwen', style = localStorage.getItem('hush.style') || 'plain'; const thinks = () => led && mind.ready, styleNow = () => pickStyle(style === 'plain' && thinks() ? 'mix' : style);
+function minds() {
+  const S = $('oStyle'), M = $('oMind'), names = [['plain', 'As before'], ['mix', 'A different style each time'], ...Object.entries(STYLES).map(([k, s]) => [k, s.name])]; S.innerHTML = names.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); if (!names.some(n => n[0] === style)) style = 'plain'; S.value = style; M.value = led ? 'qwen' : 'game';
+  const tell = () => { if (host) { host.style = style === 'plain' && thinks() ? 'mix' : style; host.led = thinks(); } $('aboutStyle').textContent = STYLES[style]?.about || (style === 'mix' || thinks() ? 'Ghost, Spider, Brawler, Marksman or Fox: you find out which.' : ''); }, says = t => { $('mindSays').textContent = led ? t : ''; };
+  const ask = async () => { if (!led) { says(''); tell(); return; } says('Looking for Qwen…'); const ok = await mind.find(); says(ok ? 'Qwen is ready. It leads the next hunter that comes in.' : 'Qwen cannot be reached from here. The game thinks for the hunters.'); tell(); };
+  mind.onStatus = says; S.onchange = () => { style = S.value; localStorage.setItem('hush.style', style); tell(); }; M.onchange = () => { led = M.value === 'qwen'; localStorage.setItem('hush.mind', M.value); ask(); }; minds.tell = tell; ask();
+}
+// what a hunter had in mind, told when it is over
+const thought = b => b?.led && b.thought ? `Qwen the ${STYLES[b.style].name} thought: “${b.thought}”` : '';
 // attachments: switched on or off before the game (online: by the host), and what you take along
 let extras = localStorage.getItem('hush.extras') === '1', fit = R.goodFit(JSON.parse(localStorage.getItem('hush.fit') || 'null')); if (!localStorage.getItem('hush.fit')) fit = { gun: 'silencer', self: 'goggles' };
 const extrasOn = () => host ? host.extras : guest ? guest.extras : extras;                         // seconds until another hunter comes in
@@ -20,7 +30,7 @@ async function load() {
   $('oFree').checked = input.free.on; $('oFree').onchange = e => { input.free.on = e.target.checked; localStorage.setItem('hush.free', e.target.checked ? '1' : '0'); };
   $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind', held.kind); };
   $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + k, held[k] ? '1' : '0'); }; }
-  places();
+  places(); minds();
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
   opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
   choose(); begin(); lobby(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
@@ -45,7 +55,7 @@ function begin() {
 }
 function fresh() { input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; watched = null; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; armed = false; glows = []; bits = []; for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; $('board').style.display = 'none'; }
 // each hunter that comes sees and shoots a little better than the last
-function hunter() { const f = R.arm(sim.add('Hunter', sim.farStart()), R.SPECIALS[Math.random() * R.SPECIALS.length | 0]), n = Math.min(6, me.kills); if (armed && extras) R.outfit(f, R.anyFit()); f.color = 1 + (Math.random() * (PAINT.length - 1) | 0); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05 })); }
+function hunter() { const st = styleNow(), f = R.arm(sim.add(thinks() ? `Qwen the ${STYLES[st].name}` : 'Hunter', sim.farStart()), gunFor(st)), n = Math.min(6, me.kills); if (armed && extras) R.outfit(f, st ? STYLES[st].fit : R.anyFit()); f.color = 1 + (Math.random() * (PAINT.length - 1) | 0); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05, style: st, led: thinks() })); }
 // Chrome and Edge can hand every key to a full-screen page (only on https or localhost): then Ctrl+W reaches the game
 let settling = 0;
 function fullscreen() {
@@ -55,7 +65,7 @@ function fullscreen() {
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { input.ctrl = false; navigator.keyboard?.unlock?.(); } });
 function go() {
-  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); if (!armed) { armed = true; R.arm(me, choice); if (extras) { R.outfit(me, fit); for (const b of bots) R.outfit(b.f, R.anyFit()); } } }
+  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); if (!armed) { armed = true; for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); R.arm(me, choice); if (extras) { R.outfit(me, fit); } } }
   sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) { $('c').requestPointerLock?.(); fullscreen(); } else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
 function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over && !online() ? 'Hunt again' : 'Go on'; if (online() && !text) $('sub').textContent = 'The game goes on without you: stay hidden.'; document.exitPointerLock?.(); best(); choose(); }
 
@@ -72,7 +82,7 @@ function lobby() {
   const ended = m => { const el = $('board'); el.innerHTML = ''; const h = document.createElement('h3'); h.textContent = !m.name ? 'Nobody is left' : m.id && m.id === me.id ? 'You won the round' : `${m.name} won the round`; el.append(h); for (const p of [...m.list].sort((a, b) => b.wins - a.wins)) { const r = document.createElement('p'); r.textContent = `${p.name}: ${p.wins}`; el.append(r); } el.style.display = 'block'; b0 = 6.5; };
   $('make').onclick = async () => {
     busy(true); net = new Net(); net.onStatus = note; const free = () => { for (let i = 1; i < 6; i++) if (!host.players.has(i)) return i; return null; };
-    try { const n = mine(), h = new Host(level, nav, net, n, choice); h.hunters = +$('hunters').value; h.extras = extras; h.onWho = whole; h.onRound = round; h.onOver = ended; net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); host = h; tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); $('hunters').onchange = () => { h.hunters = +$('hunters').value; }; }
+    try { const n = mine(), h = new Host(level, nav, net, n, choice); h.hunters = +$('hunters').value; h.extras = extras; h.onWho = whole;  h.onRound = round; h.onOver = ended; net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); host = h; minds.tell(); tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); $('hunters').onchange = () => { h.hunters = +$('hunters').value; }; }
     catch (e) { host = null; net.close(); net = null; if (!sim) begin(); busy(false); }
   };
   $('join').onclick = async () => {
@@ -100,12 +110,14 @@ function event(e) {
   if (e.t === 'took' && e.f === me) say(e.what === 'special' ? `You have the ${R.WEAPONS[me.special].name.toLowerCase()} now (key 4).` : `+${e.n} ${NAMES[e.what].toLowerCase()}`);
   if (e.t === 'fitted' && e.f === me) say(e.what ? `Fitted: ${R.EXTRAS[e.what].name.toLowerCase()}.${e.what === 'goggles' ? ' Press N.' : ''}` : 'Taken off.');
   if (e.t === 'healed' && e.f === me) say(e.what === 'limbs' ? 'Arms and legs repaired.' : 'Hull repaired.');
+  // Qwen: something heard or a hit is a reason to think at once; how a hunt ends is remembered
+  if (led && !guest) { const l = host ? host.bots : bots, b = l.find(b => b.f === e.f); if (e.t === 'hit' && b) mind.hurry(0.2); if (e.t === 'dead') { if (b) { const t = thought(b); if (t) say(t); mind.ended(b, `You were killed with the ${e.w === 'left' ? 'end of the game' : R.WEAPONS[e.w]?.name.toLowerCase()} while your plan was "${b.did.at(-1) || 'none'}".`); } const k = l.find(b => b.f === e.by); if (k && k !== b) { mind.ended(k, `You won with the ${R.WEAPONS[e.w]?.name.toLowerCase()} after "${k.did.at(-1) || 'no order'}".`); if (e.f === me && thought(k)) say(thought(k)); } } }
   if (e.t === 'searched' && e.f === me) loot(e.body);
   if (e.t === 'bell') { sound.bell(); const o = e.who.filter(w => w.id !== me.id).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]; if (o && !me.dead) { bellShow = 6; bellDir = Math.atan2(o.y - me.y, o.x - me.x); } }
   if (e.t === 'dead' && online()) {
     if (e.w === 'left') say(`${e.f.name} has left.`); else if (e.f === me) say(!e.by || e.by === me ? 'Your own rocket got you.' : `${e.by.name} got you${e.zone === 'head' ? ' in the head' : ''}.`); else say(e.by === me ? `You brought down ${e.f.name}.` : !e.by || e.by === e.f ? `${e.f.name} is down.` : `${e.by.name} brought down ${e.f.name}.`); if (e.f === me) { shut(); order = {}; }
   } else if (e.t === 'dead') {
-    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(e.by === me ? `Your own rocket got you. You brought down ${me.kills}.` : `The hunter got you${e.zone === 'head' ? ' in the head' : ''}. You brought down ${me.kills}.`); }, 2600); }
+    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(e.by === me ? `Your own rocket got you. You brought down ${me.kills}.` : `${e.by && e.by.name !== 'Hunter' ? e.by.name : 'The hunter'} got you${e.zone === 'head' ? ' in the head' : ''}. You brought down ${me.kills}. ${thought(bots.find(b => b.f === e.by))}`); }, 2600); }
     else { say(`The hunter is down${R.has(e.f, 'special') ? `. It carried a ${R.WEAPONS[e.f.special].name.toLowerCase()}` : ''}. Search the wreck before the next one comes.`); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
   }
 }
@@ -148,6 +160,7 @@ function run(dt) {
   if (!play && !(online() && sim)) return; if (play) input.settle(dt, me.aim); left += dt; while (left >= STEP) { left -= STEP; let c = { yaw: input.yaw, pitch: input.pitch, crouch: me.low > 0.5 }; if (play) { c = input.command(); Object.assign(c, order); order = {}; if (panel) c.firePressed = c.firePressed && panel.kind !== 'heal'; if (me.dead && c.firePressed) watched = next(watched); } tick(c); } if (guest) guest.show(dt);
 }
 function tick(c) {
+  if (led && !guest) mind.tick(STEP, host ? host.bots : bots, level, nav);
   if (host) host.tick(c); else if (guest) guest.tick(c); if (online()) { if (Math.abs(Math.atan2(Math.sin(me.yaw - input.yaw), Math.cos(me.yaw - input.yaw))) > 0.5 && !me.dead) input.yaw = me.yaw; if (panel?.kind === 'loot' && (!me.looting || c.firePressed)) shut(); return; }
   const cmds = new Map([[me, c]]); for (const b of bots) cmds.set(b.f, b.think(STEP)); sim.step(STEP, cmds); if (Math.abs(me.yaw - input.yaw) > 0.5) input.yaw = me.yaw;      // (the teleporter turns you)
   if (panel?.kind === 'loot' && !me.looting) shut(); if (panel && c.firePressed && panel.kind === 'loot') shut(); if (nextIn > 0 && !me.dead && (nextIn -= STEP) <= 0) { hunter(); say('Another hunter has come in. Somewhere.'); }
@@ -241,5 +254,5 @@ function hud(dt) {
   if ((peekT -= dt) <= 0) { peekT = 0.15; const free = !me.busy && !me.dead; peekL = free && !!sim.corner(me, -1); peekR = free && !!sim.corner(me, 1); const body = sim.bodyNear(me), door = level.reach(me, me.yaw), t = isTouch(); hud.use = me.dead ? '' : body && !me.looting ? 'Search' : door ? 'Open' : ''; if (!online() || !me.dead) text('hint', t || me.busy || panel || me.dead ? '' : [body ? (door ? 'Hold F: search the wreck     Tap F: open' : 'Hold F: search the wreck') : door ? (me.low > 0.5 ? 'F: open quietly' : 'F: open') : '', needs(me) ? 'R: reload' : '', peekL && !me.lean ? 'Q: peek left' : '', peekR && !me.lean ? 'E: peek right' : ''].filter(Boolean).join('     ')); if (t) { const keep = input.lean; $('bPeekL').style.display = peekL || keep < 0 ? 'block' : 'none'; $('bPeekR').style.display = peekR || keep > 0 ? 'block' : 'none'; $('bUse').style.display = hud.use || input.useHeld ? 'block' : 'none'; if (hud.use) text('bUse', hud.use); } }
   showCues(dt); bellShow -= dt; $('bellAt').style.opacity = bellShow > 0 ? 1 : 0; $('bellAt').firstChild.style.transform = `rotate(${(input.eyeYaw - bellDir).toFixed(3)}rad)`;
 }
-window.__hush = { get host() { return host; }, get guest() { return guest; }, get net() { return net; }, eyes, run, get sim() { return sim; }, get sound() { return sound; }, get me() { return me; }, get bots() { return bots; }, set bots(v) { bots = v; }, get view() { return view; }, get input() { return input; }, get level() { return level; }, get nav() { return nav; }, get play() { return play; }, go, tick, draw, key, R, order: o => Object.assign(order, o) };
+window.__hush = { get host() { return host; }, get guest() { return guest; }, get net() { return net; }, eyes, run, get sim() { return sim; }, get sound() { return sound; }, get me() { return me; }, get bots() { return bots; }, mind, get led() { return led; }, set bots(v) { bots = v; }, get view() { return view; }, get input() { return input; }, get level() { return level; }, get nav() { return nav; }, get play() { return play; }, go, tick, draw, key, R, order: o => Object.assign(order, o) };
 load().catch(e => { $('go').textContent = 'It did not start'; $('sub').textContent = e.message; console.error(e); });

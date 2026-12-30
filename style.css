@@ -47,3 +47,5 @@ body.touch #mags{margin:3px 0 2px}@media(max-height:440px){body.touch #ammo{righ
 #extraRow{margin:14px 0 4px}#extraSays{color:var(--dim);font-size:13px;flex:1;padding-left:10px}#extras h3{font-size:14px;font-weight:600;margin:8px 0 4px}#extras p{color:var(--dim);font-size:14px;min-height:38px;margin:6px 0}.picks{display:flex;flex-wrap:wrap;gap:6px}.picks button{padding:7px 11px;font-size:14px}.picks .on{border-color:var(--gold);background:#8a5a1e}.picks button:disabled{opacity:.45}
 #night{position:fixed;inset:0;pointer-events:none;display:none;mix-blend-mode:multiply;background:repeating-linear-gradient(#0000 0 2px,#0003 2px 3px),radial-gradient(ellipse at center,#8dff96 35%,#46a854 78%,#04120699 100%)}#night.on{display:block}
 #touch #bNight{display:none;right:calc(194px + var(--sr));top:calc(64px + var(--st));width:52px;height:52px}
+/* who thinks for the hunters (mind.js) */
+#aboutStyle,#mindSays{color:var(--dim);font-size:14px;margin:4px 0}#aboutStyle{min-height:20px}#mindSays{color:var(--gold)}#mindSays:empty{display:none}#mindRow[hidden]{display:none}

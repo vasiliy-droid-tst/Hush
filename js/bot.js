@@ -2,13 +2,14 @@
 import * as R from './rules.js';
 import { TALL } from './level.js';
 import { eyeOf, tallOf, wrap } from './sim.js';
-import { Recoil } from './recoil.js';
+import { Recoil } from './recoil.js'; import { STYLES } from './mind.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
 export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
 
 export class Bot {
   constructor(sim, f, skill = {}) {
     this.sim = sim; this.f = f; this.k = { ...SKILL, ...skill }; this.state = 'patrol'; this.t = 0; this.wait = 1; this.path = null; this.aware = new Map(); this.foe = null; this.last = null; this.look = f.yaw; this.pitch = 0; this.sense = 0; this.locked = 0; this.err = [0, 0]; this.errT = 0; this.stuck = 0; this.press = 0;
+    this.style = skill.style || null; this.way = STYLES[this.style] || null; this.led = !!skill.led; this.log = []; this.did = []; this.knows = new Set(); this.order = null; this.stance = null; this.flee = -1; this.thought = '';       // (style, and orders from Qwen: mind.js)
     this.recoil = new Recoil(); this.off = [0, 0]; this.ear = e => { if (e.t === 'fire' && e.f === f) this.recoil.shot(R.recoil(f, e.w)); this.hears(e); }; sim.on(this.ear);
   }
   hears(e) {
@@ -20,12 +21,23 @@ export class Bot {
     const h = S.nav.hear(e.x, e.y, f.x, f.y, Math.max(600, e.loud)); const reach = e.loud * this.k.ears * (0.85 + Math.random() * 0.25) * (f.gait === 'run' ? 0.6 : 1) * (f.daze ? 0.5 : 1); if (!h || h.d > reach) return;
     if (!e.by && (e.kind === 'open' || e.kind === 'close' || e.kind === 'lift') && this.mine > S.t - 7) return;       // its own door
     const near = 1 - h.d / reach, err = 30 + h.d * 0.18; if (this.state === 'fight') return;
+    this.log.push({ kind: e.kind, x: e.x + rnd() * err, y: e.y + rnd() * err, t: S.t }); if (this.log.length > 8) this.log.shift();
     const keen = e.loud >= 1500 || ['pain', 'die', 'breath'].includes(e.kind) ? 2 : near > 0.25 ? 1 : 0.5;
     if (this.state === 'check' && this.keen > keen && this.sim.t - this.heardAt < 4) return;
     if (h.d < 260) this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.2 };
+    // (not every kind of hunter runs after every noise; one with orders follows them unless it is close)
+    if (this.way && Math.random() > (this.order ? (h.d < 350 ? 0.7 : 0.15) : this.way.chase)) return;
     this.check(e.x + rnd() * err, e.y + rnd() * err, keen);
   }
   check(x, y, keen) { this.keen = keen; this.heardAt = this.sim.t; this.goal = { x, y }; if (this.state !== 'check') { this.go('check'); this.wait = 0.35 + Math.random() * 0.5; } else this.path = null; }
+  // an order from Qwen: { do, place, fight, why }, and where that place is
+  obey(o, p) {
+    this.stance = o.fight; this.thought = o.why; this.did.push(`${o.do} ${o.place}`); if (this.did.length > 4) this.did.shift(); if (this.state === 'fight') { if (o.fight === 'flee' && this.f.hp < 60) this.run(p); return; }
+    if (o.do === 'lure' && this.f.lures > 0) this.toss = true; const same = this.order && this.order.do === o.do && Math.hypot(this.order.x - p.x, this.order.y - p.y) < 80 && (this.path || this.lurk); this.order = { do: o.do, x: p.x, y: p.y }; if (same) return;
+    this.go('patrol'); this.last = this.foe ? this.last : null; this.lurk = false; if (o.do === 'stay') { this.lurk = true; this.wait = 9; this.base = this.look; }
+  }
+  // away from a fight, back turned, for a few seconds
+  run(p) { this.flee = this.sim.t + 3.5; this.order = { do: 'run', x: p.x, y: p.y }; this.foe = null; this.go('patrol'); }
   go(s) { this.state = s; this.t = 0; this.path = null; this.wait = 0; this.sweep = 0; }
 
   // what it sees, ten times a second
@@ -39,7 +51,8 @@ export class Bot {
       v = clamp(v, 0, 1.6); this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
     if (best) { if (this.foe !== best.o) { this.foe = best.o; const gone = this.last?.o === best.o ? S.t - this.last.t : 99; if (gone > 0.5) this.locked = gone < 4 ? this.k.react * 0.6 : 0; }       // (a flicker at the edge of a ledge does not start the aiming anew)
-      this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
+      this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; this.lurk = false; /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else this.foe = null;
+    for (const o of S.fighters) if (o.dead && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
   }
 
   think(dt) {
@@ -51,17 +64,19 @@ export class Bot {
       if (this.state === 'patrol' && !this.path && this.wait <= 0) {
         // short of shots: the fallen have some
         const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.has(b, 'bullets') + R.has(b, 'shells') > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
-        if (b) { this.goal = { x: b.x, y: b.y, body: b }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1] }; }
-        this.plan(this.goal.x, this.goal.y); this.creep = Math.random() < 0.3;
+        const W = this.way, O = this.order && !this.order.done ? this.order : null; this.lurk = false;
+        if (b && !O) { this.goal = { x: b.x, y: b.y, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1] }; }
+        this.plan(this.goal.x, this.goal.y); this.creep = O ? !['run', 'walk'].includes(O.do) : Math.random() < (W ? W.creep : 0.3); this.dash = O ? O.do === 'run' : !!W?.run && !this.creep; this.rest = O ? (['hide', 'lure'].includes(O.do) ? 22 : 3) : W ? W.hold * (0.6 + Math.random() * 0.8) : 0; if (W?.tricks && !this.led && f.lures > 0 && S.t > 12 && Math.random() < 0.35) this.toss = true;
       }
       if (this.state === 'check' && !this.path && this.wait <= 0 && !this.sweep) { if (!this.plan(this.goal.x, this.goal.y)) this.go('patrol'); }
       if (this.state === 'search' && !this.path && !this.sweep) { if (this.t < (this.hold ??= 0.4 + Math.random() * 2)) { c.crouch = true; } else if (!this.last || !this.plan(this.last.x, this.last.y)) this.go('patrol'); }
       const far = this.goal ? Math.hypot(this.goal.x - f.x, this.goal.y - f.y) : 999;
       if (this.path && this.wait <= 0) {
-        const done = this.follow(c, dt); c.crouch = this.state === 'patrol' ? this.creep : far < 260 || this.state === 'search'; c.run = this.state === 'check' && this.keen >= 2 && far > 900 && f.stamina > 45;
-        if (done) { this.path = null; if (this.goal?.body && this.state === 'patrol') this.rob = this.goal.body; if (this.state === 'patrol') { this.wait = 1 + Math.random() * 4; this.base = this.look; } else { this.sweep = 1; this.base = this.look; this.wait = 0; this.t = 0; } }
+        const done = this.follow(c, dt); c.crouch = this.state === 'patrol' ? this.creep : far < 260 || this.state === 'search'; c.run = (this.state === 'check' && this.keen >= 2 && far > 900 && f.stamina > 45) || (this.state === 'patrol' && (this.dash || S.t < this.flee) && far > 200 && f.stamina > (S.t < this.flee ? 5 : 45));
+        if (done) { this.path = null; if (this.goal?.body && this.state === 'patrol') this.rob = this.goal.body; if (this.state === 'patrol') { this.wait = this.rest || 1 + Math.random() * 4; this.lurk = this.wait > 5; this.base = this.look; } else { this.sweep = 1; this.base = this.look; this.wait = 0; this.t = 0; } }
       } else if (this.sweep) { c.crouch = true; this.look = this.base + Math.sin(this.t * 1.1) * 1.7; if (this.t > 5.5) { this.last = null; this.hold = undefined; this.go('patrol'); } }
       else if (this.state === 'patrol' && this.base !== undefined && !this.path) this.look = this.base + Math.sin(this.t * 0.8) * 0.9;
+      if (this.lurk && !this.path && this.state === 'patrol') c.crouch = true; if (this.toss && !f.busy) { this.toss = false; c.lure = true; }
       if (this.rob) { if (R.has(this.rob, 'bullets') + R.has(this.rob, 'shells') <= 0 || Math.hypot(this.rob.x - f.x, this.rob.y - f.y) > 70) this.rob = null; else if (f.looting) { c.take = 'all'; this.rob = null; } else { c.use = true; c.fwd = c.side = 0; this.wait = 1; this.path = null; } }
       if (calm && !f.busy && !this.rob) {
         if (f.medkits && (hurt || R.hurtLegs(f)) && this.state !== 'check') { c.heal = R.hurtLegs(f) && f.hp > 40 ? 'limbs' : 'health'; if (f.hp >= 100) c.heal = 'limbs'; }
@@ -109,7 +124,7 @@ export class Bot {
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
     // (rooted to one spot for long: then it moves, even if that costs it the sight of the other)
     if (!this.spot || Math.hypot(f.x - this.spot[0], f.y - this.spot[1]) > 40 || S.t - this.spot[3] > 3) this.spot = [f.x, f.y, S.t, S.t]; this.spot[3] = S.t; const rooted = S.t - this.spot[2] > 5; if (rooted && !this.sideK) this.sideK = Math.random() < 0.5 ? 1 : -1;
-    const a = Math.atan2(dy, dx), near = { shotgun: 140, double: 100, plasma: 300, rocket: 450, smg: 170 }[f.weapon] || 380, go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
+    const a = Math.atan2(dy, dx), near = ({ shotgun: 140, double: 100, plasma: 300, rocket: 450, smg: 170 }[f.weapon] || 380) * (this.stance === 'close' ? 0.55 : this.stance === 'range' ? 1.4 : this.way ? this.way.near : 1), go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
     if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; const blind = !rooted && f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
   }
 
