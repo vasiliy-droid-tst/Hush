@@ -26,3 +26,4 @@ Plain JavaScript modules, own small WebGL 2 renderer, no libraries. PC (mouse an
 - No aiming and no shooting at all while sprinting (the user): sprint wins over both buttons, never the other way round.
 - While sprinting the weapon is turned sideways across the body (the user): `v.sprint` in `firstPerson`, `run` in `robotPose`.
 - Recoil: strength per weapon = `recoil: [side, up]` in `WEAPONS`, `R.recoil(f)` (aim, crouch, wounds), the movement itself in js/recoil.js (`BACK` = part that returns by itself), used by input.js (you) and bot.js (hunters). It really moves the aim, so it also works online.
+- Free aim (as the crossbow in Catacombs, the user): js/freeaim.js (`BOX`, `HOME`). `input.yaw/pitch` = where shots go; `input.eyeYaw/eyePitch` = where the picture looks: use those for the camera, marks and anything on the screen. After changes: `gjs -m tests/freeaim.js`.

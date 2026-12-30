@@ -1,5 +1,5 @@
 // Keyboard and mouse, or fingers, turned into one command per step.
-import { Recoil } from './recoil.js';
+import { Recoil } from './recoil.js'; import { FreeAim } from './freeaim.js';
 export const isTouch = () => { const o = localStorage.getItem('hush.controls'); return o ? o === 'touch' : matchMedia('(pointer: coarse)').matches; };
 const clamp1 = v => Math.max(-1, Math.min(1, v));
 export class Input {
@@ -8,7 +8,7 @@ export class Input {
     addEventListener('keydown', e => { if (!this.playing()) return; if (!['F5', 'F11', 'F12'].includes(e.code)) e.preventDefault(); if (e.repeat) return; this.keys.add(e.code); if (e.code === 'KeyF') this.once.use = true; if (e.code === 'KeyR') this.once.reload = true; if (e.code === 'KeyG') this.once.lure = true; this.onKey(e.code); });
     // Ctrl crouches only while the browser hands us its own shortcuts (`ctrl`, see fullscreen() in main.js); otherwise
     // Ctrl+W would close the tab. Everywhere else the browser at least asks first
-    this.ctrl = false; this.recoil = new Recoil();
+    this.ctrl = false; this.recoil = new Recoil(); this.free = new FreeAim(); this.free.on = localStorage.getItem('hush.free') !== '0';
     addEventListener('beforeunload', e => { if (this.playing()) { e.preventDefault(); e.returnValue = ''; } });
     addEventListener('keyup', e => this.keys.delete(e.code)); const drop = () => { this.keys.clear(); this.fire = this.aim = false; }; addEventListener('blur', drop);
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) drop(); this.onLock?.(this.locked); });
@@ -28,14 +28,18 @@ export class Input {
     $('bLow').addEventListener('pointerdown', e => { stop(e); this.low = !this.low; $('bLow').classList.toggle('down', this.low); }); this.lowBtn = $('bLow');
     $('bAim').addEventListener('pointerdown', e => { stop(e); this.tapAim(); }); this.aimBtn = $('bAim');
   }
-  turn(dx, dy) { this.recoil.pull(dy * this.sens * this.k); this.yaw -= dx * this.sens * this.k; this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + dy * this.sens * this.k)); }
+  turn(dx, dy) { const k = this.sens * this.k, p = this.pitch; this.recoil.pull(dy * k); this.yaw -= dx * k; this.pitch = Math.max(-1.4, Math.min(1.4, p + dy * k)); this.free.move(-dx * k, this.pitch - p); }
+  // where the picture looks: the aim without its place in the box
+  get eyeYaw() { return this.yaw - this.free.x; }
+  get eyePitch() { return this.pitch - this.free.y; }
   // (recoil: the view moves, so that you really have to aim again)
-  settle(dt) { const [a, b] = this.recoil.step(dt); this.yaw += a; this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + b)); }
+  settle(dt, up = 0) { const [a, b] = this.recoil.step(dt), [c, d] = this.free.step(dt, up, this.aim || this.aimTap); this.yaw += a + c; this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + b + d)); }
   tapAim() { this.aimTap = !this.aimTap; this.aimBtn.classList.toggle('down', this.aimTap); }
   unaim() { if (this.aimTap) { this.aimTap = false; this.aimBtn.classList.remove('down'); } }
-  reset() { this.recoil.clear(); this.unaim(); this.aim = false; this.keys.clear(); this.once = {}; this.fire = false; this.lean = 0; this.low = false; this.lowBtn.classList.remove('down'); this.useHeld = false; Object.assign(this.stick, { id: null, x: 0, y: 0, run: false }); }
+  reset() { this.recoil.clear(); this.yaw = this.eyeYaw; this.pitch = this.eyePitch; this.free.x = this.free.y = 0; this.unaim(); this.aim = false; this.keys.clear(); this.once = {}; this.fire = false; this.lean = 0; this.low = false; this.lowBtn.classList.remove('down'); this.useHeld = false; Object.assign(this.stick, { id: null, x: 0, y: 0, run: false }); }
   command() {
     const k = (...c) => c.some(x => this.keys.has(x)) ? 1 : 0, S = this.stick, o = this.once; this.once = {};
-    return { yaw: this.yaw, pitch: this.pitch, fwd: clamp1(k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - S.y), side: clamp1(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + S.x), run: !!k('ShiftLeft', 'ShiftRight') || S.run, crouch: !!k('KeyC') || (this.ctrl && !!k('ControlLeft', 'ControlRight')) || this.low, lean: clamp1(k('KeyE') - k('KeyQ') + this.lean), fire: this.fire, aim: this.aim || this.aimTap, firePressed: !!o.fire, use: !!k('KeyF') || this.useHeld, usePressed: !!o.use, reload: !!o.reload, lure: !!o.lure };
+    const c0 = { yaw: this.yaw, pitch: this.pitch, fwd: clamp1(k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - S.y), side: clamp1(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + S.x), run: !!k('ShiftLeft', 'ShiftRight') || S.run, crouch: !!k('KeyC') || (this.ctrl && !!k('ControlLeft', 'ControlRight')) || this.low, lean: clamp1(k('KeyE') - k('KeyQ') + this.lean), fire: this.fire, aim: this.aim || this.aimTap, firePressed: !!o.fire, use: !!k('KeyF') || this.useHeld, usePressed: !!o.use, reload: !!o.reload, lure: !!o.lure };
+    if (this.free.x) { const q = this.free.x, c = Math.cos(q), n = Math.sin(q), f = c0.fwd, d = c0.side; c0.fwd = f * c - d * n; c0.side = d * c + f * n; } return c0;       // (forward is where the picture looks, not the gun)
   }
 }

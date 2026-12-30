@@ -14,6 +14,7 @@ async function load() {
   const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
   if (!navigator.keyboard?.lock || isTouch()) $('fullRow').hidden = true; $('oFull').checked = localStorage.getItem('hush.full') !== '0'; $('oFull').onchange = e => localStorage.setItem('hush.full', e.target.checked ? '1' : '0');
   $('oAim').value = input.aimClick ? 'click' : 'hold'; $('oAim').onchange = e => { input.aimClick = e.target.value === 'click'; input.unaim(); localStorage.setItem('hush.aim', e.target.value); }; if (isTouch()) $('aimRow').hidden = true;
+  $('oFree').checked = input.free.on; $('oFree').onchange = e => { input.free.on = e.target.checked; localStorage.setItem('hush.free', e.target.checked ? '1' : '0'); };
   $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + k, held[k] ? '1' : '0'); }; }
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
   opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
@@ -106,7 +107,7 @@ function cue(e) {
   q.a = Math.atan2(h.y - me.y, h.x - me.x); q.t = 0; q.k = 0.35 + 0.65 * (1 - h.d / reach); q.last = type === 'step' || type === 'run' ? 1 : 1.6; if (type === 'run') { const w = cues.get(id.slice(0, -3) + 'step'); if (w) w.t = 9; }
 }
 function showCues(dt) {
-  for (const [id, q] of cues) { q.t += dt; if (q.t > q.last || me.dead) { q.el.remove(); cues.delete(id); continue; } const a = input.yaw - q.a; q.el.style.opacity = (q.k * Math.min(1, (q.last - q.t) / q.last * 1.8)).toFixed(2); q.el.style.transform = `rotate(${a.toFixed(3)}rad)`; q.el.lastChild.style.transform = `rotate(${(-a).toFixed(3)}rad) scale(${(0.75 + 0.45 * q.k).toFixed(2)})`; }
+  for (const [id, q] of cues) { q.t += dt; if (q.t > q.last || me.dead) { q.el.remove(); cues.delete(id); continue; } const a = input.eyeYaw - q.a; q.el.style.opacity = (q.k * Math.min(1, (q.last - q.t) / q.last * 1.8)).toFixed(2); q.el.style.transform = `rotate(${a.toFixed(3)}rad)`; q.el.lastChild.style.transform = `rotate(${(-a).toFixed(3)}rad) scale(${(0.75 + 0.45 * q.k).toFixed(2)})`; }
 }
 
 function key(k) {
@@ -128,7 +129,7 @@ function frame(now) {
 }
 // (online the game does not wait for a menu, nor for a page in the background: see `beat`)
 function run(dt) {
-  if (!play && !(online() && sim)) return; if (play) input.settle(dt); left += dt; while (left >= STEP) { left -= STEP; let c = { yaw: input.yaw, pitch: input.pitch, crouch: me.low > 0.5 }; if (play) { c = input.command(); Object.assign(c, order); order = {}; if (panel) c.firePressed = c.firePressed && panel.kind !== 'heal'; if (me.dead && c.firePressed) watched = next(watched); } tick(c); } if (guest) guest.show(dt);
+  if (!play && !(online() && sim)) return; if (play) input.settle(dt, me.aim); left += dt; while (left >= STEP) { left -= STEP; let c = { yaw: input.yaw, pitch: input.pitch, crouch: me.low > 0.5 }; if (play) { c = input.command(); Object.assign(c, order); order = {}; if (panel) c.firePressed = c.firePressed && panel.kind !== 'heal'; if (me.dead && c.firePressed) watched = next(watched); } tick(c); } if (guest) guest.show(dt);
 }
 function tick(c) {
   if (host) host.tick(c); else if (guest) guest.tick(c); if (online()) { if (Math.abs(Math.atan2(Math.sin(me.yaw - input.yaw), Math.cos(me.yaw - input.yaw))) > 0.5 && !me.dead) input.yaw = me.yaw; if (panel?.kind === 'loot' && (!me.looting || c.firePressed)) shut(); return; }
@@ -147,10 +148,11 @@ function robot(f, dt) {
   const c = f.color ?? 1, out = [{ mesh: slender(c) ? view.mesh('scout' + c, () => M.scout(PAINT[c])) : view.mesh('robot' + c, () => M.robot(PAINT[c])), joints: p.body, light, glow }]; if (p.gun) out.push({ mesh: view.mesh(f.weapon, () => M.gun(f.weapon)), joints: p.gun, light, glow: f.weapon === 'plasma' && f.mag.plasma < 1 ? 0.1 : 1 }); return out;
 }
 let now = 0;
+const FOLLOW = 0.75;       // (the hand has a narrower lens than the world: so far does the gun turn to stay under the cross)
 function hand(dt, cam) {
   const w = me.weapon, m = mood(me), b = me.busy, want = b ? (b.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : b.k === 'reload' ? 0 : 1) : me.lean > 0.3 ? 0.9 : 0; if (b?.k === 'swap') lift = want; else lift += (want - lift) * Math.min(1, dt * 11);
-  m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' || w === 'smg' ? 12 : w === 'rifle' ? 8 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0)));
-  sway[0] += (Math.max(-1.2, Math.min(1.2, (input.yaw - sway[2]) * 14)) - sway[0]) * Math.min(1, dt * 9); sway[1] += (Math.max(-0.8, Math.min(0.8, (input.pitch - sway[3]) * 10)) - sway[1]) * Math.min(1, dt * 9); sway[2] = input.yaw; sway[3] = input.pitch;
+  m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' || w === 'smg' ? 12 : w === 'rifle' ? 8 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0)), rz(input.free.x * FOLLOW), ry(input.free.y * FOLLOW));
+  sway[0] += (Math.max(-1.2, Math.min(1.2, (input.eyeYaw - sway[2]) * 14)) - sway[0]) * Math.min(1, dt * 9); sway[1] += (Math.max(-0.8, Math.min(0.8, (input.eyePitch - sway[3]) * 10)) - sway[1]) * Math.min(1, dt * 9); sway[2] = input.eyeYaw; sway[3] = input.eyePitch;
   const p = firstPerson(w, C, { side: { left: -1, middle: 0 }[held.side] ?? 1, small: held.small ? 1 : 0, tall: high(), up: me.aim, lift, sprint: b ? 0 : me.carry, bx: Math.sin(a) * 0.55 * g - sway[0], bz: -Math.abs(Math.cos(a)) * 0.5 * g + Math.sin(now * 1.6) * 0.07 + sway[1], kick: m.kick, s: shotT, turn: m.turn, cut: shotT < 0.15, ...shotOf(me) }), light = Math.min(255, sim.lightAt(me) + 14);
   const list = held.side === 'hidden' || (!held.hands && p.gun) ? [] : [{ mesh: slender(me.color || 0) ? view.mesh('scoutArms' + (me.color || 0), () => M.scoutArms(PAINT[me.color || 0])) : view.mesh('arms' + (me.color || 0), () => M.arms(PAINT[me.color || 0])), joints: p.arms, light }]; if (p.gun && held.side !== 'hidden') list.push({ mesh: view.mesh(w, () => M.gun(w)), joints: p.gun, light, glow: R.WEAPONS[w].mag ? 0.12 + 0.88 * Math.min(1, me.mag[w] / R.WEAPONS[w].mag) ** 0.7 : 1 }); return { list, lens: 0.577 - 0.1 * me.aim + 0.1 * high() };
 }
@@ -167,7 +169,7 @@ function draw(dt) {
   for (const b of [...sim.bolts].reverse()) { glow(b.x, b.y, b.z, b.kind === 'plasma' ? 0.55 : 0.8, b.kind === 'plasma' ? BLUE : FIRE); if (b.kind === 'rocket' && (b.smoke = (b.smoke || 0) - dt) <= 0) { b.smoke = 0.05; puff('PUFF', 'BCD', b); } } shake = Math.max(0, shake - dt * 1.6);
   for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < o.each * o.seq.length); for (const o of bits) { o.t += dt; o.vz -= 420 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; } bits = bits.filter(o => o.t < o.all);
   for (const f of sim.fighters) if (!f.dead && f !== me && f.hp < 45 && Math.random() < dt * 2.5) sparks(f.x, f.y, f.z + 20 + Math.random() * 20, 3, 60);       // a badly hurt robot sparks now and then
-  const cam = { x: w.x + off[0] + (P.x - w.x) * k, y: w.y + off[1] + (P.y - w.y) * k, z: camZ + Math.sin(performance.now() / 19) * shake * 5, yaw: play && own ? input.yaw : w.yaw, pitch: play && own && !me.dead ? input.pitch : w.pitch * (w.dead ? 0 : 1), roll: own && me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.38 * k) * (1 - (1 - (R.WEAPONS[w.weapon].zoom || 1)) * w.aim) };
+  const cam = { x: w.x + off[0] + (P.x - w.x) * k, y: w.y + off[1] + (P.y - w.y) * k, z: camZ + Math.sin(performance.now() / 19) * shake * 5, yaw: play && own ? input.eyeYaw : w.yaw, pitch: play && own && !me.dead ? input.eyePitch : w.pitch * (w.dead ? 0 : 1), roll: own && me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.38 * k) * (1 - (1 - (R.WEAPONS[w.weapon].zoom || 1)) * w.aim) };
   input.k = (1 - 0.35 * k) * (1 - 0.45 * me.aim); const solid = []; for (const f of sim.fighters) if (f !== w) solid.push(...robot(f, dt));
   for (const o of sim.lures) solid.push({ mesh: view.mesh('lure', () => M.thing('lure')), joints: [all(tr(o.x, o.y, o.z), rz(o.id + o.t * (o.rest ? 0 : 9)), rx(o.rest ? 0 : o.x * 0.05))], light: level.sectorAt(o.x, o.y).light, glow: o.rest && (o.t * 4 | 0) % 2 ? 1 : 0.2 }); for (const o of sim.bolts) if (o.kind === 'rocket' && o.t > 0.03) solid.push({ mesh: view.mesh('missile', () => M.thing('missile')), joints: [all(tr(o.x, o.y, o.z), rz(o.yaw), ry(-Math.atan2(o.vz, Math.hypot(o.vx, o.vy))), rx(o.t * 9))], light: level.sectorAt(o.x, o.y).light });
   view.draw(cam, dt, { solid, blood: sim.blood, fx, bits, bolts: sim.bolts, hand: me.dead || !play ? null : hand(dt, cam) }); if (play) hud(dt);
@@ -178,7 +180,9 @@ function hud(dt) {
   text('hp', String(Math.ceil(me.hp))); $('hp').className = me.hp < 35 ? 'low' : ''; text('arm', me.armour > 0.5 ? `Armour ${Math.ceil(me.armour)}` : 'No armour'); const w = R.WEAPONS[me.weapon]; text('mag', w.mag ? String(shots(me, me.weapon)).replace(' fuel', '') : '–'); text('rest', w.ammo ? `${w.name}, ${me[w.ammo]} more` : w.name); text('four', me.special && me.weapon !== me.special ? `4: ${R.WEAPONS[me.special].name}, ${shots(me, me.special)}` : ''); text('bag', `Repair kits ${me.medkits}, noise makers ${me.lures}`);
   for (const e of $('man').children) { const z = e.dataset.z, h = z === 'head' ? me.daze > 0 : z === 'body' ? me.hp < 35 : me.wounds[z] >= R.WOUND; e.setAttribute('class', h ? 'hurt' : ''); }
   $('ringV').style.strokeDasharray = `${me.stamina} 100`; $('ring').setAttribute('class', me.winded || me.stamina < 20 ? 'low' : ''); $('ring').style.opacity = me.stamina > 99 ? 0 : 1; $('dot').className = me.lean > 0.3 || me.dead ? 'off' : '';
-  // the cross opens and closes with how far a shot may stray
+  // the cross stands where the gun points: free aim moves it round the middle
+  { const f = input.free, [x, y] = f.x || f.y ? view.spot(input.yaw, input.pitch) : [0, 0], t = x || y ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` : ''; for (const id of ['cross', 'dot']) $(id).style.transform = t; }
+  // it opens and closes with how far a shot may stray
   const gap = Math.max(3, Math.tan(R.stray(me)) / (view.wide || 1) * innerWidth / 2), cr = $('cross'); crossNow += (gap - crossNow) * Math.min(1, dt * 14); cr.style.setProperty('--g', crossNow.toFixed(1) + 'px'); cr.style.opacity = me.lean > 0.3 || me.dead || w.reach || me.busy ? 0 : 0.85 - 0.6 * me.carry; if (input.aimTap && (me.busy || me.gait === 'run')) input.unaim();
   const s = R.shown(me, sim.lightAt(me)); $('seen').style.transform = `scaleX(${s.toFixed(2)})`; $('heard').style.transform = `scaleX(${Math.min(1, Math.sqrt(me.noise / 2300)).toFixed(2)})`;
   const b = me.busy; $('bar').style.opacity = b && b.k !== 'swap' ? 1 : 0; if (b && b.k !== 'swap') { $('bar').firstChild.style.transform = `scaleX(${(1 - b.t / b.all).toFixed(3)})`; $('bar').lastChild.textContent = { reload: 'Reloading', heal: 'Repairing', search: 'Searching' }[b.k]; }
@@ -186,7 +190,7 @@ function hud(dt) {
   else text('score', `Hunters down: ${me.kills}` + (nextIn > 0 ? `\nThe next one in ${Math.ceil(nextIn)} s` : '')); $('score').style.whiteSpace = 'pre-line';
   // what is at hand
   if ((peekT -= dt) <= 0) { peekT = 0.15; const free = !me.busy && !me.dead; peekL = free && !!sim.corner(me, -1); peekR = free && !!sim.corner(me, 1); const body = sim.bodyNear(me), door = level.reach(me, me.yaw), t = isTouch(); hud.use = me.dead ? '' : body && !me.looting ? 'Search' : door ? 'Open' : ''; if (!online() || !me.dead) text('hint', t || me.busy || panel || me.dead ? '' : [body ? (door ? 'Hold F: search the wreck     Tap F: open' : 'Hold F: search the wreck') : door ? (me.low > 0.5 ? 'F: open quietly' : 'F: open') : '', peekL && !me.lean ? 'Q: peek left' : '', peekR && !me.lean ? 'E: peek right' : ''].filter(Boolean).join('     ')); if (t) { const keep = input.lean; $('bPeekL').style.display = peekL || keep < 0 ? 'block' : 'none'; $('bPeekR').style.display = peekR || keep > 0 ? 'block' : 'none'; $('bUse').style.display = hud.use || input.useHeld ? 'block' : 'none'; if (hud.use) text('bUse', hud.use); } }
-  showCues(dt); bellShow -= dt; $('bellAt').style.opacity = bellShow > 0 ? 1 : 0; $('bellAt').firstChild.style.transform = `rotate(${(input.yaw - bellDir).toFixed(3)}rad)`;
+  showCues(dt); bellShow -= dt; $('bellAt').style.opacity = bellShow > 0 ? 1 : 0; $('bellAt').firstChild.style.transform = `rotate(${(input.eyeYaw - bellDir).toFixed(3)}rad)`;
 }
 window.__hush = { get host() { return host; }, get guest() { return guest; }, get net() { return net; }, eyes, run, get sim() { return sim; }, get sound() { return sound; }, get me() { return me; }, get bots() { return bots; }, set bots(v) { bots = v; }, get view() { return view; }, get input() { return input; }, get level() { return level; }, get nav() { return nav; }, get play() { return play; }, go, tick, draw, key, R, order: o => Object.assign(order, o) };
 load().catch(e => { $('go').textContent = 'It did not start'; $('sub').textContent = e.message; console.error(e); });
