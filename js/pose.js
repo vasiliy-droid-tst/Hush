@@ -11,12 +11,14 @@ export function gunJoints(name, G, st) {
   if (name === 'pistol') { const back = mag < 1 && q < 0.85 ? 1 : s < 0.05 ? s / 0.05 : clamp(1 - (s - 0.05) / 0.09); a = mul(G, tr(-2 * back, 0, 0)); if (q >= 0) b = q < 0.22 ? all(G, ry(0.28), tr(0, 0, -q * 60), ry(-0.28)) : q < 0.5 ? NONE : all(G, ry(0.28), tr(0, 0, -6 * (1 - ease((q - 0.5) / 0.22))), ry(-0.28)); }
   if (name === 'shotgun') a = mul(G, tr(-3.8 * (s > 0.34 && s < 0.78 ? Math.sin((s - 0.34) / 0.44 * Math.PI) : 0), 0, 0));
   if (name === 'double') { const o = q < 0 ? 0 : ease(q / 0.12) * (1 - ease((q - 0.84) / 0.1)); a = all(G, tr(HINGE[0], 0, HINGE[1]), ry(0.62 * o), tr(-HINGE[0], 0, -HINGE[1])); b = q >= 0 && q < 0.3 ? (q < 0.12 ? a : all(a, tr(-(q - 0.12) * 70, 0, (q - 0.12) * 20))) : q >= 0.3 && q < 0.5 ? NONE : q >= 0.5 && q < 0.72 ? mul(a, tr(-7 * (1 - ease((q - 0.5) / 0.22)), 0, 0)) : a; }
-  // (repeater, battle rifle: the bolt jumps back; the magazine drops out and a fresh one goes in)
-  if (name === 'smg' || name === 'rifle') { a = mul(G, tr(-1.7 * (q > 0.78 && q < 0.92 ? Math.sin((q - 0.78) / 0.14 * Math.PI) : s < 0.03 ? s / 0.03 : clamp(1 - (s - 0.03) / 0.05)), 0, 0)); if (q >= 0) { const [x, z] = HELD[name].cell, off = q < 0.22 ? q / 0.22 : q < 0.5 ? 9 : 1 - ease((q - 0.5) / 0.2); b = off > 1 ? NONE : all(G, tr(x, 0, z), ry(-0.5 * off * (name === 'rifle' ? 1 : 0.2)), tr(-x, 0, -z), tr(0, 0, -11 * off * off)); } }
+  // (what holds the shots drops out, and a fresh one goes in)
+  const cell = tip => { if (q < 0) return G; const [x, z] = HELD[name].cell, d = HELD[name].drop || [0, 0, -11], off = q < 0.26 ? ease(q / 0.26) : q < 0.42 ? 9 : 1 - ease((q - 0.42) / 0.26); return off > 1 ? NONE : all(G, tr(x + d[0] * off, d[1] * off, z + d[2] * off), ry(-0.5 * off * tip), tr(-x, 0, -z)); };
+  if (name === 'smg' || name === 'rifle') { a = mul(G, tr(-1.7 * (q > 0.78 && q < 0.92 ? Math.sin((q - 0.78) / 0.14 * Math.PI) : s < 0.03 ? s / 0.03 : clamp(1 - (s - 0.03) / 0.05)), 0, 0)); b = cell(name === 'rifle' ? 1 : 0.2); }
+  if (name === 'plasma') b = cell(0.2); if (name === 'chain') b = cell(0);
   if (name === 'chain') a = all(G, tr(0, 0, 2.6), rx(turn), tr(0, 0, -2.6));
-  if (name === 'rocket') a = mag < 1 ? NONE : s < 0.9 ? mul(G, tr(-6 * (1 - ease((s - 0.4) / 0.5)), 0, 0)) : G;
+  if (name === 'rocket') a = q >= 0 ? (q < 0.36 ? NONE : mul(G, tr(15 * (1 - ease((q - 0.36) / 0.38)), 0, 0))) : mag < 1 ? NONE : s < 0.9 ? mul(G, tr(-6 * (1 - ease((s - 0.4) / 0.5)), 0, 0)) : G;
   if (name === 'saw') { const v = mag > 0 ? (st.cut ? t * 26 : t * 3) % 1.5 : 0; a = mul(G, tr(v, 0, 0)); b = mul(G, tr(-v, 0, 0)); }
-  const [mx, mz] = HELD[name].mz || [0, 0], fl = s < 0.055 && name !== 'saw' ? all(G, tr(mx, 0, mz), rx(t * 50), sc(0.8 + (t * 37) % 0.5), tr(-mx, 0, -mz)) : NONE; return [G, a, b, fl];
+  const [mx, mz] = HELD[name].mz || [0, 0], fl = s < 0.055 && name !== 'saw' ? all(G, tr(mx, 0, mz), rx(t * 50), sc(0.8 + (t * 37) % 0.5), tr(-mx, 0, -mz)) : name === 'saw' ? cell(0.3) : NONE; return [G, a, b, fl];
 }
 
 // hands on the weapon. Returns [right hand, left hand] in the world; q as above
@@ -25,7 +27,7 @@ function hands(name, G, J, st) {
   const h = HELD[name], q = st.q ?? -1, right = h.grip ? all(G, tr(...h.grip), rx(-Math.PI / 2), REAR) : mul(G, RIGHT); if (!h.fore) return [right, null]; let f = h.fore, M = G;
   if (name === 'shotgun') M = J[1]; if (name === 'double') M = J[1];
   // while reloading the left hand goes down for more and comes back to where it belongs
-  const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4], smg: [5.4, 0.4, -4.6], rifle: [6.6, 0.4, -4.4] }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
+  const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4], smg: [5.4, 0.4, -4.6], rifle: [6.6, 0.4, -4.4], plasma: [4.8, 0.4, -2.4], chain: [0.4, 5, 1.4], saw: [-0.4, 0.4, -4], rocket: [15, 0, 1.2] }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
   f = mix(f, port, go); f = add3(f, [-6, 1, -10], away);
   const X = h.cup ? (go > 0.5 ? [[0, -1, 0], [0, 0, -1], [1, 0, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) : h.top ? [[0, -1, 0], [0, 0, 1], [-1, 0, 0]] : [[0, -1, 0], [0, 0, -1], [1, 0, 0]], bar = h.cup ? (go > 0.5 ? 0.4 : 0.2) : 0.85;
   return [right, all(M, basis(...X, f), tr(-1.25, bar, 0))];
@@ -38,13 +40,13 @@ const WRIST = [-1.6, 0, 0];
 // (v.sprint 0..1: the weapon turned sideways, across the body)
 export function firstPerson(name, C, v) {
   const h = HELD[name], u = ease(v.up || 0), sp = ease(v.sprint || 0), low = Math.max(v.lift || 0, name === 'fist' ? sp * 0.42 : 0); const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, hip = [h.hip[0] + far, h.hip[1] * sd, h.hip[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + 1, hip[1] * 0.42, (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u), k = (v.kick || 0) * (h.kick || 0);
-  const q = v.q ?? -1, tilt = q < 0 ? 0 : Math.sin(clamp(q) * Math.PI) * (name === 'shotgun' ? 0.7 : 1), shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
-  p = [p[0] - k * 0.75 - low * 2 - tilt * 1.5, p[1] + v.bx * (1 - 0.85 * u) + tilt * 1.6 * m, p[2] + v.bz * (1 - 0.85 * u) - low * 13 + k * 0.12 + tilt * 1.4 + shake];
-  const over = sd || 1; if (name !== 'fist') p = add3(p, [(h.across || 0) + 5, over * -0.5 + v.bx * 0.9, -1.2 + v.bz * 1.2], sp);
+  const q = v.q ?? -1, shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
+  p = [p[0] - k * 0.75 - low * 2, p[1] + v.bx * (1 - 0.85 * u), p[2] + v.bz * (1 - 0.85 * u) - low * 13 + k * 0.12 + shake];
+  const over = sd || 1, ld = q < 0 ? 0 : ease(q / 0.14) * (1 - ease((q - 0.84) / 0.16)); if (ld) p = add3(p, [(h.across || 0) + 6, over * 1.2, (name === 'saw' || name === 'chain' ? 3.4 : 2.6) + (v.tall || 0) * 2], ld); if (name !== 'fist') p = add3(p, [(h.across || 0) + 5, over * -0.5 + v.bx * 0.9, -1.2 + v.bz * 1.2], sp);
   if (name === 'fist') {
     const s = v.s, z = s < 0.12 ? ease(s / 0.12) : clamp(1 - (s - 0.12) / 0.26), R = all(C, tr(p[0] + z * 11, p[1] + z * 4.5, p[2] + z * 5), rz(0.25 + z * 0.2), rx(-0.3 - z * 1.1), ry(-0.35 * (1 - z))), L = all(C, tr(14 - z * 2, 6.5 + v.bx, -8.5 - v.bz - low * 12), rz(-0.3), rx(0.35), ry(-0.35)); return { gun: null, arms: limbs(C, R, L) };
   }
-  const G = all(C, tr(...p), rz(((h.turn || 0.035) * (1 - u) + tilt * 0.16) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0))), ry(sp * -0.1), rx(over * sp * -0.3), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75 - tilt * (name === 'double' ? 0.12 : 0.3)), rx(-tilt * m * (name === 'double' ? 0.15 : 0.55))), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l) };
+  const G = all(C, tr(...p), rz(((h.turn || 0.035) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l) };
 }
 // forearms go steeply down, close under the weapon; the upper arms run from the elbows to shoulders below and behind the eye,
 // so that an arm always leaves the picture and never just ends (joints: forearm, hand, forearm, hand, two upper arms)

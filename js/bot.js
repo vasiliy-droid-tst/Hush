@@ -38,7 +38,8 @@ export class Bot {
       if (sees) { const s = R.shown(o, S.lightAt(o)) * (f.daze ? 0.35 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6); this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
-    if (best) { if (this.foe !== best.o) { this.foe = best.o; this.locked = this.last?.o === best.o && S.t - this.last.t < 4 ? this.k.react * 0.6 : 0; } this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
+    if (best) { if (this.foe !== best.o) { this.foe = best.o; const gone = this.last?.o === best.o ? S.t - this.last.t : 99; if (gone > 0.5) this.locked = gone < 4 ? this.k.react * 0.6 : 0; }       // (a flicker at the edge of a ledge does not start the aiming anew)
+      this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o }; /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight') this.go('fight'); } else this.foe = null;
   }
 
   think(dt) {
@@ -65,6 +66,7 @@ export class Bot {
       if (calm && !f.busy && !this.rob) {
         if (f.medkits && (hurt || R.hurtLegs(f)) && this.state !== 'check') { c.heal = R.hurtLegs(f) && f.hp > 40 ? 'limbs' : 'health'; if (f.hp >= 100) c.heal = 'limbs'; }
         else if (w.mag && f.mag[f.weapon] < w.mag && f[w.ammo] > 0) c.reload = true;
+        else if (f.spare > 0 && f.weapon !== f.special && f.mag[f.special] < R.WEAPONS[f.special].mag * 0.5) c.weapon = f.special;       // (quiet now: load the big one)
         else if (f.weapon !== 'shotgun' && R.has(f, 'shells') > 0) c.weapon = 'shotgun'; else if (f.weapon === 'fist' && R.has(f, 'bullets') > 0) c.weapon = 'pistol';
       }
     }
@@ -80,7 +82,8 @@ export class Bot {
 
   // which gun for this distance. What is already in the hands gets the benefit of the doubt: changing takes a second
   gun(d, sh, bu) {
-    const f = this.f, s = f.special, m = s ? s === 'double' ? f.mag[s] : R.left(f) : 0, mine = f.weapon === s, k = mine ? 1.35 : 1;
+    const f = this.f, s = f.special, own = s && R.WEAPONS[s].ammo === 'spare', m = s ? s === 'double' || (own && (sh || bu) && d < 380) ? f.mag[s] : R.left(f) : 0,       // (no loading of heavy things in somebody's face)
+      mine = f.weapon === s, k = mine ? 1.35 : 1;
     if (s === 'double' && m + f.shells > 0 && d < 190 * k) return s;
     if (m > 0 && ((s === 'saw' && d < (sh || bu ? 110 : 900) * k) || (s === 'chain' && d > 170 / k && d < 650 * k) || (s === 'rocket' && d > 240 / k && d < 900) || (s === 'smg' && d < 330 * k && (mine || d > 90)) || (s === 'rifle' && d > 150 / k) || (s === 'plasma' && d < 600 * k && (mine || d > 130)))) return s;
     return sh && (d < (f.weapon === 'shotgun' ? 300 : 210) || !bu) ? 'shotgun' : bu ? 'pistol' : 'fist';
@@ -104,8 +107,10 @@ export class Bot {
     if (!f.mag[f.weapon]) { if (f.weapon === 'shotgun' && f.mag.pistol) c.weapon = 'pistol'; else c.reload = true; }
     // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
+    // (rooted to one spot for long: then it moves, even if that costs it the sight of the other)
+    if (!this.spot || Math.hypot(f.x - this.spot[0], f.y - this.spot[1]) > 40 || S.t - this.spot[3] > 3) this.spot = [f.x, f.y, S.t, S.t]; this.spot[3] = S.t; const rooted = S.t - this.spot[2] > 5; if (rooted && !this.sideK) this.sideK = Math.random() < 0.5 ? 1 : -1;
     const a = Math.atan2(dy, dx), near = { shotgun: 140, double: 100, plasma: 300, rocket: 450, smg: 170 }[f.weapon] || 380, go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
-    if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; const blind = f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
+    if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; const blind = !rooted && f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
   }
 
   // straight at somebody, or round whatever ledge or wall is between
