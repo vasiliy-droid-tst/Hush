@@ -3,12 +3,12 @@
 // of how messages travel: `net` needs send(msg) and sendTo(id, msg). Tested in tests/online.js.
 import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js'; import { STYLES, pickStyle, gunFor } from './mind.js';
 export const STEP = 1 / 60, SEATS = 6, REST = 7, BEHIND = 0.1; const SEND = 3;      // the host tells everybody 20 times a second
-const GUNS = ['fist', 'pistol', 'shotgun', ...R.SPECIALS], GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit'], TAKE = [...Object.keys(R.MOST), 'special', 'all', 'fitGun', 'fitSelf'];
+const GUNS = ['fist', 'pistol', 'shotgun', ...R.SPECIALS], GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit', 'mine'], TAKE = [...Object.keys(R.MOST), 'special', 'all', 'fitGun', 'fitSelf'];
 const fitNo = f => R.SLOTS.gun.indexOf(f.fit.gun) + 1 + 8 * (R.SLOTS.self.indexOf(f.fit.self) + 1) + (f.night ? 64 : 0) + (f.sight ? 128 : 0);
 const num = (v, a = -1, b = 1) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 
 // ---- one command (what is pressed during one step), as a short list
-const BITS = ['run', 'crouch', 'fire', 'aim', 'firePressed', 'use', 'usePressed', 'reload', 'lure', 'done', 'night', 'sight'];
+const BITS = ['run', 'crouch', 'fire', 'aim', 'firePressed', 'use', 'usePressed', 'reload', 'lure', 'done', 'night', 'sight', 'grenade', 'mine'];
 export const packCmd = c => [BITS.reduce((s, k, i) => s | (c[k] ? 1 << i : 0), 0), Math.round((c.fwd || 0) * 100), Math.round((c.side || 0) * 100), Math.round((c.yaw || 0) * 1e4), Math.round((c.pitch || 0) * 1e4), Math.round(c.lean || 0), c.weapon ? GUNS.indexOf(c.weapon) + 1 : 0, c.heal === 'limbs' ? 2 : c.heal ? 1 : 0, c.take ? TAKE.indexOf(c.take) + 1 : 0];
 export function openCmd(a) {
   if (!Array.isArray(a)) a = []; const c = { fwd: num(a[1] / 100), side: num(a[2] / 100), yaw: num(a[3] / 1e4, -1e4, 1e4), pitch: num(a[4] / 1e4, -1.4, 1.4), lean: num(a[5]) }; BITS.forEach((k, i) => { c[k] = !!(a[0] >> i & 1); });
@@ -16,7 +16,7 @@ export function openCmd(a) {
 }
 // ---- what everybody can see of a fighter
 const packF = f => [f.id, r2(f.x), r2(f.y), r2(f.z), r3(f.yaw), r3(f.pitch), r2(f.low), r2(f.aim), r2(f.spin), r3(f.phase), r2(f.vx || 0), r2(f.vy || 0), r2(f.speed), GAITS.indexOf(f.gait), GUNS.indexOf(f.weapon), GUNS.indexOf(f.special), r2(f.mag[f.weapon] ?? 1), Math.ceil(f.hp), (f.dead ? 1 : 0) | (f.wounds.legR >= R.WOUND ? 2 : 0) | (f.wounds.legL >= R.WOUND ? 4 : 0), f.busy ? BUSY.indexOf(f.busy.k) + 1 : 0, r2(f.busy?.t || 0), r2(f.busy?.all || 1), fitNo(f), r2(f.carry)];
-const goods = f => ({ mag: { ...f.mag }, special: f.special, spare: f.spare, fit: { ...f.fit }, battery: Math.round(f.battery), bullets: f.bullets, shells: f.shells, medkits: f.medkits, lures: f.lures, armour: f.armour });
+const goods = f => ({ mag: { ...f.mag }, special: f.special, spare: f.spare, fit: { ...f.fit }, battery: Math.round(f.battery), grenades: f.grenades, mines: f.mines, bullets: f.bullets, shells: f.shells, medkits: f.medkits, lures: f.lures, armour: f.armour });
 // everything about yourself
 const SKIP = new Set(['id', 'name', 'color', 'door', 'doorT', 'tall', 'see', 'peek']);
 function packMe(f) { const o = {}; for (const k in f) { const v = f[k]; if (SKIP.has(k) || v === undefined) continue; o[k] = k === 'busy' && v ? { ...v, body: v.body ? v.body.id : 0 } : k === 'looting' ? (v ? v.id : 0) : v && typeof v === 'object' ? { ...v } : v; } return o; }
@@ -60,7 +60,7 @@ export class Host {
   }
   tell() {
     const S = this.sim, sec = []; for (const s of this.level.sectors) { const k = this.known.get(s.i) || [s.floor0, s.ceil0]; if (k[0] !== s.floor || k[1] !== s.ceil) { this.known.set(s.i, [s.floor, s.ceil]); sec.push([s.i, r2(s.floor), r2(s.ceil)]); } }
-    const all = { t: 's', r: this.round, T: S.t, f: S.fighters.map(packF), sec, lures: S.lures.map(o => [o.id, r2(o.x), r2(o.y), r2(o.z), o.rest ? 1 : 0, r2(o.t)]), bolts: S.bolts.map(b => [b.id, b.kind === 'rocket' ? 1 : 0, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.by?.id || 0]) };
+    const all = { t: 's', r: this.round, T: S.t, f: S.fighters.map(packF), sec, lures: S.lures.map(o => [o.id, r2(o.x), r2(o.y), r2(o.z), o.rest ? 1 : 0, r2(o.t), o.kind === 'mine' ? 2 : o.kind ? 1 : 0, o.by?.id || 0]), bolts: S.bolts.map(b => [b.id, b.kind === 'rocket' ? 1 : 0, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.by?.id || 0]) };
     for (const p of this.players.values()) if (p.id) { const f = p.f, m = { ...all, n: p.ack, ev: this.ev.filter(e => !f || e[1] !== f).map(e => e[0]) }; if (f) { m.me = packMe(f); if (f.looting) m.inv = [f.looting.id, goods(f.looting)]; } this.net.sendTo(p.id, m); } this.ev = [];
   }
 }
@@ -80,7 +80,7 @@ export class Guest {
     this.quiet = 0; this.snaps.push({ T: m.T, f: new Map(m.f.map(a => [a[0], a])) }); if (this.snaps.length > 30) this.snaps.shift(); if (this.clock === null || Math.abs(m.T - this.clock) > 0.6) this.clock = m.T; else this.clock += (m.T - this.clock) * 0.08; const S = this.sim, me = this.me;
     for (const [i, a, b] of m.sec) this.goal.set(i, [a, b]); let fresh = false; if (m.inv) { const o = this.by.get(m.inv[0]); fresh = !!o && JSON.stringify(goods(o)) !== JSON.stringify(m.inv[1]); this.goods(...m.inv); }
     if (m.me) this.correct(m); if (!this.ready) { this.show(0); this.ready = true; this.onRound(S, me, this.round, this.held.list); }
-    S.lures = m.lures.map(([id, x, y, z, rest, t]) => ({ id, x, y, z, rest: !!rest, t })); const old = new Map(S.bolts.map(b => [b.id, b])); S.bolts = m.bolts.map(([id, k, x, y, z, vx, vy, vz, by]) => ({ id, kind: k ? 'rocket' : 'plasma', x, y, z, vx, vy, vz, yaw: Math.atan2(vy, vx), t: old.get(id)?.t || 0, smoke: old.get(id)?.smoke, by: this.by.get(by) }));
+    S.lures = m.lures.map(([id, x, y, z, rest, t, k, by]) => ({ id, x, y, z, rest: !!rest, t, kind: [undefined, 'grenade', 'mine'][k | 0], by: this.by.get(by) })); const old = new Map(S.bolts.map(b => [b.id, b])); S.bolts = m.bolts.map(([id, k, x, y, z, vx, vy, vz, by]) => ({ id, kind: k ? 'rocket' : 'plasma', x, y, z, vx, vy, vz, yaw: Math.atan2(vy, vx), t: old.get(id)?.t || 0, smoke: old.get(id)?.smoke, by: this.by.get(by) }));
     for (const e of m.ev) { for (const k of WHO) if (k in e) e[k] = this.by.get(e[k]) || null; if (e.inv) this.goods((e.t === 'dead' ? e.f : e.body)?.id, e.inv); if (e.t === 'blood') S.stain(e.x, e.y, e.z, e.r); if (e.t === 'hit' && e.f && e.f !== me) { e.f.pain = 0.25; e.f.hitFrom = e.by ? Math.atan2(e.by.y - e.f.y, e.by.x - e.f.x) : null; } if (e.t === 'fire' && e.f && !R.fitted(e.f, 'silencer', e.w)) e.f.flash = 0.12; if (e.t === 'dead' && e.f && !e.f.dead) { e.f.dead = true; e.f.deadT = 0; e.f.busy = null; } for (const fn of S.listeners) fn(e); }
     if (fresh) this.onGoods(me.looting);
   }

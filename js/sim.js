@@ -74,11 +74,12 @@ export class Sim {
     const b = f.busy;
     if (b) {
       b.t -= dt; if (b.k === 'swap' && b.t < b.all / 2) f.weapon = b.to;       // (half way: the old one is down, the new one comes up)
-      if (b.k === 'search' && (!c.use || n > 0.3 || Math.hypot(b.body.x - f.x, b.body.y - f.y) > 60)) f.busy = null;
+      if (b.k === 'mine' && n > 0.3) f.busy = null; else if (b.k === 'search' && (!c.use || n > 0.3 || Math.hypot(b.body.x - f.x, b.body.y - f.y) > 60)) f.busy = null;
       else if (b.k === 'reload' && b.each && c.firePressed && f.mag[f.weapon] > 0) f.busy = null;
       else if (b.t <= 0) {
         f.busy = null;
         if (b.k === 'heal') { R.treat(f, b.what); this.tell({ t: 'healed', f, what: b.what }); }
+        if (b.k === 'mine' && f.mines > 0) { f.mines--; if (!this.guest) this.lures.push({ kind: 'mine', x: f.x, y: f.y, z: this.level.sectorAt(f.x, f.y).floor, t: 0, by: f, rest: true, id: this.next++ }); this.tell({ t: 'laid', f }); }
         if (b.k === 'search') { f.looting = b.body; b.body.searched = true; this.tell({ t: 'searched', f, body: b.body }); }
         if (b.k === 'fit' && b.body) { R.swapFit(f, b.body, b.slot); this.tell({ t: 'fitted', f, what: f.fit[b.slot], body: b.body }); }
         if (b.k === 'reload') { const w = W[f.weapon], full = R.magOf(f, f.weapon), add = w.each ? 1 : Math.min(full - f.mag[f.weapon], f[w.ammo]); f.mag[f.weapon] += add; f[w.ammo] -= add; this.tell({ t: 'loaded', f }); if (w.each && f.mag[f.weapon] < full && f[w.ammo] > 0) this.reload(f); }
@@ -93,6 +94,8 @@ export class Sim {
       else if (c.reload) this.reload(f);
       else if (c.heal && f.medkits > 0 && (c.heal === 'limbs' ? R.hurtArms(f) + R.hurtLegs(f) > 0 : f.hp < 100)) { f.busy = { k: 'heal', what: c.heal, t: R.HEAL, all: R.HEAL }; this.noise(f.x, f.y, f.z + 40, R.LOUD.heal, 'heal', f); }
       else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); if (!this.guest) this.lures.push({ x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
+      else if (c.grenade && f.grenades > 0 && R.fitted(f, 'grenade') && f.cool <= 0 && !f.carry) { f.grenades--; f.cool = 0.9; const cp = Math.cos(f.pitch), G = R.GRENADE; if (!this.guest) this.lures.push({ kind: 'grenade', x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * G.fly, vy: sn * cp * G.fly, vz: G.up - Math.sin(f.pitch) * G.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 900, 'launch', f); this.tell({ t: 'threw', f }); }
+      else if (c.mine && f.mines > 0 && n < 0.3 && !this.level.sectorAt(f.x, f.y).lift && !this.level.sectorAt(f.x, f.y).door) { const t = R.MINE.lay * R.slow(f); f.busy = { k: 'mine', t, all: t }; this.noise(f.x, f.y, f.z, 170, 'take', f); }
       else if (c.usePressed) this.use(f, c);
       else if (c.use && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
       const w = W[f.weapon], held = c.fire && (w.auto || f.weapon === 'fist'), full = !w.mag || f.mag[f.weapon] > 0;
@@ -139,7 +142,7 @@ export class Sim {
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
       if (w.fly) { this.bolts.push({ kind: f.weapon, x: f.x, y: f.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
-      const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach, then);
+      const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach, then); if (!w.reach) this.shotAt(f, z, dx, dy, dz, h ? h.t : wall.t);
       // the coloured trail everybody sees (a silencer leaves none; a blast of shot: four trails, not all)
       if (!w.reach && i < 4 && !R.fitted(f, 'silencer')) { const q = h || { x: f.x + dx * wall.t, y: f.y + dy * wall.t, z: z + dz * wall.t }; this.tell({ t: 'trace', f, w: f.weapon, x: f.x, y: f.y, z, tx: q.x, ty: q.y, tz: q.z }); }
       if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
@@ -150,6 +153,13 @@ export class Sim {
       for (const [zone, n] of Object.entries(e.zones)) { const r = R.strike(o, zone, dmg * n); if (r) { if (!worst || r.killed || r.dmg > worst.dmg) worst = r; } }
       if (worst) this.hurt(f, o, worst, e.at, f.weapon);
     }
+  }
+  // a shot that passes a mine sets it off
+  shotAt(f, z, dx, dy, dz, upto) { const l2 = dx * dx + dy * dy + dz * dz; for (const o of this.lures) if (o.kind === 'mine' && !o.trip) { const k = clamp(((o.x - f.x) * dx + (o.y - f.y) * dy + (o.z + 2 - z) * dz) / l2, 0, upto + 0.004); if (Math.hypot(f.x + dx * k - o.x, f.y + dy * k - o.y, z + dz * k - o.z - 2) < 7) o.trip = 0.02; } }
+  // a mine on the floor: who comes near, and when it bursts
+  mine(o, dt) {
+    o.t += dt; const M = R.MINE; if (o.trip) { if ((o.trip -= dt) <= 0) { o.gone = true; this.boom(o.x, o.y, o.z + 6, M, { by: o.by, kind: 'mine' }); } return; } if (o.t < M.arm) return;
+    for (const f of this.fighters) { if (f === o.by || f.dead || Math.abs(f.z - o.z) > 40) continue; const d = Math.hypot(f.x - o.x, f.y - o.y); if (d < M.under || (d < M.near && f.speed > 8 && f.gait !== 'crouch' && this.level.sees({ x: o.x, y: o.y, z: o.z + 12 }, { x: f.x, y: f.y, z: f.z + 20 }))) { o.trip = M.wait; this.noise(o.x, o.y, o.z, 420, 'click', null, o.by); return; } }
   }
   hurt(f, o, r, at, w) {
     this.quiet = 0; this.bell = 0; o.pain = 0.25; o.hitFrom = f ? Math.atan2(f.y - o.y, f.x - o.x) : null; if (o.busy && o.busy.k !== 'swap') o.busy = null; this.tell({ t: 'hit', by: f, f: o, ...r, x: at.x, y: at.y, z: at.z, w }); if (w === 'fist') this.noise(o.x, o.y, o.z, R.WEAPONS.fist.hit, 'thump', f);
@@ -184,6 +194,7 @@ export class Sim {
   }
   boom(x, y, z, w, b) {      // hurts everybody it can see, the one who fired too; crouching does not help
     this.tell({ t: 'boom', x, y, z }); this.noise(x, y, z, R.LOUD.boom, 'boom', null, b.by);
+    for (const o of this.lures) if (o.kind === 'mine' && !o.trip && !o.gone && Math.hypot(o.x - x, o.y - y, o.z - z) < w.radius * 0.8) o.trip = 0.12;
     for (const o of this.fighters) {
       if (o.dead) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: o.z + t * 0.9 }))) continue;
       const k = w.blast * (1 - d / w.radius), l = R.strike(o, Math.random() < 0.5 ? 'legL' : 'legR', k * 0.35, { blast: true }), r = o.dead ? l : R.strike(o, 'body', k * 0.8, { blast: true }); if (l?.wounded && !r.killed) r.wounded = true, r.zone = l.zone; this.hurt(b.by, o, r, { x: o.x, y: o.y, z: mid }, b.kind);
@@ -193,14 +204,16 @@ export class Sim {
   // ---- noise makers: fly, bounce, then rattle a few times
   throwing(dt) {
     for (const o of this.lures) {
+      if (o.kind === 'mine') { this.mine(o, dt); continue; }
+      if (o.kind === 'grenade') { o.t += dt; const h = o.t > 0.05 && !o.rest && this.body(o.by, o.x, o.y, o.z, o.vx * dt, o.vy * dt, o.vz * dt, 1, false); if (h || o.t >= R.GRENADE.fuse) { o.gone = true; this.boom(o.x, o.y, o.z + 6, R.GRENADE, { by: o.by, kind: 'grenade' }); continue; } if (o.rest) continue; }
       if (o.rest) { o.t += dt; if (o.rattles < 5 && o.t > 0.9 + o.rattles * 1.1) { o.rattles++; this.noise(o.x, o.y, o.z, R.LOUD.lure, 'lure', null, o.by); } continue; }
       o.vz -= 700 * dt; const c = this.level.cast(o.x, o.y, o.z, o.x + o.vx * dt, o.y + o.vy * dt, o.z + o.vz * dt);
       if (!c.what) { o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; continue; }
       if (c.what === 'wall' && c.line) { const nx = c.line.dy / c.line.len, ny = -c.line.dx / c.line.len, k = 2 * (o.vx * nx + o.vy * ny); o.vx = (o.vx - k * nx) * 0.45; o.vy = (o.vy - k * ny) * 0.45; }
       else { o.vz *= -0.35; o.vx *= 0.5; o.vy *= 0.5; }
       this.noise(o.x, o.y, o.z, 250, 'tink', null, o.by);
-      if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = this.level.sectorAt(o.x, o.y).floor; o.rest = true; o.t = 0; o.rattles = 0; }
+      if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = this.level.sectorAt(o.x, o.y).floor; o.rest = true; if (!o.kind) o.t = 0; o.rattles = 0; }
     }
-    this.lures = this.lures.filter(o => !(o.rest && o.t > 20));
+    this.lures = this.lures.filter(o => !o.gone && (o.kind || !(o.rest && o.t > 20)));
   }
 }

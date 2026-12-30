@@ -5,7 +5,7 @@ import { fitted } from './rules.js';
 import { VOICES, RATE, voice } from './voices.js';
 // the weapons: which voice, how strong
 const ARMS = { pistol: ['pistol', 1], shotgun: ['shotgun', 1], double: ['double', 1], chain: ['chain', 0.8], rocket: ['rocket', 1], plasma: ['plasma', 0.6], smg: ['smg', 0.7], rifle: ['rifle', 0.95], saw: ['saw', 0.55], sawidle: ['sawidle', 0.4], boom: ['boom', 1.2], splash: ['splash', 0.45], thump: ['fist', 0.8], dry: ['dry', 0.6], swap: ['swap', 0.35] };
-const KINDS = { open: ['DOROPN', 0.7], close: ['DORCLS', 0.7], shut: ['DORCLS', 0.3], lift: ['PSTART', 0.7], take: ['ITEMUP', 0.4], tele: ['TELEPT', 0.7], tink: ['TINK', 0.6] };
+const KINDS = { open: ['DOROPN', 0.7], close: ['DORCLS', 0.7], shut: ['DORCLS', 0.3], lift: ['PSTART', 0.7], take: ['ITEMUP', 0.4], tele: ['TELEPT', 0.7], tink: ['TINK', 0.6], click: ['TINK', 1.2] };
 export class Sound {
   constructor(wad, nav) { this.wad = wad; this.nav = nav; this.buf = new Map(); this.me = null; this.vol = +(localStorage.getItem('hush.vol') ?? 0.8); }
   start() {
@@ -53,6 +53,7 @@ export class Sound {
     // (in step with the hands: a hurt arm takes longer)
     if (e.kind === 'reload') { const T = e.by?.busy?.all || 1.8; if (e.by?.weapon === 'double') { this.arm('tipopen', o); this.arm('shell', o, 1, T * 0.4); this.arm('shell', o, 1.06, T * 0.52); this.arm('tipshut', o, 1, T * 0.81); } else if (e.by?.busy?.each) this.arm('shell', o, 1, T * 0.35); else { this.arm('cellout', o, 1, 0.05); this.arm('cellin', o, 1, T * 0.6); this.arm('charge', o, 1, T * 0.74); } }
     if (e.kind === 'heal' || e.kind === 'search') for (let i = 0; i < 6; i++) this.hiss(o, 0.16, 1500 + Math.random() * 1200, 0.35, { type: 'bandpass', q: 0.8, decay: 1.5, soft: 0.3, delay: i * (e.kind === 'heal' ? 0.5 : 0.45) + Math.random() * 0.1 });
+    if (e.kind === 'launch') { this.tone(o, 210, 70, 0.16, 0.5, { type: 'triangle' }); this.hiss(o, 0.14, 900, 0.7, { decay: 4 }); }
     if (e.kind === 'lure') for (let i = 0; i < 4; i++) this.hiss(o, 0.05, 2600 + Math.random() * 900, 0.9, { type: 'bandpass', q: 5, decay: 4, delay: i * 0.09 });
   }
   pump() { if (this.c) this.arm('slide', this.route({ by: this.me }, 0.35), 1, 0.35); }

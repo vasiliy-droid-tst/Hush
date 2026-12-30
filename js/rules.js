@@ -22,25 +22,30 @@ export const EXTRAS = {
   silencer: { slot: 'gun', name: 'Silencer', on: ['pistol', 'smg', 'rifle'], about: 'Coil pistol, Repeater, Battle rifle: heard only close by, no flash and no coloured trail. Hits 15% less hard, and the gun comes up slower.' },
   long:     { slot: 'gun', name: 'Larger magazine', on: ['pistol', 'shotgun', 'chain', 'plasma', 'smg', 'rifle'], about: 'Half as many shots again before reloading. No extra ammunition; reloading takes longer and the gun comes up slower.' },
   laser:    { slot: 'gun', name: 'Laser pointer', on: ['pistol', 'shotgun', 'double', 'chain', 'plasma', 'smg', 'rifle'], about: 'Shots from the hip stray only half as far. But everybody can see the dot and the beam, and you are easier to spot.' },
+  grenade:  { slot: 'gun', name: 'Grenade thrower', on: ['shotgun', 'smg', 'rifle'], about: 'Scattergun, Repeater, Battle rifle: press T to throw one of two grenades. They bounce, and burst after 1.8 seconds or when they hit a robot. The gun comes up slower, and the blast hurts you too.' },
   goggles:  { slot: 'self', name: 'Night vision', about: 'Press N to see in the dark. The battery lasts 45 seconds in all. Bright rooms blind you, and the goggles glow and hum a little.' },
   soles:    { slot: 'self', name: 'Soft soles', about: 'Your steps carry about half as far. You run a little slower.' },
   plating:  { slot: 'self', name: 'Extra plating', about: 'Arms and legs take about half the damage. Your steps are louder and running tires you sooner.' },
+  mines:    { slot: 'self', name: 'Mines', about: 'Press X to lay one of two mines at your feet (1.4 seconds, standing still). They burst when somebody else walks or runs near; who crouches can sneak past. A small light blinks on them, and a shot sets them off.' },
 };
-export const SLOTS = { gun: ['silencer', 'long', 'laser'], self: ['goggles', 'soles', 'plating'] }, BATTERY = 45, FIT = 2.5;       // (sent by number online: only add at the end)
+export const SLOTS = { gun: ['silencer', 'long', 'laser', 'grenade'], self: ['goggles', 'soles', 'plating', 'mines'] }, BATTERY = 45, FIT = 2.5;       // (sent by number online: only add at the end)
+// what they throw and lay. fuse, arm: seconds; near: how close somebody on foot sets a mine off; under: how close when crouching
+export const GRENADE = { count: 2, fly: 620, up: 90, fuse: 1.8, blast: 74, radius: 160 }, MINE = { count: 2, lay: 1.4, arm: 1.5, near: 62, under: 20, wait: 0.3, blast: 80, radius: 120 };
+export const called = k => WEAPONS[k]?.name || { grenade: 'Grenade', mine: 'Mine' }[k] || 'Gun';
 export const fitted = (f, name, w = f.weapon) => { const e = EXTRAS[name]; return f.fit[e.slot] === name && (!e.on || e.on.includes(w)); };
 export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f, 'long', k) ? Math.round(m * 1.5) : m; };
 export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.2 : 1);
 export const steps = f => f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
 export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4 && f.lean < 0.3;       // is its laser to be seen
-const heavy = (f, k) => fitted(f, 'silencer', k) || fitted(f, 'long', k) ? 1.2 : 1;
+const heavy = (f, k) => fitted(f, 'silencer', k) || fitted(f, 'long', k) || fitted(f, 'grenade', k) ? 1.2 : 1;
 // what does not go into the magazine goes back into the pocket
 export function trim(f) { for (const k in f.mag) { const w = WEAPONS[k], over = f.mag[k] - magOf(f, k); if (over > 0 && w.ammo) { f.mag[k] -= over; f[w.ammo] += over; } } return f; }
 export const goodFit = q => ({ gun: SLOTS.gun.includes(q?.gun) ? q.gun : null, self: SLOTS.self.includes(q?.self) ? q.self : null });
-export const anyFit = () => ({ gun: SLOTS.gun[Math.random() * 3 | 0], self: SLOTS.self[Math.random() * 3 | 0] });
+export const anyFit = () => ({ gun: SLOTS.gun[Math.random() * SLOTS.gun.length | 0], self: SLOTS.self[Math.random() * SLOTS.self.length | 0] });
 // at the start of a life: the longer magazines are filled from the pocket
-export function outfit(f, q) { f.fit = goodFit(q); f.battery = f.fit.self === 'goggles' ? BATTERY : 0; f.night = false; for (const k in f.mag) { const w = WEAPONS[k], n = Math.min(magOf(f, k) - f.mag[k], f[w.ammo] || 0); if (n > 0) { f.mag[k] += n; f[w.ammo] -= n; } } return trim(f); }
+export function outfit(f, q) { f.fit = goodFit(q); f.battery = f.fit.self === 'goggles' ? BATTERY : 0; f.night = false; f.grenades = f.fit.gun === 'grenade' ? GRENADE.count : 0; f.mines = f.fit.self === 'mines' ? MINE.count : 0; for (const k in f.mag) { const w = WEAPONS[k], n = Math.min(magOf(f, k) - f.mag[k], f[w.ammo] || 0); if (n > 0) { f.mag[k] += n; f[w.ammo] -= n; } } return trim(f); }
 // one attachment exchanged with a wreck
-export function swapFit(f, b, slot) { [f.fit[slot], b.fit[slot]] = [b.fit[slot], f.fit[slot]]; if (slot === 'self') { [f.battery, b.battery] = [b.battery, f.battery]; f.night = b.night = false; } trim(f); trim(b); }
+export function swapFit(f, b, slot) { [f.fit[slot], b.fit[slot]] = [b.fit[slot], f.fit[slot]]; if (slot === 'gun') [f.grenades, b.grenades] = [b.grenades, f.grenades]; if (slot === 'self') { [f.battery, b.battery] = [b.battery, f.battery]; [f.mines, b.mines] = [b.mines, f.mines]; f.night = b.night = false; } trim(f); trim(b); }
 export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle'];       // (sent by number online: only add at the end)
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
 export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; f.spare = WEAPONS[kind].spare || 0; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return trim(f); }
@@ -70,7 +75,7 @@ export const BELL = { after: 240, every: 15 };      // nobody found the other fo
 
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
-  weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, night: false, sight: false, power: SIGHT.max, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
+  weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, grenades: 0, mines: 0, night: false, sight: false, power: SIGHT.max, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
   cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
