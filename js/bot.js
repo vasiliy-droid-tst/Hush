@@ -33,6 +33,7 @@ export class Bot {
   // an order from Qwen: { do, place, fight, why }, and where that place is
   obey(o, p) {
     this.stance = o.fight; this.thought = o.why; this.did.push(`${o.do} ${o.place}`); if (this.did.length > 4) this.did.shift(); if (this.state === 'fight') { if (o.fight === 'flee' && this.f.hp < 60) this.run(p); return; }
+    if (o.do === 'stay' && Math.hypot(p.x - this.f.x, p.y - this.f.y) > 130) o = { ...o, do: 'hide' };       // (to stay at a place it has not reached yet: it goes there first)
     if (o.do === 'lure' && this.f.lures > 0) this.toss = true; const same = this.order && this.order.do === o.do && Math.hypot(this.order.x - p.x, this.order.y - p.y) < 80 && (this.path || this.lurk); this.order = { do: o.do, x: p.x, y: p.y }; if (same) return;
     this.go('patrol'); this.last = this.foe ? this.last : null; this.lurk = false; if (o.do === 'stay') { this.lurk = true; this.wait = 9; this.base = this.look; }
   }

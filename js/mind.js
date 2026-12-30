@@ -35,17 +35,19 @@ export function spots(level, nav) {
 }
 const WAY = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'], metres = d => Math.max(1, Math.round(d / 32));
 const where = (f, x, y) => { const d = Math.hypot(x - f.x, y - f.y); return d < 60 ? 'right here' : `${metres(d)} m ${WAY[Math.round(Math.atan2(y - f.y, x - f.x) / Math.PI * 4 + 8) % 8]}`; }, lit = l => l < 100 ? 'dark' : l < 165 ? 'dim' : 'bright';
+const REACH = { pistol: 'any distance', shotgun: 'deadly close, weak far', saw: 'arm\'s length only', double: 'deadly very close only', chain: 'middle distance', rocket: 'far, dangerous to yourself close', plasma: 'middle distance', smg: 'close and middle', rifle: 'any distance, best far' };
 const HEARD = { step: 'steps', open: 'a door', close: 'a door', lift: 'a lift', reload: 'reloading', lure: 'a rattle (perhaps a noise maker)', pain: 'somebody hit', die: 'a robot falling', breath: 'panting', swap: 'a gun being changed', heal: 'repairs', search: 'somebody searching a wreck' };
 export function report(bot, level, nav, past = []) {
   const f = bot.f, S = bot.sim, places = spots(level, nav).map(p => ({ ...p })), L = [], ago = t => `${Math.round(S.t - t)} s ago`;
   if (bot.last && S.t - bot.last.t < 60) places.unshift({ id: 'SEEN', x: bot.last.x, y: bot.last.y }); const n = bot.log?.at(-1); if (n && S.t - n.t < 40) places.unshift({ id: 'NOISE', x: n.x, y: n.y }); const w = S.fighters.filter(b => b.dead && b.deadT > 1 && bot.knows?.has(b))[0]; if (w) places.push({ id: 'WRECK', x: w.x, y: w.y });
   L.push(`You: hull ${Math.ceil(f.hp)} of 100${R.hurtLegs(f) ? ', legs damaged (slow)' : ''}${R.hurtArms(f) ? ', arms damaged' : ''}, stamina ${Math.round(f.stamina)}. You stand in a ${lit(S.lightAt(f))} spot${f.low > 0.5 ? ', crouched' : ''}.`);
-  L.push(`Weapons: ${R.guns(f).filter(k => k !== 'fist').map(k => `${R.WEAPONS[k].name} (${f.mag[k] ?? 0} loaded)`).join(', ')}. In hand: ${R.WEAPONS[f.weapon].name}. Noise makers: ${f.lures}. Repair kits: ${f.medkits}.`);
+  L.push(`Weapons: ${R.guns(f).filter(k => k !== 'fist').map(k => `${R.WEAPONS[k].name} (${f.mag[k] ?? 0} loaded; ${REACH[k]})`).join(', ')}. Your robot picks the right one for the distance by itself. Noise makers: ${f.lures}. Repair kits: ${f.medkits}.`);
   const fits = [f.fit.gun, f.fit.self].filter(Boolean).map(k => R.EXTRAS[k].name.toLowerCase()); if (fits.length) L.push(`Fitted: ${fits.join(', ')}.`);
   L.push(bot.foe ? `You SEE ${bot.foe.name} now, ${where(f, bot.foe.x, bot.foe.y)}.` : bot.last && S.t - bot.last.t < 60 ? `Last seen: somebody ${where(f, bot.last.x, bot.last.y)}, ${ago(bot.last.t)}.` : 'You have seen nobody lately.');
   const h = (bot.log || []).filter(e => S.t - e.t < 40).slice(-4).reverse(); L.push(h.length ? 'Heard: ' + h.map(e => `${HEARD[e.kind] || (R.WEAPONS[e.kind] ? 'shots' : 'a noise')} ${where(f, e.x, e.y)}, ${ago(e.t)}`).join('; ') + '.' : 'You have heard nothing lately.');
   L.push(`Others alive: ${S.fighters.filter(o => o !== f && !o.dead).length}. The hunt has lasted ${Math.round(S.t)} s.`);
   L.push('Places: ' + places.map(p => `${p.id}: ${where(f, p.x, p.y)}${p.light !== undefined ? ', ' + lit(p.light) : ''}`).join('; ') + '.');
+  if (bot.order && bot.path) L.push(`You are still on your way to ${bot.did.at(-1)?.split(' ')[1]}, ${where(f, bot.order.x, bot.order.y)}: change your mind only for a good reason.`); else if (bot.lurk) L.push('You lie in wait here.');
   if (bot.did?.length) L.push('Your last orders: ' + bot.did.slice(-3).join(', ') + '.'); if (past.length) L.push('Earlier hunts: ' + past.slice(-4).join(' ')); return { text: L.join('\n'), places };
 }
 
@@ -59,7 +61,8 @@ export class Mind {
   // something has happened: do not wait for the next turn
   hurry(t = 0.6) { this.wait = Math.min(this.wait, t); }
   tick(dt, bots, level, nav) {
-    if (!this.ready || this.busy || (this.wait -= dt) > 0) return; const l = bots.filter(b => b.led && !b.f.dead); if (!l.length) return; const bot = l[this.turn++ % l.length], S = bot.sim, q = report(bot, level, nav, this.past[bot.style]), ids = q.places.map(p => p.id); this.wait = Math.max(1.5, 5 / l.length); this.busy = true; const t0 = Date.now();
+    if (!this.ready || this.busy || (this.wait -= dt) > 0) return; // (one on its way or lying in wait is left in peace for a while, unless something new has happened)
+    const l = bots.filter(b => b.led && !b.f.dead && !(b.order && (b.path || b.lurk) && b.sim.t - (b.asked ?? -99) < 14 && !b.log.some(e => e.t > b.asked) && !(b.last?.t > b.asked))); if (!l.length) return; const bot = l[this.turn++ % l.length], S = bot.sim, q = report(bot, level, nav, this.past[bot.style]), ids = q.places.map(p => p.id); this.wait = Math.max(1.5, 5 / l.length); this.busy = true; bot.asked = S.t; const t0 = Date.now();
     this.post('/chat/completions', { model: this.model, temperature: 0.8, max_tokens: 160, stream: false, messages: [{ role: 'system', content: RULES + '\n' + (STYLES[bot.style]?.say || '') }, { role: 'user', content: q.text }], response_format: { type: 'json_schema', json_schema: { name: 'order', strict: true, schema: shape(ids) } }, chat_template_kwargs: { enable_thinking: false } })
       .then(j => { const o = read(j.choices?.[0]?.message?.content ?? '', ids); this.failed = 0; this.answers++; this.took = (Date.now() - t0) / 1000; if (!bot.f.dead && bot.sim === S) bot.obey(o, q.places.find(p => p.id === o.place)); this.onStatus(`Qwen is thinking along (${this.took.toFixed(1)} s an answer).`, true); })
       .catch(e => { this.failed++; this.wait = Math.min(60, 5 * (1 + this.failed)); this.onStatus('Qwen does not answer. The hunters carry on by themselves.', false); }).finally(() => { this.busy = false; });
