@@ -1,6 +1,7 @@
 // The robots and what they carry, built from simple hard-edged pieces (see shape.js). Every weapon points along x with its
 // grip at 0; joints: 0 the weapon itself, 1 and 2 its moving parts, 3 the flash at the muzzle. (No screen needed.)
 import { Shape, tr, rx, ry, rz, sc } from './shape.js';
+import { HAND, FORE } from './hands.js';
 const T = Math.PI / 2, STEEL = [0.2, 0.205, 0.215, 0.65], DARK = [0.095, 0.1, 0.11, 0.45], BLACK = [0.05, 0.05, 0.06, 0.25], RUBBER = [0.075, 0.075, 0.08, 0.12], BRIGHT = [0.32, 0.32, 0.33, 0.7], RED = [0.55, 0.07, 0.05, 0.4], YELLOW = [0.72, 0.46, 0.05, 0.35], CYAN = [0.25, 0.6, 1, 0.5, 1], HOLE = [0.01, 0.01, 0.012, 0];
 
 const flash = (s, x, z, k = 1, c = [1, 0.62, 0.2, 0, 1]) => { s.on(3); for (let i = 0; i < 5; i++) { s.paint(i ? c : [1, 0.95, 0.75, 0, 1]).put(tr(x, 0, z), rx(i * 1.257), ry(i ? -0.75 : 0), sc(k)).turn([[0, 0], [1.2, i ? 0.8 : 1.3], [i ? 5 : 8, 0]], 5); } };
@@ -157,7 +158,8 @@ export function scout(accent = [0.1, 0.27, 0.32]) {
 // slimmer than on the figures, so that they do not fill the picture
 const SLIM = 0.74, slim = v => { for (let i = 0; i < v.length; i += 12) if (v[i + 11] !== 1 && v[i + 11] !== 3) { v[i] *= SLIM; v[i + 1] *= SLIM; } return v; };
 export function scoutArms(accent) { const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.5).concat(0.35); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); thin(s, BODY.fore, P); s.on(j + 1); hand(s, k, Q); s.on(u).paint(STEEL).loft([[0, 0.9, 0.9], [-26, 1.1, 1.1]], 2, 10); s.paint(SHELL).loft([[-2.4, 1.6, 1.5], [-4, 2.2, 2], [-26, 2.3, 2.2]], 5, 16); } return slim(s.done()); }
-export function arms(accent) { const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.55).concat(0.35); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); fore(s, BODY.fore, P); s.on(j + 1); hand(s, k, Q); s.on(u).paint(DARK).loft([[0, 1.3, 1.3], [-26, 1.8, 1.8]], 2.2, 14); s.paint(P).loft([[-2, 1.7, 1.6], [-2.6, 2.1, 2], [-6, 2.3, 2.2], [-26, 2.4, 2.3]], 2.6); } return slim(s.done()); }
+export function arms(accent, kind) { if (kind) { const s = new Shape(), g = accent.reduce((a, b) => a + b) / 3, P = [...accent.map(v => (v * 0.55 + g * 0.45) * 0.85), 0.27]; for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); const n0 = s.v.length; FORE[kind](s, BODY.fore, P); for (let i = n0; i < s.v.length; i += 12) { s.v[i] *= 0.84; s.v[i + 1] *= 0.84; } s.on(j + 1); HAND[kind](s, k, P); s.on(u).paint(DARK).loft([[0, 2, 2], [-3, 2.6, 2.5], [-26, 3, 2.9]], 2.3, 18); } return s.done(); }
+  const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.55).concat(0.35); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); fore(s, BODY.fore, P); s.on(j + 1); hand(s, k, Q); s.on(u).paint(DARK).loft([[0, 1.3, 1.3], [-26, 1.8, 1.8]], 2.2, 14); s.paint(P).loft([[-2, 1.7, 1.6], [-2.6, 2.1, 2], [-6, 2.3, 2.2], [-26, 2.4, 2.3]], 2.6); } return slim(s.done()); }
 export function gun(name) { const s = new Shape(); s.on(0); CERAM = COAT[name]; GUNS[name](s); return s.done(); }
 export const GUNNAMES = Object.keys(GUNS);
 // a rocket in the air (its middle at 0), and the noise maker
