@@ -62,7 +62,7 @@ export const HIT = { head: 2, body: 1, armL: 0.6, armR: 0.6, legL: 0.6, legR: 0.
 export const CROUCH = 2 / 3;              // what gets through to a crouching body (not to the head, not from blasts)
 export const ARMOUR = 0.25;               // the part of a blow to the body that armour takes
 export const WOUND = 14;                  // this much in one arm or leg and it is hurt until treated
-export const DAZE = 5;                    // seconds of blurred sight after a blow to the head
+export const DAZE = 5;                    // seconds after a blow to the head during which the edges of the picture are blurred
 export const SLOWARM = 1.5, LIMP = [1, 0.72, 0.55];
 // how far a sound carries along corridors
 export const LOUD = { walk: 300, run: 1250, crouch: 0, limp: 1.6, door: 650, doorQuiet: 130, lift: 700, reload: 340, swap: 140, search: 230, heal: 280, breath: 480, lure: 1500, land: 420, pain: 600, die: 900, dry: 160, boom: 4200, spin: 480, splash: 500, tele: 1200 };
@@ -75,8 +75,10 @@ export const newFighter = (id, name) => ({
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
 export const hurtLegs = f => (f.wounds.legL >= WOUND ? 1 : 0) + (f.wounds.legR >= WOUND ? 1 : 0);
+// after a blow to the head only the middle of the picture is clear. off: how far from the middle (radians) → how much further away it seems
+export const dizzy = (f, off) => f.daze > 0 && Math.abs(off) > 0.35 ? 2 : 1;
 export const slow = f => hurtArms(f) ? SLOWARM : 1;
-export const canRun = f => !f.winded && hurtLegs(f) < 2 && f.low < 0.3 && !f.busy && f.stamina > 0;
+export const canRun = f => !f.winded && !hurtLegs(f) && f.low < 0.3 && !f.busy && f.stamina > 0;
 // how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
 export function stray(f) {
   const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5 * (w.light ?? 1), move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
