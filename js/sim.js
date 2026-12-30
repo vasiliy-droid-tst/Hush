@@ -46,11 +46,12 @@ export class Sim {
     let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt / R.DUCK, 0, 1); if (Math.abs(want - f.low) < 0.03) f.low = want;
     // walking, running, stamina
     let fx = clamp(c.fwd || 0, -1, 1), sx = clamp(c.side || 0, -1, 1), n = Math.hypot(fx, sx); if (n > 1) { fx /= n; sx /= n; n = 1; } if (still || n < 0.08) { fx = sx = n = 0; }
-    const up = c.aim && !still && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
     // no shooting while running: a press of the trigger ends the run, and the shot comes when the weapon is up
     if (c.firePressed && f.carry > 0 && !f.busy) f.wish = 0.7; else f.wish = Math.max(0, f.wish - dt);
-    const run = !c.aim && !c.fire && !f.wish && c.run && n > 0.5 && fx > -0.3 && R.canRun(f), gait = !n ? 'still' : run ? 'run' : f.low > 0.5 ? 'crouch' : 'walk'; f.gait = gait;
+    // (sprinting wins over the aim button: the gun comes up only once the run is over)
+    const run = !c.fire && !f.wish && c.run && n > 0.5 && fx > -0.3 && R.canRun(f), gait = !n ? 'still' : run ? 'run' : f.low > 0.5 ? 'crouch' : 'walk'; f.gait = gait;
     f.carry = clamp(f.carry + (run ? dt / 0.2 : -dt / R.raise(f)), 0, 1);
+    const up = c.aim && !run && f.carry < 0.5 && !still && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }

@@ -6,7 +6,7 @@ Play it: `./play.sh`, then http://localhost:8600
 **First version:** one level (Freedoom 2, MAP02), one hunter at a time, played by the computer. No online play yet.
 
 - **Moving:** walking is heard some way off, running about four times as far, crouching not at all. Running uses stamina; empty it and you pant aloud and your hands shake. No shooting while running: press the trigger and you stop, the weapon comes up, then it fires (0.2 to 0.5 s; heavy weapons and hurt arms take longer).
-- **Aiming (hold the right mouse button; the Aim button on a phone):** the gun comes up, the view closes in and shots stray far less, but you walk at about a third of the pace and cannot run. The cross in the middle shows how far a shot may stray.
+- **Aiming (hold the right mouse button; the Aim button on a phone):** the gun comes up, the view closes in and shots stray far less, but you walk at about a third of the pace and there is no aiming while sprinting: the button does nothing until the run is over. The cross in the middle shows how far a shot may stray.
 - **The scattergun** kills with one blast close up; its pellets spread and lose force quickly, so across a room it only stings. The coil pistol hits just as hard far away.
 - **Changing weapons** takes 0.5 s (fist), 0.8 s (coil pistol) or 1.1 s (scattergun), longer with a hurt arm. No shooting meanwhile.
 - **Seeing sounds:** marks on a ring round the middle of the screen point to what you hear: walking (white), running (orange), shots (red), doors and lifts (blue), the rest (gold). Stronger means nearer. Behind a corner they point to the opening the sound comes through.
