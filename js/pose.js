@@ -39,8 +39,11 @@ const WRIST = [-1.6, 0, 0];
 // (aiming: up and towards the middle, but below the cross, so that the gun never hides what you aim at)
 // your own view. C: the eye (x forward, y left, z up). v: { up (aimed), lift (lowered), bx, bz (swing), kick, … as in gunJoints }. Returns { gun, arms }
 // (v.sprint 0..1: the weapon turned sideways, across the body)
+const GRIP = 0.65;
 export function firstPerson(name, C, v) {
   const h = HELD[name], u = ease(v.up || 0), sp = ease(v.sprint || 0), low = Math.max(v.lift || 0, name === 'fist' ? sp * 0.42 : 0); const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, hip = [h.hip[0] + far, h.hip[1] * sd, h.hip[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + 1, hip[1] * 0.42, (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u), k = (v.kick || 0) * (h.kick || 0);
+  // free aim: the muzzle goes along with the cross, the grip only GRIP of the way, so the barrel turns towards where the shot goes
+  const to = v.to || [0, 0], gs = h.mz ? GRIP : 1; if (to[0] || to[1]) C = all(C, rz(to[0] * gs), ry(to[1] * gs));
   const q = v.q ?? -1, shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
   p = [p[0] - k * 0.75 - low * 2, p[1] + v.bx * (1 - 0.85 * u), p[2] + v.bz * (1 - 0.85 * u) - low * 13 + k * 0.12 + shake];
   const over = sd || 1, ld = q < 0 ? 0 : ease(q / 0.14) * (1 - ease((q - 0.84) / 0.16)); if (ld) p = add3(p, [(h.across || 0) + 6, over * 1.2, (name === 'saw' || name === 'chain' ? 3.4 : 2.6) + (v.tall || 0) * 2], ld); if (name !== 'fist') p = add3(p, [(h.across || 0) + 5, over * -0.5 + v.bx * 0.9, -1.2 + v.bz * 1.2], sp);
@@ -49,7 +52,7 @@ export function firstPerson(name, C, v) {
   }
   // (as the player has placed it by hand: place.js)
   const o = v.own || [0, 0, 0, 0, 0, 0], z = v.load || [0, 0, 0, 0, 0, 0], [a, b, c, d, e, f] = o.map((n, i) => (i < 3 ? n : n * (1 - ld)) + z[i] * ld); p = add3(p, [a, b * over, c]);
-  const G = all(C, tr(...p), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0.035) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l, v.full) };
+  const more = h.mz ? (1 - gs) * (p[0] + h.mz[0]) / h.mz[0] : 0, G = all(C, tr(...p), rz(to[0] * more), ry(to[1] * more), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0.035) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l, v.full) };
 }
 // forearms go steeply down, close under the weapon; the upper arms run from the elbows to shoulders below and behind the eye,
 // so that an arm always leaves the picture and never just ends (joints: forearm, hand, forearm, hand, two upper arms)

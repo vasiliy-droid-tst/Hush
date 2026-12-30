@@ -19,7 +19,7 @@ export const WEAPONS = {
 // ---- attachments (only when switched on before the game): one on the guns, one on yourself. Each gives something and costs something.
 // on: the weapons it fits
 export const EXTRAS = {
-  silencer: { slot: 'gun', name: 'Silencer', on: ['pistol', 'smg', 'rifle'], about: 'Coil pistol, Repeater, Battle rifle: heard only close by, and no flash. Hits 15% less hard, and the gun comes up slower.' },
+  silencer: { slot: 'gun', name: 'Silencer', on: ['pistol', 'smg', 'rifle'], about: 'Coil pistol, Repeater, Battle rifle: heard only close by, no flash and no coloured trail. Hits 15% less hard, and the gun comes up slower.' },
   long:     { slot: 'gun', name: 'Larger magazine', on: ['pistol', 'shotgun', 'chain', 'plasma', 'smg', 'rifle'], about: 'Half as many shots again before reloading. No extra ammunition; reloading takes longer and the gun comes up slower.' },
   laser:    { slot: 'gun', name: 'Laser pointer', on: ['pistol', 'shotgun', 'double', 'chain', 'plasma', 'smg', 'rifle'], about: 'Shots from the hip stray only half as far. But everybody can see the dot and the beam, and you are easier to spot.' },
   goggles:  { slot: 'self', name: 'Night vision', about: 'Press N to see in the dark. The battery lasts 45 seconds in all. Bright rooms blind you, and the goggles glow and hum a little.' },
@@ -70,7 +70,7 @@ export const BELL = { after: 240, every: 15 };      // nobody found the other fo
 
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
-  weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, night: false, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
+  weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, night: false, sight: false, power: SIGHT.max, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
   cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
@@ -106,6 +106,8 @@ export function zoneAt(h, side) {
   return side > 10 ? 'armR' : side < -10 ? 'armL' : 'body';
 }
 // how easily somebody is seen, 0..1: the light where they stand, crouching, moving, a shot just fired
+// the special sight: everybody has it, people and Qwen alike (seconds of power, how fast it comes back, how far its hum is heard)
+export const SIGHT = { max: 20, back: 0.5, hum: 130 };
 // can somebody far away d make out f at all? (an ordinary hunter would need less than 5 seconds: the rule for Qwen's picture)
 export const madeOut = (f, light, d) => f.flash > 0 || 3.4 * shown(f, light) ** 2 * Math.max(0.15, Math.min(1.5, 260 / Math.max(1, d))) > 0.2;
 export function shown(f, light) {

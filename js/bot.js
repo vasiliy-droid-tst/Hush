@@ -15,7 +15,7 @@ export class Bot {
   hears(e) {
     const f = this.f, S = this.sim; if (f.dead) return;
     if (e.t === 'bell') { const o = e.who.filter(w => w.id !== f.id).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
-    if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; this.spotted.add(e.by); if (this.led) this.aware.set(e.by, 1.4); /* (the flash gives them away) */ this.holding = false; this.stance = this.stance === 'wait' ? null : this.stance; this.fresh = true; this.note(`hit ${Math.abs(wrap(Math.atan2(e.by.y - f.y, e.by.x - f.x) - f.yaw)) > 1.6 ? 'from behind' : 'from the front'} with the ${R.WEAPONS[e.w]?.name.toLowerCase() || 'gun'}, ${Math.round(Math.hypot(e.by.x - f.x, e.by.y - f.y) / 32)} m away`); if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
+    if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; this.spotted.add(e.by); if (this.led) this.aware.set(e.by, 1.4); /* (the flash gives them away) */ this.holding = false; this.stance = this.stance === 'wait' ? null : this.stance; this.fresh = true; this.stirT = S.t; this.note(`hit ${Math.abs(wrap(Math.atan2(e.by.y - f.y, e.by.x - f.x) - f.yaw)) > 1.6 ? 'from behind' : 'from the front'} with the ${R.WEAPONS[e.w]?.name.toLowerCase() || 'gun'}, ${Math.round(Math.hypot(e.by.x - f.x, e.by.y - f.y) / 32)} m away`); if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
     if (e.t !== 'noise' || e.from === f) return;
     if (Math.hypot(e.x - f.x, e.y - f.y) > e.loud) return;
     const h = S.nav.hear(e.x, e.y, f.x, f.y, Math.max(600, e.loud)); const reach = e.loud * this.k.ears * (0.85 + Math.random() * 0.25) * (f.gait === 'run' ? 0.6 : 1) * (f.daze ? 0.5 : 1); if (!h || h.d > reach) return;
@@ -49,7 +49,7 @@ export class Bot {
   }
   // an order from Qwen: { do, place, fight, why }, and where that place is
   obey(o, p) {
-    this.stance = o.fight; this.thought = o.why; this.gunWish = o.gun || 'any'; this.also = o.also === 'none' ? null : o.also; this.alsoT = this.sim.t; if (o.do !== 'keep') { this.did.push(`${o.do} ${o.place}`); this.note(`${o.do} ${o.place}: ${o.why}`); if (this.did.length > 4) this.did.shift(); } if (this.state === 'fight') { if (this.foe) this.react(o.fight); return; }
+    this.stance = o.fight; this.thought = o.why; this.gunWish = o.gun || 'any'; this.also = o.also === 'none' ? null : o.also; this.alsoT = this.sim.t; if (o.sight) this.sightWish = o.sight; if (o.do !== 'keep') { this.did.push(`${o.do} ${o.place}`); this.note(`${o.do} ${o.place}: ${o.why}`); if (this.did.length > 4) this.did.shift(); } if (this.state === 'fight') { if (this.foe) this.react(o.fight); return; }
     if (S0(this) || (o.do === 'keep' && (this.path || this.lurk || this.state !== 'patrol'))) return; if (o.do === 'keep') o = { ...o, do: 'sneak' };
     if (o.do === 'stay' && Math.hypot(p.x - this.f.x, p.y - this.f.y) > 130) o = { ...o, do: 'hide' };       // (to stay at a place it has not reached yet: it goes there first)
     if (o.do === 'lure' && this.f.lures > 0) this.toss = true; const same = this.order && this.order.do === o.do && Math.hypot(this.order.x - p.x, this.order.y - p.y) < 80 && (this.path || this.lurk); this.order = { do: o.do, x: p.x, y: p.y, body: p.body }; if (same) return;
@@ -69,7 +69,7 @@ export class Bot {
       if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0)) * (f.daze ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6);
       // with Qwen's eyes: nobody is recognised until Qwen has seen them in the picture (or they stand right there); a movement makes it look at once
-      if (this.eyed && !this.spotted.has(o)) { if (sees && field && d < 170 && v >= 1) { this.spotted.add(o); this.note(`suddenly the opponent stood right in front of you${o.low > 0.5 ? ', crouched' : o.gait === 'run' ? ', running' : ''}`); } else if (v > 0.99) { v = 0.99; if (!this.cue) this.cue = true; } } else if (v < 0.3) this.spotted.delete(o);
+      if (this.eyed && !this.spotted.has(o)) { if (sees && field && d < 170 && v >= 1) { this.spotted.add(o); this.note(`suddenly the opponent stood right in front of you${o.low > 0.5 ? ', crouched' : o.gait === 'run' ? ', running' : ''}`); } else if (v > 0.99) { v = 0.99; this.stirT = S.t; this.cue = true; } } else if (v < 0.3) this.spotted.delete(o);
       this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
     if (best) { if (this.foe !== best.o) { this.foe = best.o; const gone = this.last?.o === best.o ? S.t - this.last.t : 99; if (gone > 0.5) this.locked = gone < 4 ? this.k.react * 0.6 : 0; }       // (a flicker at the edge of a ledge does not start the aiming anew)
@@ -78,7 +78,10 @@ export class Bot {
   }
 
   think(dt) {
-    const S = this.sim, f = this.f, c = { fwd: 0, side: 0 }; if (f.dead) return c; this.t += dt; if (this.also && this.state !== 'fight') this.extra(c); if (f.fit.self === 'goggles' && !this.eyed && (this.lampT = (this.lampT || 0) - dt) <= 0) { this.lampT = 1; const l = S.lightAt(f), want = this.state !== 'patrol' && l < 110; if (want !== f.night && (f.night || f.battery > 0)) c.night = true; } if ((this.sense -= dt) <= 0) { this.eyes(0.1); this.sense += 0.1; if (S.level.sectorAt(f.x, f.y).lift) this.mine = S.t; } this.press -= dt;
+    const S = this.sim, f = this.f, c = { fwd: 0, side: 0 }; if (f.dead) return c; this.t += dt; if (this.eyed && this.sightWish && S.special !== false && S.t > (this.blinkT || 0)) {
+      // its special sight, as Qwen wants it: off, on, or whenever something stirs near by
+      const n = this.log.at(-1), stir = Math.max(this.stirT ?? -99, n && Math.hypot(n.x - f.x, n.y - f.y) < 900 ? n.t : -99, this.foe ? S.t : -99), want = this.sightWish === 'on' || (this.sightWish === 'alert' && S.t - stir < 4.5); if (want !== f.sight && (!want || f.power > 2)) { c.sight = true; this.blinkT = S.t + 0.6; if (want) this.wake = true; }
+    } if (this.also && this.state !== 'fight') this.extra(c); if (f.fit.self === 'goggles' && !this.eyed && (this.lampT = (this.lampT || 0) - dt) <= 0) { this.lampT = 1; const l = S.lightAt(f), want = this.state !== 'patrol' && l < 110; if (want !== f.night && (f.night || f.battery > 0)) c.night = true; } if ((this.sense -= dt) <= 0) { this.eyes(0.1); this.sense += 0.1; if (S.level.sectorAt(f.x, f.y).lift) this.mine = S.t; } this.press -= dt;
     const w = R.WEAPONS[f.weapon], rounds = R.has(f, 'bullets') + R.has(f, 'shells'), hurt = f.hp < 45 || R.hurtLegs(f) > 1; this.wait -= dt;
     if (this.state === 'fight') this.fight(c, dt);
     else {

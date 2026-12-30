@@ -18,25 +18,28 @@ export const DO = { keep: 'go on with what you are doing', sneak: 'go there crou
 export const FIGHT = { shoot: 'shoot at once', close: 'get close and shoot', range: 'keep far away and shoot', wait: 'hold your fire, hidden, until they are close', flee: 'get away' };
 export const ALSO = { none: '', reload: 'reload the gun', repair: 'use a repair kit', night: 'switch night vision on or off', 'peek left': 'look round the corner on your left', 'peek right': 'look round the corner on your right' };
 const list = o => Object.entries(o).filter(([, v]) => v).map(([k, v]) => `${k} (${v})`).join('; ');
-const RULES = `You are a robot in Hush, a slow, stealthy first-person deathmatch in dark halls. The last robot standing wins. You make every decision; your body only walks, turns and aims for you. The picture is what you see right now: the place is all grey, a live robot is painted bright pink (magenta), standing or crouching.
+const RULES = `You are a robot in Hush, a slow, stealthy first-person deathmatch in dark halls. The last robot standing wins. You make every decision; your body only walks, turns and aims for you. The picture is what you see right now.
 Light and noise decide: running is heard very far, walking some way, crouching not at all; in the dark you are hard to see; every shot tells everybody where you are. Close-range guns kill at once close up.
-robot: do you see one? Usually nobody is there: true only if you really see pink; grey shapes, lights and flames in the sky are not robots. x: where, 0 is the left edge, 1000 the right edge; 0 if none.
+robot: is another live robot in the picture? x: where, 0 is the left edge, 1000 the right edge; 0 if none.
 do: ${list(DO)}. place: one of the listed places. To take shots, kits and attachments from a wreck, go to WRECK.
 fight, what you do when you see somebody: ${list(FIGHT)}.
 gun: the one you want in your hands; "any" lets your hands take what suits the distance. also: ${list(ALSO)}; or none.
 why: your thought in the first person, at most 8 words, in character, no bad language.
 Your way of hunting (below) comes before all general advice. Do not go to the same place again and again. Use what you have learned.
 JSON on one line, nothing else.`;
-const LOOK = `You are the eyes of a robot in a stealthy first-person shooter. The picture is what it sees right now: the place is all grey; a live robot is painted bright pink (magenta), standing or crouching. Usually nobody is there: say true only if you really see pink; grey shapes, lights and flames in the sky are not robots.
-robot: true or false. x: where, 0 is the left edge, 1000 the right edge; 0 if none. fight, if there is one: ${list(FIGHT)}.
+// what it is told about its picture: without the special sight, and with it
+const SEES = ['Look for another live robot: a humanoid figure, standing or crouching, often small, far away or in the dark. Statues in walls, lamps and wrecks on the floor do not count; thin coloured lines are the trails of shots, one end is where the shooter was.', 'Your special sight is on: the place is all grey, a live robot is painted bright pink (magenta), standing or crouching. Usually nobody is there: say true only if you really see pink; grey shapes, thin lines (trails of shots), lights and flames in the sky are not robots.'];
+const POWER = `sight: your special sight: off; on; or alert (your body switches it on by itself for a few seconds, whenever you hear or glimpse something near). On: the place is grey and robots shine bright pink, you find nearly all of them; with your normal eyes you miss about half. But it lasts only ${R.SIGHT.max} s, comes back at half that speed while off, and hums: whoever is within 4 m hears it. Have power left when you need it. Your opponent has the same sight.`;
+const LOOK = `You are the eyes of a robot in a stealthy first-person shooter. The picture is what it sees right now.
+robot: is another live robot in the picture? x: where, 0 is the left edge, 1000 the right edge; 0 if none. fight, if there is one: ${list(FIGHT)}.
 JSON on one line, nothing else.`;
 const obj = p => ({ type: 'object', properties: p, required: Object.keys(p) }), one = l => ({ type: 'string', enum: l }), SEE = { robot: { type: 'boolean' }, x: { type: 'integer', minimum: 0, maximum: 1000 } };
-export const shape = (places, guns = ['any'], also = ['none']) => obj({ ...SEE, do: one(Object.keys(DO)), place: one(places), fight: one(Object.keys(FIGHT)), gun: one(guns), also: one(also), why: { type: 'string', maxLength: 70 } }), GLANCE = obj({ ...SEE, fight: one(Object.keys(FIGHT)) });
+export const shape = (places, guns = ['any'], also = ['none'], sight = false) => obj({ ...SEE, ...(sight ? { sight: one(['off', 'on', 'alert']) } : {}), do: one(Object.keys(DO)), place: one(places), fight: one(Object.keys(FIGHT)), gun: one(guns), also: one(also), why: { type: 'string', maxLength: 70 } }), GLANCE = obj({ ...SEE, fight: one(Object.keys(FIGHT)) });
 const json = text => { const t = String(text).replace(/<think>[\s\S]*?<\/think>/g, ''), a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) throw new Error('no answer in the right form'); return JSON.parse(t.slice(a, b + 1)); }, line = (t, n = 120) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const seen = j => ({ robot: j.robot === true, x: Math.max(0, Math.min(1000, +j.x || 0)), fight: FIGHT[j.fight] ? j.fight : 'shoot' });
 export function read(text, places, guns = ['any'], also = ['none']) {
   const j = json(text); if (!DO[j.do]) throw new Error('an unknown order');
-  return { ...seen(j), do: j.do, place: places.includes(j.place) ? j.place : places[0], gun: guns.includes(j.gun) ? j.gun : 'any', also: also.includes(j.also) ? j.also : 'none', why: line(j.why) };
+  return { ...seen(j), do: j.do, place: places.includes(j.place) ? j.place : places[0], gun: guns.includes(j.gun) ? j.gun : 'any', also: also.includes(j.also) ? j.also : 'none', sight: ['on', 'off', 'alert'].includes(j.sight) ? j.sight : null, why: line(j.why) };
 }
 
 // ---- what it is told
@@ -63,7 +66,7 @@ export function report(bot, level, nav, past = [], lessons = []) {
   if (bot.order && bot.path) L.push(`You are still on your way to ${bot.did.at(-1)?.split(' ')[1]}, ${where(f, bot.order.x, bot.order.y)}: keep on, unless there is a good reason to change your mind.`); else if (bot.lurk) L.push('You lie in wait here.');
   if (bot.did?.length) L.push('Your last orders: ' + bot.did.slice(-3).join(', ') + '.'); if (past.length) L.push('Earlier hunts: ' + past.slice(-4).join(' ')); if (lessons.length) L.push('What you have learned about your opponent:\n' + lessons.map(l => '- ' + l).join('\n')); 
   const guns = ['any', ...R.guns(f).filter(k => k !== 'fist' && R.rounds(f, k) > 0)], also = ['none']; if (R.WEAPONS[f.weapon].mag && f.mag[f.weapon] < R.magOf(f, f.weapon) && f[R.WEAPONS[f.weapon].ammo] > 0) also.push('reload'); if (f.medkits && (f.hp < 85 || R.hurtLegs(f) || R.hurtArms(f))) also.push('repair'); if (f.fit.self === 'goggles' && (f.night || f.battery > 0)) also.push('night'); for (const [k, w] of [['peek left', -1], ['peek right', 1]]) if (!f.busy && S.corner(f, w)) also.push(k);
-  if (f.night) L.push('Night vision is on.'); return { text: L.join('\n'), places, guns, also };
+  if (f.night) L.push('Night vision is on.'); if (S.special !== false) L.push(`Special sight: ${f.sight ? 'on' : 'off'}, power for ${Math.floor(f.power)} s.`); return { text: L.join('\n'), places, guns, also };
 }
 
 // Lessons and how hunts ended stay on this computer (store: localStorage in the game).
@@ -122,7 +125,7 @@ export class Mind {
     const l = this.ready ? bots.filter(b => b.led && !b.f.dead) : []; this.waited = this.busy ? this.waited + dt : 0;
     // while Qwen does not answer, a robot has the ordinary eyes and wits of the game
     for (const b of bots) b.eyed = b.led && !!this.camera && this.ready && !this.failed && this.waited < 8;
-    if (l.some(b => b.cue && !b.cued)) this.hurry(); for (const b of l) b.cued = b.cue;
+    if (l.some(b => (b.cue && !b.cued) || b.wake)) this.hurry(); for (const b of l) b.wake = false; for (const b of l) b.cued = b.cue;
     for (const b of l) if (!b.scheme && this.next?.kit && this.next.style === b.style) { b.scheme = this.next.kit.plan; this.next = null; }
     if (this.busy || (this.wait -= dt) > 0 || !l.length) return; const bot = l[this.turn++ % l.length], S = bot.sim; this.busy = true; const t0 = Date.now(), t1 = S.t;
     // a quick look, or (every few seconds, or when something has happened) a thought about it all
@@ -130,8 +133,8 @@ export class Mind {
     const live = () => bot.sim === S && !bot.f.dead;
     (async () => {
       const pic = this.camera ? await this.camera(bot) : null; if (!live()) return; let a;
-      if (think) { const q = report(bot, level, nav, this.past[bot.style], this.lessons), ids = q.places.map(p => p.id); a = read(await this.ask(RULES + '\n' + (STYLES[bot.style]?.say || ''), q.text, shape(ids, q.guns, q.also), { url: pic?.url }), ids, q.guns, q.also); if (live()) { bot.saw(a, pic, t1); if (!bot.fresh) /* (hit while it was thinking: that thought is out of date) */ bot.obey(a, q.places.find(p => p.id === a.place)); } }
-      else { const f = bot.f, state = bot.foe ? `You are fighting a robot ${metres(Math.hypot(bot.foe.x - f.x, bot.foe.y - f.y))} m away${bot.holding ? ', it has not noticed you as far as you know, and you hold your fire' : ''}.` : bot.lurk ? 'You lie in wait.' : bot.cue ? 'Something moved in the corner of your eye.' : 'You are on your way.'; a = seen(json(await this.ask(LOOK + '\n' + (STYLES[bot.style]?.say || ''), `${state} Hull ${Math.ceil(f.hp)} of 100, in hand: ${f.weapon}.`, GLANCE, { url: pic?.url, max: 40, temp: 0.2 }))); this.looks++; if (live()) bot.saw(a, pic, t1); }
+      if (think) { const q = report(bot, level, nav, this.past[bot.style], this.lessons), ids = q.places.map(p => p.id); a = read(await this.ask(RULES + '\n' + (S.special !== false ? POWER + '\n' : '') + (STYLES[bot.style]?.say || ''), (pic ? SEES[pic.special ? 1 : 0] + '\n' : '') + q.text, shape(ids, q.guns, q.also, S.special !== false), { url: pic?.url }), ids, q.guns, q.also); if (live()) { bot.saw(a, pic, t1); if (!bot.fresh) /* (hit while it was thinking: that thought is out of date) */ bot.obey(a, q.places.find(p => p.id === a.place)); } }
+      else { const f = bot.f, state = bot.foe ? `You are fighting a robot ${metres(Math.hypot(bot.foe.x - f.x, bot.foe.y - f.y))} m away${bot.holding ? ', it has not noticed you as far as you know, and you hold your fire' : ''}.` : bot.lurk ? 'You lie in wait.' : bot.cue ? 'Something moved in the corner of your eye.' : 'You are on your way.'; a = seen(json(await this.ask(LOOK + '\n' + (STYLES[bot.style]?.say || ''), `${SEES[pic?.special ? 1 : 0]}\n${state} Hull ${Math.ceil(f.hp)} of 100, in hand: ${f.weapon}.`, GLANCE, { url: pic?.url, max: 40, temp: 0.2 }))); this.looks++; if (live()) bot.saw(a, pic, t1); }
       this.failed = 0; this.answers++; this.took = (Date.now() - t0) / 1000; this.wait = Math.max(this.wait, 0) + (bot.foe || bot.cue ? 0.05 : 0.2); if (bot.fresh) this.wait = 0.05; bot.cue = false; this.onStatus(`Qwen is playing (${this.took.toFixed(1)} s an answer).`, true);
     })().catch(e => { this.error = String(e); this.failed++; this.wait = Math.min(60, 5 * (1 + this.failed)); this.onStatus('Qwen does not answer. The hunters carry on by themselves.', false); }).finally(() => { this.busy = false; });
   }

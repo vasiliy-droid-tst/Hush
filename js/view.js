@@ -3,14 +3,16 @@
 import { STEP, NOT } from './level.js';
 const TEXW = 256;
 const LIGHT = `
-uniform vec4 uFlash[8]; uniform vec3 uTint[8]; uniform float uGamma; uniform float uNight;
+uniform vec4 uFlash[8]; uniform vec3 uTint[8]; uniform float uGamma; uniform float uNight; uniform float uSight;
+// the special sight (rules.js SIGHT), as for weak eyes: the place in greys with more contrast; whoever can be made out is pink (mod program)
+vec3 seen(vec3 c) { return uSight < 0.5 ? c : vec3(0.8 * pow(min(1.0, dot(c, vec3(0.35, 0.5, 0.15)) * 1.9), 0.8)); }
 vec3 room(float light, float dist, vec3 p) {
   light = mix(light, 185.0 + light * 0.6, uNight);      // (night vision: the dark is lifted, bright rooms are far too bright)
   float shade = 2.0 - (light + 12.0) / 128.0, dark = clamp(shade - min(0.72, 46.0 / max(dist, 1.0)), 0.0, 0.965), q; vec3 k = vec3(1.0 - dark);
   for (int i = 0; i < 8; i++) { if (uFlash[i].w <= 0.0) break; q = max(0.0, 1.0 - distance(p, uFlash[i].xyz) / 520.0); k += uTint[i] * uFlash[i].w * q * q; }
   return min(k, vec3(1.4 + 1.2 * uNight));
 }
-vec3 lit(vec3 c, float light, float dist, vec3 p) { return pow(c * room(light, dist, p), vec3(uGamma)); }`;
+vec3 lit(vec3 c, float light, float dist, vec3 p) { return seen(pow(c * room(light, dist, p), vec3(uGamma))); }`;
 const WORLD_V = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec2 aPos; layout(location=1) in float aU; layout(location=2) in vec4 aRef; layout(location=3) in vec4 aMore;
@@ -25,8 +27,8 @@ const WORLD_F = `#version 300 es
 precision highp float; in vec2 vUV; in vec3 vP; in float vL; uniform sampler2D uTex; uniform vec3 uEye; uniform float uFull; out vec4 o; ${LIGHT}
 void main() { vec4 c = texture(uTex, vUV); if (c.a < 0.5) discard; o = vec4(lit(c.rgb, vL, distance(vP, uEye), vP), 1.0); }`;
 const SKY_F = `#version 300 es
-precision highp float; in vec2 vUV; in vec3 vP; in float vL; uniform sampler2D uTex; uniform vec3 uEye; out vec4 o;
-void main() { vec3 d = normalize(vP - uEye); o = vec4(texture(uTex, vec2(-atan(d.y, d.x) * 0.63662, clamp(0.72 - d.z * 0.9, 0.02, 0.98))).rgb, 1.0); }`;
+precision highp float; in vec2 vUV; in vec3 vP; in float vL; uniform sampler2D uTex; uniform vec3 uEye; out vec4 o; ${LIGHT}
+void main() { vec3 d = normalize(vP - uEye); o = vec4(seen(texture(uTex, vec2(-atan(d.y, d.x) * 0.63662, clamp(0.72 - d.z * 0.9, 0.02, 0.98))).rgb), 1.0); }`;
 const SPR_V = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUV; layout(location=2) in vec2 aL; uniform mat4 uVP; out vec2 vUV; out vec3 vP; out vec2 vL;
 void main() { vUV = aUV; vP = aPos; vL = aL; gl_Position = uVP * vec4(aPos, 1.0); }`;
@@ -42,7 +44,7 @@ const MOD_V = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC; layout(location=3) in vec3 aK; uniform mat4 uVP; uniform mat4 uB[16]; out vec3 vP; out vec3 vN; out vec3 vC; out vec3 vO; out vec2 vK;
 void main() { mat4 m = uB[int(aK.z + 0.5)]; vec4 p = m * vec4(aPos, 1.0); vP = p.xyz; vN = mat3(m) * aN; vC = aC; vO = aPos + aK.z * 7.0; vK = aK.xy; gl_Position = uVP * p; }`;
 const MOD_F = `#version 300 es
-precision highp float; in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vO; in vec2 vK; uniform vec3 uEye; uniform float uLight; uniform float uNear; uniform float uGlow; out vec4 o; ${LIGHT}
+precision highp float; in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vO; in vec2 vK; uniform vec3 uEye; uniform float uLight; uniform float uNear; uniform float uGlow; uniform float uPink; out vec4 o; ${LIGHT}
 float h(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
 void main() {
@@ -54,7 +56,7 @@ void main() {
   vec3 base = vC * (0.7 + 0.45 * w); base = mix(base, vec3(0.17, 0.16, 0.15) * (0.7 + 0.6 * fine), bare); base = mix(base, base * vec3(0.42, 0.37, 0.32), dirt * 0.85);
   vec3 k = room(uLight, uNear > 0.0 ? uNear : d, vP); float gloss = mix(g0 * 0.5, 0.42, bare) * (0.5 + 0.6 * fine) * (1.0 - 0.75 * dirt);
   float dif = 0.34 + 0.5 * max(dot(N, normalize(vec3(0.35, 0.25, 0.85))), 0.0) + 0.24 * (N.z * 0.5 + 0.5), rim = pow(1.0 - max(dot(N, V), 0.0), 4.0), env = 0.6 * smoothstep(0.05, 0.9, R.z) + 0.3 * smoothstep(0.55, 0.95, sin(R.x * 5.0 + R.y * 3.0)) * smoothstep(-0.3, 0.5, R.z);
-  vec3 c = (base * dif * 1.25 + gloss * (env * 0.4 + rim * 0.3) * mix(vec3(0.6), base * 2.0, 0.5)) * k; c = mix(c, vC * (0.75 + 0.3 * w), vK.y * uGlow); o = vec4(pow(c, vec3(uGamma)), 1.0);
+  vec3 c = (base * dif * 1.25 + gloss * (env * 0.4 + rim * 0.3) * mix(vec3(0.6), base * 2.0, 0.5)) * k; c = mix(c, vC * (0.75 + 0.3 * w), vK.y * uGlow); o = vec4(uSight > 0.5 && uPink > 0.5 ? vec3(1.0, 0.0, 0.78) * (0.55 + 0.45 * min(1.0, dif)) : seen(pow(c, vec3(uGamma))), 1.0);
 }`;
 
 export class View {
@@ -111,7 +113,7 @@ export class View {
   // list: [{ mesh, joints: [matrix…], light, glow }]
   models(list, common, VP, near = 0) {
     if (!list.length) return; const g = this.g, P = this.prog.mod; common(P); if (VP) g.uniformMatrix4fv(P.u.uVP, false, VP); g.uniform1f(P.u.uNear, near); const buf = this.jbuf ||= new Float32Array(256);
-    for (const o of list) { o.joints.forEach((m, i) => buf.set(m, i * 16)); g.uniformMatrix4fv(P.u.uB, false, buf.subarray(0, o.joints.length * 16)); g.uniform1f(P.u.uLight, o.light); g.uniform1f(P.u.uGlow, o.glow ?? 1); g.bindVertexArray(o.mesh.a); g.drawArrays(g.TRIANGLES, 0, o.mesh.n); }
+    for (const o of list) { o.joints.forEach((m, i) => buf.set(m, i * 16)); g.uniformMatrix4fv(P.u.uB, false, buf.subarray(0, o.joints.length * 16)); g.uniform1f(P.u.uLight, o.light); g.uniform1f(P.u.uGlow, o.glow ?? 1); g.uniform1f(P.u.uPink, o.pink ? 1 : 0); g.bindVertexArray(o.mesh.a); g.drawArrays(g.TRIANGLES, 0, o.mesh.n); }
   }
 
   size() { const c = this.canvas, k = Math.min(devicePixelRatio || 1, 1.75) * this.sharp, w = Math.max(1, Math.round(c.clientWidth * k)), h = Math.max(1, Math.round(c.clientHeight * k)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
@@ -119,11 +121,11 @@ export class View {
   // where on the screen a direction lies, in pixels from the middle
   spot(yaw, pitch) { const { f, r, u, ty, asp } = this.at, c = Math.cos(pitch), d = [Math.cos(yaw) * c, Math.sin(yaw) * c, -Math.sin(pitch)], k = v => v[0] * d[0] + v[1] * d[1] + v[2] * d[2], z = k(f); return [k(r) / z / (ty * asp) * innerWidth / 2, -k(u) / z / ty * innerHeight / 2]; }
   // a second, small picture, read back without holding up the game: → { data (RGBA, bottom row first), w, h }
-  async snap(cam, w, h, what, night, gamma = 1) {
+  async snap(cam, w, h, what, night, sight, gamma = 1) {
     const g = this.g, T = this.snapT ||= (() => { const fb = g.createFramebuffer(), c = g.createRenderbuffer(), d = g.createRenderbuffer(); g.bindFramebuffer(g.FRAMEBUFFER, fb); g.bindRenderbuffer(g.RENDERBUFFER, c); g.renderbufferStorage(g.RENDERBUFFER, g.RGBA8, w, h); g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, c); g.bindRenderbuffer(g.RENDERBUFFER, d); g.renderbufferStorage(g.RENDERBUFFER, g.DEPTH_COMPONENT24, w, h); g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.RENDERBUFFER, d); return { fb, w, h, buf: g.createBuffer() }; })();
-    const keep = [this.at, this.wide, this.night, this.gamma]; let wide; this.night = night; this.gamma = gamma; g.bindFramebuffer(g.FRAMEBUFFER, T.fb);
+    const keep = [this.at, this.wide, this.night, this.gamma, this.sight]; let wide; this.night = night; this.sight = sight; this.gamma = gamma; g.bindFramebuffer(g.FRAMEBUFFER, T.fb);
     try { this.draw(cam, 0, what, T); wide = this.wide; g.bindBuffer(g.PIXEL_PACK_BUFFER, T.buf); g.bufferData(g.PIXEL_PACK_BUFFER, w * h * 4, g.STREAM_READ); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, 0); }
-    finally { g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.bindFramebuffer(g.FRAMEBUFFER, null); [this.at, this.wide, this.night, this.gamma] = keep; }
+    finally { g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.bindFramebuffer(g.FRAMEBUFFER, null); [this.at, this.wide, this.night, this.gamma, this.sight] = keep; }
     const f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush(); for (let i = 0; i < 200; i++) { await new Promise(r => setTimeout(r, 6)); const q = g.clientWaitSync(f, 0, 0); if (q === g.ALREADY_SIGNALED || q === g.CONDITION_SATISFIED) break; } g.deleteSync(f);
     const data = new Uint8Array(w * h * 4); g.bindBuffer(g.PIXEL_PACK_BUFFER, T.buf); g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, data); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); return { data, w, h, wide };
   }
@@ -135,7 +137,7 @@ export class View {
     const asp = W / H, ty = Math.min(Math.tan(cam.fov / 2) / asp, 0.95) * (cam.zoom || 1), sx = 1 / (ty * asp), s = 1 / ty, n = 3, far = 6000, A = (far + n) / (far - n), B = -2 * far * n / (far - n), dot = v => -(v[0] * cam.x + v[1] * cam.y + v[2] * cam.z);
     this.at = { f, r, u, ty, asp }; this.wide = ty * asp;      // (half the picture's width at a distance of 1)
     const M = new Float32Array([r[0] * sx, u[0] * s, f[0] * A, f[0], r[1] * sx, u[1] * s, f[1] * A, f[1], r[2] * sx, u[2] * s, f[2] * A, f[2], dot(r) * sx, dot(u) * s, dot(f) * A + B, dot(f)]);
-    const common = P => { g.useProgram(P.p); g.uniformMatrix4fv(P.u.uVP, false, M); g.uniform3f(P.u.uEye, cam.x, cam.y, cam.z); if (P.u.uFlash) { g.uniform4fv(P.u.uFlash, this.flash); g.uniform3fv(P.u.uTint, this.tint); g.uniform1f(P.u.uGamma, 1 / this.gamma); g.uniform1f(P.u.uNight, this.night || 0); } if (P.u.uTex) g.uniform1i(P.u.uTex, 0); if (P.u.uSec) { g.uniform1i(P.u.uSec, 1); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.secT); g.activeTexture(g.TEXTURE0); } };
+    const common = P => { g.useProgram(P.p); g.uniformMatrix4fv(P.u.uVP, false, M); g.uniform3f(P.u.uEye, cam.x, cam.y, cam.z); if (P.u.uSight) g.uniform1f(P.u.uSight, this.sight || 0); if (P.u.uFlash) { g.uniform4fv(P.u.uFlash, this.flash); g.uniform3fv(P.u.uTint, this.tint); g.uniform1f(P.u.uGamma, 1 / (this.sight ? Math.max(1.7, this.gamma) : this.gamma)); g.uniform1f(P.u.uNight, this.night || 0); } if (P.u.uTex) g.uniform1i(P.u.uTex, 0); if (P.u.uSec) { g.uniform1i(P.u.uSec, 1); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.secT); g.activeTexture(g.TEXTURE0); } };
     g.disable(g.BLEND); g.bindVertexArray(this.vao); common(this.prog.world); const U = this.prog.world.u;
     for (const p of this.parts) { if (p.key === 'sky') { common(this.prog.sky); g.bindTexture(g.TEXTURE_2D, this.sky.t); g.uniform2f(this.prog.sky.u.uSize, 64, 64); } else { const t = this.moving(p.key); if (!t) continue; g.bindTexture(g.TEXTURE_2D, t.t); g.uniform2f(U.uSize, t.w, t.h); } g.drawArrays(g.TRIANGLES, p.at, p.n); }
     this.models(solid, common);

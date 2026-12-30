@@ -41,6 +41,8 @@ export class Sim {
     const L = this.level, W = R.WEAPONS;
     if (c.yaw !== undefined) { f.yaw = c.yaw; f.pitch = clamp(c.pitch || 0, -1.4, 1.4); }
     for (const k of ['cool', 'flash', 'daze', 'winded', 'pain']) f[k] = Math.max(0, f[k] - dt); f.noise = Math.max(0, f.noise - dt * 1500);
+    // the special sight: on and off, until its power is used up; off, it comes back
+    if (c.sight && this.special !== false) f.sight = !f.sight && f.power > 1; if (f.sight) { f.power = Math.max(0, f.power - dt); if (!f.power || this.special === false) f.sight = false; if ((f.humS = (f.humS || 0) - dt) <= 0) { f.humS = 0.8; this.noise(f.x, f.y, f.z + 45, R.SIGHT.hum, 'hum', f); } } else f.power = Math.min(R.SIGHT.max, f.power + dt * R.SIGHT.back);
     // night vision: on and off, until the battery is empty
     if (c.night && f.fit.self === 'goggles') f.night = !f.night && f.battery > 0; if (f.night) { f.battery = Math.max(0, f.battery - dt); if (!f.battery) f.night = false; if ((f.humT = (f.humT || 0) - dt) <= 0) { f.humT = 0.8; this.noise(f.x, f.y, f.z + 45, 130, 'hum', f); } }
     // peeking: only the sight goes round the corner; the body stays, and can neither walk nor shoot
@@ -138,6 +140,8 @@ export class Sim {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
       if (w.fly) { this.bolts.push({ kind: f.weapon, x: f.x, y: f.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
       const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach, then);
+      // the coloured trail everybody sees (a silencer leaves none; a blast of shot: four trails, not all)
+      if (!w.reach && i < 4 && !R.fitted(f, 'silencer')) { const q = h || { x: f.x + dx * wall.t, y: f.y + dy * wall.t, z: z + dz * wall.t }; this.tell({ t: 'trace', f, w: f.weapon, x: f.x, y: f.y, z, tx: q.x, ty: q.y, tz: q.z }); }
       if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
     }
