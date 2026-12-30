@@ -16,7 +16,7 @@ function minds() {
 function learned() {
   const l = $('lessons'); $('memory').hidden = !(mind.lessons.length || mind.won || mind.lost); $('learnedHead').textContent = `What Qwen knows about you (it won ${mind.won}, you won ${mind.lost})`; $('journalAt').textContent = mind.file ? 'From its journal, the file qwen-journal.md in the Hush folder. It reads it before every hunt; you may change it.' : ''; l.innerHTML = ''; for (const t of mind.lessons.length ? mind.lessons : ['Nothing yet.']) { const e = document.createElement('li'); e.textContent = t; l.append(e); } if (!$('forget').dataset.sure) $('forget').textContent = 'Forget everything';
 }
-// the trails of shots: they fly out from the gun in its colour, hang in the air for a moment and lead back to whoever fired
+// the trails of shots, dashed: they fly out from the gun in its colour, hang in the air for a moment and lead back to whoever fired
 const TRAIL = { speed: 9000, stay: 0.9 };
 function trace(e) {
   const yaw = Math.atan2(e.ty - e.y, e.tx - e.x), own = e.f === me, side = own ? ({ left: 5, middle: 0, hidden: 0 }[held.side] ?? -5) * (1 - 0.6 * me.aim) : -3, on = own ? 40 : 20, a = [e.x + Math.cos(yaw) * on - Math.sin(yaw) * side, e.y + Math.sin(yaw) * on + Math.cos(yaw) * side, e.z - (own ? 5 : 6)], v = sub3([e.tx, e.ty, e.tz], a), l = Math.hypot(...v); if (l < 24 || Math.hypot(e.tx - e.x, e.ty - e.y) < on + 8) return;
@@ -25,7 +25,7 @@ function trace(e) {
 // as seen from P: pieces, each as thick as its distance asks for, so that a far trail does not vanish
 function trails(P) {
   const out = []; for (const o of traces) {
-    const head = Math.min(1, (o.t + 0.012) * TRAIL.speed / o.l), fade = 1 - o.t / TRAIL.stay, n = Math.max(1, Math.min(8, Math.ceil(o.l * head / 160))), u = o.v.map(c => c / o.l), y0 = Math.abs(u[2]) > 0.9 ? [1, 0, 0] : [-u[1], u[0], 0], yl = Math.hypot(...y0), z0 = cross(u, y0.map(c => c / yl));
+    const head = Math.min(1, (o.t + 0.012) * TRAIL.speed / o.l), fade = 1 - o.t / TRAIL.stay, n = Math.max(1, Math.min(16, Math.ceil(o.l * head / 170))), u = o.v.map(c => c / o.l), y0 = Math.abs(u[2]) > 0.9 ? [1, 0, 0] : [-u[1], u[0], 0], yl = Math.hypot(...y0), z0 = cross(u, y0.map(c => c / yl));
     for (let i = 0; i < n; i++) { const p = o.a.map((c, j) => c + o.v[j] * head * i / n), k = Math.max(2, Math.min(24, Math.hypot(p[0] - P.x, p[1] - P.y) * 0.02)) * fade; out.push({ mesh: view.mesh('+trace-' + o.w, () => M.extra('trace-' + o.w)), joints: [basis(o.v.map(c => c * head / n), y0.map(c => c / yl * k), z0.map(c => c * k), p)], light: 255, glow: 1 }); }
   } return out;
 }
