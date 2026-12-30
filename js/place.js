@@ -1,0 +1,49 @@
+// Placing the weapons by hand: how the player likes to see each one, on top of where it is held from the start (HELD in models.js).
+// For each weapon and each of three moments six numbers: [further, left, up (Doom units), turn, tip, roll (radians)]. Only the
+// picture changes: shots go to the cross as ever. (The first half needs no screen: tests/place.js.)
+export const MOMENTS = ['walk', 'aim', 'run'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
+const fit = a => LIMIT.map(([lo, hi], i) => { const v = Math.max(lo, Math.min(hi, +a?.[i])); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0; });
+// whatever was saved or pasted, made safe; null = nothing to use
+export function clean(o, names) { if (!o || typeof o !== 'object') return null; const out = {}; for (const n of names) for (const m of MOMENTS) if (Array.isArray(o[n]?.[m])) { const v = fit(o[n][m]); if (v.some(x => x)) (out[n] ??= {})[m] = v; } return out; }
+// what counts right now: u = how far it is aimed, s = how far it is lowered for running
+export function blend(all, name, u, s) { const w = all[name]; if (!w) return NONE6; const a = w.walk || NONE6, b = w.aim || NONE6, c = w.run || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
+
+const ROWS = ['Closer / further', 'Left / right', 'Down / up', 'Turn left / right', 'Tip down / up', 'Lean left / right'];
+export class Placing {
+  // names: [[key, shown name], …]; look: { scale(depth) → units per pixel [across, up], depth(name) , side() , shoot(), done() }
+  constructor(el, canvas, names, look) {
+    this.el = el; this.names = names; this.look = look; this.on = false; this.w = names[0][0]; this.moment = 'walk'; this.turning = false; this.up = this.run = 0; this.q = -1; this.past = []; let old = null; try { old = JSON.parse(localStorage.getItem('hush.place')); } catch (e) { /* none */ } this.all = clean(old, names.map(n => n[0])) || {};
+    const $ = s => el.querySelector(s); this.$ = $;
+    el.innerHTML = `<h3>Place your weapons</h3><div class="two"><select data-a="w" aria-label="Weapon">${names.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select data-a="moment" aria-label="Moment"><option value="walk">Walking</option><option value="aim">Aiming</option><option value="run">Running</option></select></div>
+<p class="how pc">Drag: move it. Right button: turn it. Wheel: closer or further. Shift and right button: lean it over.</p><div class="two touch"><button data-a="move" class="on">Finger moves it</button><button data-a="turn">Finger turns it</button></div>
+<div class="rows">${ROWS.map((t, i) => `<label>${t}<input type="range" data-i="${i}" min="${LIMIT[i][0]}" max="${LIMIT[i][1]}" step="${i < 3 ? 0.1 : 0.01}"></label>`).join('')}</div>
+<div class="two"><button data-a="shoot">Shoot</button><button data-a="reload">Reload</button><button data-a="undo">Undo</button></div><div class="two"><button data-a="same">Same for all weapons</button><button data-a="zero">Back to original</button></div><div class="two"><button data-a="code">Copy my settings</button><button data-a="done" class="main">Done</button></div><textarea hidden readonly rows="3" aria-label="Your settings"></textarea>`;
+    $('[data-a=w]').onchange = e => { this.w = e.target.value; this.q = -1; this.show(); }; $('[data-a=moment]').onchange = e => { this.moment = e.target.value; this.q = -1; this.show(); };
+    for (const r of el.querySelectorAll('input')) { let fresh = true; r.oninput = () => { if (fresh) this.keep(); fresh = false; const v = [...this.now()]; v[r.dataset.i] = +r.value * this.way(+r.dataset.i); this.set(v); }; r.onchange = () => { fresh = true; }; }
+    const act = { move: () => this.mode(false), turn: () => this.mode(true), shoot: () => look.shoot(), reload: () => { this.q = 0; }, undo: () => { const p = this.past.pop(); if (p) { this.all = JSON.parse(p); this.save(); } }, zero: () => { this.keep(); this.set([...NONE6]); }, same: () => { this.keep(); const v = this.now(); for (const [k] of names) (this.all[k] ??= {})[this.moment] = [...v]; this.save(); }, code: () => this.code(), done: () => this.close() };
+    for (const b of el.querySelectorAll('button')) b.onclick = () => act[b.dataset.a]();
+    // dragging on the picture
+    const fingers = new Map(); let gap = 0;
+    canvas.addEventListener('pointerdown', e => { if (!this.on) return; e.preventDefault(); if (!fingers.size) this.keep(); fingers.set(e.pointerId, [e.clientX, e.clientY, e.button === 2 || this.turning]); try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } gap = 0; });
+    canvas.addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (!this.on || !f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1]; f[0] = e.clientX; f[1] = e.clientY;
+      if (fingers.size > 1) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.nudge([(gap - d) * 0.05, 0, 0, 0, 0, 0]); gap = d; return; }
+      const s = look.side(); if (f[2]) this.nudge(e.shiftKey ? [0, 0, 0, 0, 0, dx * 0.006 * s] : [0, 0, 0, -dx * 0.005 * s, -dy * 0.005, 0]); else { const [kx, ky] = look.scale(this.now()[0]); this.nudge([0, -dx * kx * s, -dy * ky, 0, 0, 0]); } });
+    const off = e => { fingers.delete(e.pointerId); gap = 0; }; canvas.addEventListener('pointerup', off); canvas.addEventListener('pointercancel', off);
+    let rolled = 0; canvas.addEventListener('wheel', e => { if (!this.on) return; e.preventDefault(); if (performance.now() - rolled > 600) this.keep(); rolled = performance.now(); this.nudge([-Math.sign(e.deltaY) * 0.5, 0, 0, 0, 0, 0]); }, { passive: false });
+    addEventListener('keydown', e => { if (!this.on) return; if (e.code === 'Escape') this.close(); if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); act.undo(); } });
+  }
+  // a slider to the right always means: to the right on the screen, on whichever side the weapon is held
+  way(i) { return i === 1 || i === 3 ? -this.look.side() : i === 5 ? this.look.side() : 1; }
+  now() { return this.all[this.w]?.[this.moment] || NONE6; }
+  keep() { this.past.push(JSON.stringify(this.all)); if (this.past.length > 60) this.past.shift(); }
+  set(v) { (this.all[this.w] ??= {})[this.moment] = fit(v); this.save(); }
+  nudge(d) { this.set(this.now().map((v, i) => v + d[i])); }
+  save() { localStorage.setItem('hush.place', JSON.stringify(clean(this.all, this.names.map(n => n[0])))); this.show(); }
+  mode(t) { this.turning = t; this.$('[data-a=move]').classList.toggle('on', !t); this.$('[data-a=turn]').classList.toggle('on', t); }
+  show() { const v = this.now(); for (const r of this.el.querySelectorAll('input')) r.value = v[r.dataset.i] * this.way(+r.dataset.i); this.$('[data-a=w]').value = this.w; this.$('[data-a=moment]').value = this.moment; this.$('textarea').hidden = true; }
+  code() { const t = this.$('textarea'), b = this.$('[data-a=code]'); t.value = localStorage.getItem('hush.place') || '{}'; t.hidden = false; t.select(); const said = s => { b.textContent = s; setTimeout(() => { b.textContent = 'Copy my settings'; }, 1500); }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => said('Copied'), () => said('Copy it from the box')); else said('Copy it from the box'); }
+  open(w) { this.on = true; if (this.names.some(n => n[0] === w)) this.w = w; this.q = -1; document.body.classList.add('place'); this.show(); }
+  close() { this.on = false; document.body.classList.remove('place'); this.look.done(); }
+  // the weapon goes over from one moment to the next as in the game; time: how long this weapon reloads
+  step(dt, time) { const k = Math.min(1, dt * 9); this.up += ((this.moment === 'aim') - this.up) * k; this.run += ((this.moment === 'run') - this.run) * k; if (this.q >= 0) { this.q += dt / time; if (this.q >= 1) this.q = -1; } }
+}
