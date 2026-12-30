@@ -5,6 +5,9 @@ import * as R from './rules.js';
 import { STRIDE } from './pose.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+// things thrown: a step through the air (returns what they hit), and how they bounce off it
+export const glide = (L, o, dt) => { o.vz -= 700 * dt; const c = L.cast(o.x, o.y, o.z, o.x + o.vx * dt, o.y + o.vy * dt, o.z + o.vz * dt); if (c.what) return c; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; return null; };
+export const bounce = (o, c) => { if (c.what === 'wall' && c.line) { const nx = c.line.dy / c.line.len, ny = -c.line.dx / c.line.len, k = 2 * (o.vx * nx + o.vy * ny); o.vx = (o.vx - k * nx) * 0.45; o.vy = (o.vy - k * ny) * 0.45; } else { o.vz *= -0.35; o.vx *= 0.5; o.vy *= 0.5; } };
 export const tallOf = f => TALL + (LOW - TALL) * f.low, eyeOf = f => f.z + R.MOVE.eye + (R.MOVE.eyeLow - R.MOVE.eye) * f.low;
 
 export class Sim {
@@ -165,7 +168,7 @@ export class Sim {
   shotAt(f, z, dx, dy, dz, upto) { const l2 = dx * dx + dy * dy + dz * dz; for (const o of this.lures) if (o.kind === 'mine' && !o.trip) { const [a, b, c] = o.n, X = o.x + a * 2, Y = o.y + b * 2, Z = o.z + c * 2, k = clamp(((X - f.x) * dx + (Y - f.y) * dy + (Z - z) * dz) / l2, 0, upto + 0.004); if (Math.hypot(f.x + dx * k - X, f.y + dy * k - Y, z + dz * k - Z) < 7) o.trip = 0.02; } }
   // a mine on the floor, a wall or the ceiling: who comes near, and when it bursts
   mine(o, dt) {
-    if (o.n[2] > 0) o.z = this.level.sectorAt(o.x, o.y).floor; o.t += dt; const M = R.MINE; if (o.trip) { if ((o.trip -= dt) <= 0) { o.gone = true; this.boom(o.x + o.n[0] * 6, o.y + o.n[1] * 6, o.z + o.n[2] * 6, o.n[2] < 0 ? { ...M, radius: M.above } : M, { by: o.by, kind: 'mine' }); } return; } if (o.t < M.arm) return;
+    if (o.n[2] > 0) o.z = this.level.sectorAt(o.x, o.y).floor; o.t += dt; const M = R.MINE; if (o.trip) { if ((o.trip -= dt) <= 0) { o.gone = true; this.boom(o.x + o.n[0] * 6, o.y + o.n[1] * 6, o.z + o.n[2] * 6, o.n[2] < 0 ? { ...M, radius: M.above } : M, { by: o.lit || o.by, kind: 'mine' }); } return; } if (o.t < M.arm) return;
     for (const f of this.fighters) { if (f === o.by || f.dead) continue; const gap = Math.max(0, o.z - f.z - tallOf(f), f.z - o.z); if (gap > (o.n[2] < 0 ? M.high : 40)) continue; const d = Math.hypot(f.x - o.x, f.y - o.y); if ((d < M.under && gap < 12) || (d < M.near && f.speed > 8 && f.gait !== 'crouch' && this.level.sees({ x: o.x + o.n[0] * 6, y: o.y + o.n[1] * 6, z: o.z + (o.n[2] > 0 ? 12 : o.n[2] * 6) }, { x: f.x, y: f.y, z: f.z + 20 }))) { o.trip = M.wait; this.noise(o.x, o.y, o.z, 420, 'click', null, o.by); return; } }
   }
   hurt(f, o, r, at, w) {
@@ -201,7 +204,7 @@ export class Sim {
   }
   boom(x, y, z, w, b) {      // hurts everybody it can see, the one who fired too; crouching does not help
     this.tell({ t: 'boom', x, y, z }); this.noise(x, y, z, R.LOUD.boom, 'boom', null, b.by);
-    for (const o of this.lures) if (o.kind === 'mine' && !o.trip && !o.gone && Math.hypot(o.x - x, o.y - y, o.z - z) < w.radius * 0.8) o.trip = 0.12;
+    for (const o of this.lures) if (o.kind === 'mine' && !o.trip && !o.gone && Math.hypot(o.x - x, o.y - y, o.z - z) < w.radius * 0.8) { o.trip = 0.12; o.lit = b.by; }       // (set off by another blast: that counts for whoever began it)
     for (const o of this.fighters) {
       if (o.dead) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: o.z + t * 0.9 }))) continue;
       const k = w.blast * (1 - d / w.radius), l = R.strike(o, Math.random() < 0.5 ? 'legL' : 'legR', k * 0.35, { blast: true }), r = o.dead ? l : R.strike(o, 'body', k * 0.8, { blast: true }); if (l?.wounded && !r.killed) r.wounded = true, r.zone = l.zone; this.hurt(b.by, o, r, { x: o.x, y: o.y, z: mid }, b.kind);
@@ -214,10 +217,8 @@ export class Sim {
       if (o.kind === 'mine' && o.rest) { this.mine(o, dt); continue; }
       if (o.kind === 'grenade') { o.t += dt; const h = o.t > 0.05 && !o.rest && this.body(o.by, o.x, o.y, o.z, o.vx * dt, o.vy * dt, o.vz * dt, 1, false); if (h || o.t >= R.GRENADE.fuse) { o.gone = true; this.boom(o.x, o.y, o.z + 6, R.GRENADE, { by: o.by, kind: 'grenade' }); continue; } if (o.rest) continue; }
       if (o.rest) { o.t += dt; if (o.rattles < 5 && o.t > 0.9 + o.rattles * 1.1) { o.rattles++; this.noise(o.x, o.y, o.z, R.LOUD.lure, 'lure', null, o.by); } continue; }
-      o.vz -= 700 * dt; const c = this.level.cast(o.x, o.y, o.z, o.x + o.vx * dt, o.y + o.vy * dt, o.z + o.vz * dt);
-      if (!c.what) { o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; continue; } if (o.kind === 'mine') { this.stick(o, c); continue; }
-      if (c.what === 'wall' && c.line) { const nx = c.line.dy / c.line.len, ny = -c.line.dx / c.line.len, k = 2 * (o.vx * nx + o.vy * ny); o.vx = (o.vx - k * nx) * 0.45; o.vy = (o.vy - k * ny) * 0.45; }
-      else { o.vz *= -0.35; o.vx *= 0.5; o.vy *= 0.5; }
+      const c = glide(this.level, o, dt); if (!c) continue; if (o.kind === 'mine') { this.stick(o, c); continue; }
+      bounce(o, c);
       this.noise(o.x, o.y, o.z, 250, 'tink', null, o.by);
       if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = this.level.sectorAt(o.x, o.y).floor; o.rest = true; if (!o.kind) o.t = 0; o.rattles = 0; }
     }
