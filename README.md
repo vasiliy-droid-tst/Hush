@@ -1,7 +1,7 @@
 # Hush (working title)
 
 A slow, careful hunt in Doom's kind of places: light and noise matter more than speed. Runs in the browser, on PC and phone.
-Play it: https://vasiliy-droid-tst.github.io/hush/ (or on your own computer: `./play.sh`, then http://localhost:8600)
+Play it: https://vasiliy-droid-tst.github.io/Hush/ (or on your own computer: `./play.sh`, then http://localhost:8600)
 
 **So far:** one level (Freedoom 2, MAP02), alone against the computer's hunters or online with friends.
 
