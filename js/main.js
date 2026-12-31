@@ -23,7 +23,22 @@ const lying = () => sim.lures.map(o => ({ mesh: view.mesh(o.kind || 'lure', () =
 const TRAIL = { speed: 9000, stay: 0.9 };
 function trace(e) {
   const yaw = Math.atan2(e.ty - e.y, e.tx - e.x), own = e.f === me, side = own ? ({ left: 5, middle: 0, hidden: 0 }[held.side] ?? -5) * (1 - 0.6 * me.aim) : -3, on = own ? 40 : 20, a = [e.x + Math.cos(yaw) * on - Math.sin(yaw) * side, e.y + Math.sin(yaw) * on + Math.cos(yaw) * side, e.z - (own ? 5 : 6)], v = sub3([e.tx, e.ty, e.tz], a), l = Math.hypot(...v); if (l < 24 || Math.hypot(e.tx - e.x, e.ty - e.y) < on + 8) return;
-  traces.push({ a, v, l, w: e.w, t: 0 }); if (traces.length > 60) traces.shift();
+  traces.push({ a, v, l, w: e.w, t: 0, f: e.f, to: [e.tx, e.ty, e.tz], fresh: true }); if (traces.length > 60) traces.shift();
+}
+// where the muzzles are that you see. Your own weapon is drawn with a lens of its own: `mine(d)` is the place in the hall, d in front of your eye, that lies
+// behind its muzzle in the picture. Shots start there, so that they leave the barrel (the rules do not change: they hit where the cross is)
+let mine = null; const muzzles = new WeakMap(), flown = new Map(), muzzle = f => f === me ? mine?.(40) : f && muzzles.get(f);
+function leave() {
+  for (const o of traces) if (o.fresh) { o.fresh = false; const m = muzzle(o.f); if (!m) continue; const v = sub3(o.to, m), l = Math.hypot(...v); if (l > 12 && v[0] * o.v[0] + v[1] * o.v[1] + v[2] * o.v[2] > 0) Object.assign(o, { a: m, v, l }); }
+}
+// a rocket or a glowing ball: it leaves the muzzle too and comes onto its true path bit by bit, until where it will hit
+function shown(o) {
+  let b = flown.get(o.id); if (!b) {
+    if (flown.size > 60) for (const id of flown.keys()) if (!sim.bolts.some(q => q.id === id)) flown.delete(id);
+    const r = Math.hypot(o.vx, o.vy, o.vz) || 1, u = [o.vx / r, o.vy / r, o.vz / r], s = [o.x - o.vx * o.t, o.y - o.vy * o.t, o.z - o.vz * o.t], m = muzzle(o.by); b = { u, s, d: 0, far: 1, off: [0, 0, 0] };
+    if (m) { const w = sub3(m, s), d = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], c = level.cast(...s, s[0] + u[0] * 2600, s[1] + u[1] * 2600, s[2] + u[2] * 2600); b.d = d; b.off = w.map((n, i) => n - u[i] * d); b.far = Math.max(d + 60, Math.min(1, c.t ?? 1) * 2600); } flown.set(o.id, b);
+  }
+  const d = (o.x - b.s[0]) * b.u[0] + (o.y - b.s[1]) * b.u[1] + (o.z - b.s[2]) * b.u[2], k = Math.max(0, Math.min(1, 1 - (d - b.d) / (b.far - b.d))); return { ...o, x: o.x + b.off[0] * k, y: o.y + b.off[1] * k, z: o.z + b.off[2] * k };
 }
 // as seen from P: pieces, each as thick as its distance asks for, so that a far trail does not vanish
 function trails(P) {
@@ -235,6 +250,7 @@ function robot(f, dt) {
   const b = f.busy, light = sim.lightAt(f), glow = f.dead ? Math.max(0, 1 - f.deadT) * (Math.sin(now * 60) > 0 ? 1 : 0.2) : 1 - 0.7 * f.low;
   const p = robotPose({ x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.dead ? 0 : f.pitch, low: f.low, phase: f.phase, go: m.go, run: m.run, way: m.way, weapon: f.weapon, ready: m.ready, aim: f.aim, kick: m.kick, hurt: f.pain > 0 ? f.pain * 4 : 0, s: m.s, turn: m.turn, cut: m.s < 0.15, ...shotOf(f), swap: b?.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : 0, dead: f.dead ? f.deadT : -1, fall: (f.hitFrom ?? f.yaw) + Math.PI, limp: [f.wounds.legR >= R.WOUND, f.wounds.legL >= R.WOUND], ground: (x, y) => level.sectorAt(x, y).floor });
   if (f.lean > 0.02 && !f.dead) { const h = 0.8 * tallOf(f), sx = (f.lx || 0) * f.lean / h, sy = (f.ly || 0) * f.lean / h; for (const l of [p.body, p.gun || []]) for (const j of l) for (let i = 0; i < 16; i += 4) { const z = j[i + 2] - (i === 12 ? f.z : 0); j[i] += sx * z; j[i + 1] += sy * z; } }       // (leaning out: tilted from the feet, as sim.js says with `bent`)
+  if (p.gun && M.HELD[f.weapon].mz) muzzles.set(f, at(p.gun[0], M.HELD[f.weapon].mz[0], 0, M.HELD[f.weapon].mz[1]));
   const c = f.color ?? 1, out = [{ mesh: slender(c) ? view.mesh('scout' + c, () => M.scout(PAINT[c])) : view.mesh('robot' + c, () => M.robot(PAINT[c])), joints: p.body, light, glow }]; if (p.gun) out.push({ mesh: view.mesh(f.weapon, () => M.gun(f.weapon)), joints: p.gun, light, glow: f.weapon === 'plasma' && f.mag.plasma < 1 ? 0.1 : 1 }, ...parts(f, f.weapon, p.gun, light)); if (p.gun && R.beam(f) && f.gait !== 'run') laser(f, at(p.gun[0], M.HELD[f.weapon].mz[0], 0, M.FITS.laser[f.weapon][1]), out); return out;
 }
 let now = 0;
@@ -258,6 +274,7 @@ function hand(dt, cam) {
   m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' || w === 'smg' ? 12 : w === 'rifle' ? 8 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0))), keep = lens(up) * Math.max(1, innerWidth / innerHeight) / (view.wide || 1);       // (keep: the hand has a lens of its own; so much more must the gun turn to stay with the cross)
   sway[0] += (Math.max(-1.2, Math.min(1.2, (input.eyeYaw - sway[2]) * 14)) - sway[0]) * Math.min(1, dt * 9); sway[1] += (Math.max(-0.8, Math.min(0.8, (input.eyePitch - sway[3]) * 10)) - sway[1]) * Math.min(1, dt * 9); sway[2] = input.eyeYaw; sway[3] = input.eyePitch;
   const p = firstPerson(w, C, { to: [input.free.x * keep, input.free.y * keep], side: { left: -1, middle: 0 }[held.side] ?? 1, small: held.small ? 1 : 0, tall: high(), up, lift, sprint: run, own: placing ? blend(placing.all, w, up, run) : null, load: placing?.all[w]?.reload, full: held.kind !== 'old', bx: Math.sin(a) * 0.55 * g - sway[0], bz: -Math.abs(Math.cos(a)) * 0.5 * g + Math.sin(now * 1.6) * 0.07 + sway[1], kick: m.kick, s: shotT, turn: m.turn, cut: shotT < 0.15, ...shotOf(me), ...(ed ? { q: ed.loading, mag: ed.loading < 0 ? R.WEAPONS[w].mag : 0 } : {}) }), light = Math.max(ed ? 170 : 0, Math.min(255, sim.lightAt(me) + 14));
+  { const z = M.HELD[w].mz; mine = null; if (p.gun && z && held.side !== 'hidden') { const q = at(p.gun[0], z[0], 0, z[1]), d = sub3(q, [C[12], C[13], C[14]]), [X, Y, Z] = [0, 4, 8].map(i => d[0] * C[i] + d[1] * C[i + 1] + d[2] * C[i + 2]); if (X > 1) mine = far => at(C, far, Y / X / keep * far, Z / X / keep * far); } }
   const list = (held.side === 'hidden' && !ed) || (!held.hands && p.gun) ? [] : [{ mesh: held.kind !== 'old' ? view.mesh(held.kind + (me.color || 0) + w, () => M.arms(PAINT[me.color || 0], held.kind, grasp(w))) : slender(me.color || 0) ? view.mesh('scoutArms' + (me.color || 0), () => M.scoutArms(PAINT[me.color || 0])) : view.mesh('arms' + (me.color || 0), () => M.arms(PAINT[me.color || 0])), joints: p.arms, light }]; if (p.gun && (ed || held.side !== 'hidden')) list.push(...parts(me, w, p.gun, light),{ mesh: view.mesh(w, () => M.gun(w)), joints: p.gun, light, glow: R.WEAPONS[w].mag && !ed ? 0.12 + 0.88 * Math.min(1, me.mag[w] / R.WEAPONS[w].mag) ** 0.7 : 1 }); return { list, lens: lens(up) };
 }
 const lens = up => 0.577 - 0.1 * up + 0.1 * high();
@@ -280,15 +297,15 @@ function draw(dt) {
   const k = own ? me.lean : 0, P = own ? me.peekAt || me : w, off = own && guest ? guest.off : [0, 0], limp = R.hurtLegs(me) && me.speed > 20 ? Math.sin(me.phase * Math.PI * 2) * 0.02 : 0, side = k > 0.01 ? Math.sign((P.x - me.x) * Math.sin(me.yaw) - (P.y - me.y) * Math.cos(me.yaw)) : 0, wide = Math.PI / 2 * 1.02;
   view.flash.fill(0); let n = 0; const glow = (x, y, z, k, c) => { if (n < 8 && k > 0) { view.flash.set([x, y, z, k], n * 4); view.tint.set(c, n * 3); n++; } };
   for (const o of glows) { o.t -= dt; glow(o.x, o.y, o.z, o.k * o.t / o.all, o.c); } glows = glows.filter(o => o.t > 0).slice(-5); for (const f of sim.fighters) if (f.flash > 0) glow(bent(f, 0.7).x + Math.cos(f.yaw) * 26, bent(f, 0.7).y + Math.sin(f.yaw) * 26, eyeOf(f) - 4, 1.1 * f.flash / 0.12, f.weapon === 'plasma' ? BLUE : FIRE);
-  for (const b of [...sim.bolts].reverse()) { glow(b.x, b.y, b.z, b.kind === 'plasma' ? 0.55 : 0.8, b.kind === 'plasma' ? BLUE : FIRE); if (b.kind === 'rocket' && (b.smoke = (b.smoke || 0) - dt) <= 0) { b.smoke = 0.05; puff('PUFF', 'BCD', b); } } shake = Math.max(0, shake - dt * 1.6);
+  for (const b of [...sim.bolts].reverse()) { glow(b.x, b.y, b.z, b.kind === 'plasma' ? 0.55 : 0.8, b.kind === 'plasma' ? BLUE : FIRE); if (b.kind === 'rocket' && (b.smoke = (b.smoke || 0) - dt) <= 0) { b.smoke = 0.05; puff('PUFF', 'BCD', shown(b)); } } shake = Math.max(0, shake - dt * 1.6);
   for (const o of traces) o.t += dt; traces = traces.filter(o => o.t < TRAIL.stay); for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < o.each * o.seq.length); for (const o of bits) { o.t += dt; o.vz -= 420 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; } bits = bits.filter(o => o.t < o.all);
   for (const f of sim.fighters) if (!f.dead && f !== me && f.hp < 45 && Math.random() < dt * 2.5) sparks(f.x, f.y, f.z + 20 + Math.random() * 20, 3, 60);       // a badly hurt robot sparks now and then
   const cam = { x: w.x + off[0] + (P.x - w.x) * k, y: w.y + off[1] + (P.y - w.y) * k, z: camZ + Math.sin(performance.now() / 19) * shake * 5, yaw: play && own ? input.eyeYaw : w.yaw, pitch: play && own && !me.dead ? input.eyePitch : w.pitch * (w.dead ? 0 : 1), roll: own && me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.12 * k) * (1 - (1 - (R.WEAPONS[placing?.on ? placing.w : w.weapon].zoom || 1)) * (placing?.on ? placing.up : w.aim)) };
   input.k = (1 - 0.1 * k) * (1 - 0.45 * me.aim); const solid = []; for (const f of sim.fighters) if (f !== w) { const l = robot(f, dt); if (own && me.sight && !f.dead && R.madeOut(f, Math.max(sim.lightAt(f), me.night ? 170 : 0), Math.hypot(f.x - me.x, f.y - me.y) * R.dizzy(me, wrap(Math.atan2(f.y - me.y, f.x - me.x) - input.eyeYaw)))) l[0].pink = true; solid.push(...l); } view.sight = own && me.sight && !me.dead ? 1 : 0; if (own && !me.dead && play && R.beam(me) && me.gait !== 'run') laser(me, null, solid);
   // night vision, and how much a bright room or a shot dazzles it
   { const on = own && me.night && !me.dead; view.night = on ? 1 : 0; if (on !== draw.night) { draw.night = on; $('night').classList.toggle('on', on); } }
-  solid.push(...lying()); for (const o of sim.bolts) if (o.kind === 'rocket' && o.t > 0.03) solid.push({ mesh: view.mesh('missile', () => M.thing('missile')), joints: [all(tr(o.x, o.y, o.z), rz(o.yaw), ry(-Math.atan2(o.vz, Math.hypot(o.vx, o.vy))), rx(o.t * 9))], light: level.sectorAt(o.x, o.y).light });
-  solid.push(...trails(cam)); view.draw(cam, dt, { solid, blood: sim.blood, fx, bits, bolts: sim.bolts, hand: placing?.on ? hand(dt, cam) : me.dead || !play ? null : hand(dt, cam) }); if (play) hud(dt);
+  solid.push(...lying()); const balls = sim.bolts.map(shown), own1 = placing?.on ? hand(dt, cam) : me.dead || !play ? null : hand(dt, cam); leave(); for (const o of balls) if (o.kind === 'rocket' && o.t > 0.03) solid.push({ mesh: view.mesh('missile', () => M.thing('missile')), joints: [all(tr(o.x, o.y, o.z), rz(o.yaw), ry(-Math.atan2(o.vz, Math.hypot(o.vx, o.vy))), rx(o.t * 9))], light: level.sectorAt(o.x, o.y).light });
+  solid.push(...trails(cam)); view.draw(cam, dt, { solid, blood: sim.blood, fx, bits, bolts: balls, hand: own1 }); if (play) hud(dt);
 }
 const needs = f => { const w = R.WEAPONS[f.weapon]; return !!w.mag && f[w.ammo] > 0 && f.mag[f.weapon] <= Math.max(w.mag > 1 ? 1 : 0, R.magOf(f, f.weapon) * 0.25); };
 // what is in the gun / what is spare, and the spare magazines as small bars (shells and rockets one by one). Red = nearly empty
