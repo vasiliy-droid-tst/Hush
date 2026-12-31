@@ -5,11 +5,16 @@
 
 The AI's key stays here: it is added on the way and never sent to the page. Only the two things the game needs
 are passed on (the list of models, and short chat answers), and only for the game's own page.
-Only this computer may ask the AI, unless --share is given: then every device that can open the page may."""
+Only this computer may ask the AI, unless --share is given: then every device that can open the page may.
+
+The button "Save all to the game" (Place my weapons) writes data/places.json; every device that can open the
+page may press it. Only plain numbers get through, and the positions before are kept in data/places.old.json."""
 import argparse
 import http.client
 import json
+import math
 import os
+import re
 import threading
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +31,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AI = urllib.parse.urlsplit(o.ai)
 JOURNAL = os.path.abspath(o.journal or os.path.join(ROOT, "qwen-journal.md"))
 ONE = threading.Lock()          # one question at a time
+PLACES = os.path.join(ROOT, "data", "places.json")
+SAVE = threading.Lock()
+
+
+def places(d):          # what the page sends, reduced to weapon -> moment -> six numbers; the page checks the limits again
+    out = {}
+    for w, m in list(d.items())[:40]:
+        if not re.fullmatch(r"[a-z]{1,12}", w):
+            raise ValueError(w)
+        for k in ("walk", "aim", "run", "reload"):
+            if k in m:
+                v = [float(x) for x in m[k]]
+                if len(v) != 6 or not all(math.isfinite(x) and abs(x) <= 30 for x in v):
+                    raise ValueError(k)
+                out.setdefault(w, {})[k] = [round(x, 3) for x in v]
+    return out
 
 
 class H(SimpleHTTPRequestHandler):
@@ -86,7 +107,23 @@ class H(SimpleHTTPRequestHandler):
         except OSError:
             return self.answer(500, {"error": "the journal cannot be written"})
 
+    def save_places(self, d):
+        text = "{" + ",".join("\n" + json.dumps(w) + ": " + json.dumps(m) for w, m in places(d).items()) + "\n}\n"
+        try:
+            with SAVE:
+                if os.path.exists(PLACES):
+                    with open(PLACES, "rb") as f, open(PLACES.replace(".json", ".old.json"), "wb") as g:
+                        g.write(f.read())
+                with open(PLACES + ".new", "w", encoding="utf-8") as f:
+                    f.write(text)
+                os.replace(PLACES + ".new", PLACES)
+            return self.answer(200, {"ok": True})
+        except OSError:
+            return self.answer(500, {"error": "the positions cannot be written"})
+
     def do_GET(self):
+        if self.path == "/save/places":
+            return self.answer(200, {"ok": True})
         if self.path == "/ai/v1/journal":
             return self.journal() if self.may_ask() else self.answer(403, {"error": "not allowed"})
         if self.path == "/ai/v1/models":
@@ -99,11 +136,14 @@ class H(SimpleHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         origin = urllib.parse.urlsplit(self.headers.get("Origin") or "").netloc
-        if not self.may_ask() or self.path not in ("/ai/v1/chat/completions", "/ai/v1/journal") or not 0 < n < 60000 or origin != self.headers.get("Host"):
+        place = self.path == "/save/places"
+        if not (place or self.may_ask() and self.path in ("/ai/v1/chat/completions", "/ai/v1/journal")) or not 0 < n < 60000 or origin != self.headers.get("Host"):
             self.close_connection = True
             return self.answer(403, {"error": "not allowed"})
         try:
             d = json.loads(self.rfile.read(n))
+            if place:
+                return self.save_places(d)
             if self.path == "/ai/v1/journal":
                 return self.journal(d["text"]) if isinstance(d.get("text"), str) and len(d["text"]) < 40000 else self.answer(400, {"error": "not understood"})
             d = {k: d[k] for k in ("model", "messages", "temperature", "response_format", "chat_template_kwargs") if k in d} | {"max_tokens": min(600, int(d.get("max_tokens") or 400)), "stream": False}

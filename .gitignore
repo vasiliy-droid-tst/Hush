@@ -1,3 +1,4 @@
 freedoom/
 __pycache__/
 qwen-journal.md*
+data/places.old.json
