@@ -190,13 +190,15 @@ export class Bot {
   }
 
   // ---- walking a planned way
-  plan(x, y, z) { const p = this.sim.nav.path(this.f.x, this.f.y, x, y, this.f.z, z); this.path = p; this.at = 0; this.stuck = 0; this.mark = [this.f.x, this.f.y]; return !!p; }
+  plan(x, y, z) { const p = this.sim.nav.path(this.f.x, this.f.y, x, y, this.f.z, z); if (p && this.sim.level.three) this.aboard(p); this.path = p; this.at = 0; this.stuck = 0; this.mark = [this.f.x, this.f.y]; return !!p; }
+  // (levels with floors above floors: well onto a lift, not only with the rim of the feet)
+  aboard(p) { const L = this.sim.level, m = 24; for (const q of p) { const s = L.sectorAt(...q); if (!s.lift) continue; q[0] = clamp(q[0], Math.min(s.x0 + m, s.mid.x), Math.max(s.x1 - m, s.mid.x)); q[1] = clamp(q[1], Math.min(s.y0 + m, s.mid.y), Math.max(s.y1 - m, s.mid.y)); } }
   follow(c, dt) {
     const S = this.sim, f = this.f, L = S.level, P = this.path;
-    const high = p => p[2] !== undefined && f.z - p[2] > 30;       // (still above it: over the edge first)
+    const high = p => p[2] !== undefined && (!L.three ? f.z - p[2] > 30 : L.sectorAt(...p).lift ? Math.abs(f.z - p[2]) > 30 && !L.sectorAt(f.x, f.y, f.z).lift : f.z - p[2] > 30 || p[2] - f.z > (Math.hypot(p[0] - f.x, p[1] - f.y) > 6 ? 13 : 40));       // (still above it: over the edge first)
     while (this.at < P.length && Math.hypot(P[this.at][0] - f.x, P[this.at][1] - f.y) < 15 && !high(P[this.at])) this.at++;
     if (this.at >= P.length) return true;
-    if ((this.cut = (this.cut || 0) - dt) <= 0) { this.cut = 0.25; for (let i = Math.min(P.length - 1, this.at + 9); i > this.at; i--) if (S.nav.straight(f, ...P[i])) { this.at = i; break; } }
+    if ((this.cut = (this.cut || 0) - dt) <= 0 && !(L.three && f.z - P[this.at][2] > 30)) { this.cut = 0.25; for (let i = Math.min(P.length - 1, this.at + 9); i > this.at; i--) if (S.nav.straight(f, ...P[i])) { this.at = i; break; } }
     const [x, y] = P[this.at]; if (Math.hypot(x - f.x, y - f.y) > 8 || this.wayWas === undefined) this.wayWas = Math.atan2(y - f.y, x - f.x); this.dir = this.wayWas; this.gas = 1;
     // looks where it goes, a little ahead, and now and then to the side
     const q = P[Math.min(P.length - 1, this.at + 2)]; this.look = Math.atan2(q[1] - f.y, q[0] - f.x) + (this.state === 'patrol' ? Math.sin(S.t * 0.9 + f.id) * 0.45 : 0);
@@ -207,7 +209,7 @@ export class Bot {
       let s = L.sectorAt(...P[i]); const d = Math.hypot(P[i][0] - f.x, P[i][1] - f.y); if (d > 85) break;
       if (!s.door && i === this.at) s = S.nav.between(f.x, f.y, ...P[i]).door || s;       // (a door thinner than the squares of the net)
       if (s.door && s.ceil - s.floor < TALL && L.sectorAt(f.x, f.y, f.z) !== s) { const l = s.lines.filter(l => l.back === s).sort((a, b) => dist(a, f) - dist(b, f))[0]; if (dist(l, f) > 60) break; this.held = true; if (dist(l, f) < 30) this.gas = 0; this.look = Math.atan2(clampOn(l, f)[1] - f.y, clampOn(l, f)[0] - f.x); if (this.press <= 0 && (!s.mover || s.mover.dir < 0)) { this.press = 0.6; this.mine = S.t; L.moveDoor(s, f.low > 0.5); } break; }
-      if (s.lift && s.floor - f.z > 24) { this.held = true; this.gas = 0; if (!s.mover && this.press <= 0) { this.press = 1; this.mine = S.t; L.callLift(s); } break; }
+      if (s.lift && s.floor - f.z > 24 && (!L.three || s.floor > s.floor0 + 4)) { this.held = true; this.gas = 0; if (!s.mover && this.press <= 0) { this.press = 1; this.mine = S.t; L.callLift(s); } break; }
       if (s.lift && s.mover?.dir > 0) { this.held = true; this.gas = 0; break; }
       if (!s.lift && s.floor - f.z > 24 && L.sectorAt(f.x, f.y, f.z).lift) { this.held = true; this.gas = 0; const m = L.sectorAt(f.x, f.y, f.z); if (!m.mover && m.floor < s.floor - 24) L.callLift(m); break; }
     }

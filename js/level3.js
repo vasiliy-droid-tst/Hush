@@ -16,7 +16,7 @@ export class Level3 {
       const o = { n, d: dot(n, P[0]), e, P, x0, x1, y0, y1, z0, z1, what: s.tex === 'sky' ? 'sky' : n[2] >= WALK ? 'floor' : n[2] <= -WALK ? 'ceil' : 'wall', sky: s.tex === 'sky', stops: n[2] < WALK, mark: 0, room: null };
       if (h > 0.01) { const len = 32, dx = -n[1] / h * len, dy = n[0] / h * len; o.line = { x1: mid[0] - dx / 2, y1: mid[1] - dy / 2, x2: mid[0] + dx / 2, y2: mid[1] + dy / 2, dx, dy, len, front: null, back: null, sp: 0, flags: 1 }; } return o;
     };
-    this.polys = []; for (const s of d.surfs) if (!(s.flags & 8)) for (const p of s.polys) this.polys.push(piece(s, p));
+    this.polys = []; for (const s of d.surfs) if (!(s.flags & 8)) s.polys.forEach((p, i) => { const o = piece(s, p); o.hot = !!s.hot?.[i]; this.polys.push(o); }); this.gates = d.gates || [];       // (hot: the ground under lava, slime and the like burns)
     const all = this.polys, lo = k => Math.min(...all.map(p => p[k])), hi = k => Math.max(...all.map(p => p[k])); this.x0 = lo('x0'); this.x1 = hi('x1'); this.y0 = lo('y0'); this.y1 = hi('y1'); this.z0 = lo('z0'); this.z1 = hi('z1'); this.now = 0;
     this.gw = Math.floor((this.x1 - this.x0) / G) + 1; this.gh = Math.floor((this.y1 - this.y0) / G) + 1; const net = m => { const g = Array.from({ length: this.gw * this.gh }, () => []); for (const p of all) for (let y = this.gy(p.y0 - m); y <= this.gy(p.y1 + m); y++) for (let x = this.gx(p.x0 - m); x <= this.gx(p.x1 + m); x++) g[y * this.gw + x].push(p); return g; }; this.rays = net(0.1); this.grid = net(24);
     // lifts: they rest at the bottom, go up when somebody steps on them, and come down again
@@ -47,6 +47,9 @@ export class Level3 {
   }
   // in the open, or inside a wall?
   inAir(x, y, z) { let best = -1e9, up = false; if (x < this.x0 || x > this.x1 || y < this.y0 || y > this.y1) return false; for (const p of this.rays[this.gy(y) * this.gw + this.gx(x)]) { const n = p.n; if (Math.abs(n[2]) < 0.02 || p.z0 > z || p.z1 <= best) continue; const h = (p.d - n[0] * x - n[1] * y) / n[2]; if (h > best && h <= z && holds(p, x, y, h)) { best = h; up = n[2] > 0; } } return up; }
+  // does the ground burn there? And the teleporter somebody walks into, or null
+  hot(x, y, z) { const h = this.below(x, y, this.height(z) + 8); return z < h + 2 && !!this.found?.hot; }
+  gate(o) { for (const g of this.gates) if (Math.hypot(o.x - g.at[0], o.y - g.at[1]) < 30 && Math.abs(o.z + 28 - g.at[2]) < 45) return g; return null; }
   sectorAt(x, y, z) {
     z = this.height(z); for (const s of this.sectors) if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1 && (Math.abs(z - s.floor) < 9 || Math.abs(z - s.floor0) < 9)) return s;      // (asked for at the bottom while it is up: still the lift)
     const f = this.below(x, y, z + 8), s = this.found; if (s?.lift === true) return s; const floor = f < -1e8 ? this.z0 : f; return new Room(this, x, y, floor, Math.min(this.z1, this.above(x, y, Math.max(z, floor + 1))));
@@ -83,7 +86,8 @@ export class Level3 {
       let x = o.x + dx / n, y = o.y + dy / n;
       for (let k = 0; k < 4; k++) { const t = this.touch(x, y, o.z, tall, r); if (!t) break; hit = true; if (!t.n[0] && !t.n[1]) { x = o.x; y = o.y; break; } x += t.n[0] * t.deep; y += t.n[1] * t.deep; if (k === 3) { x = o.x; y = o.y; } }
       if (this.crosses(o.x, o.y, x, y, o.z, tall)) return true; if (this.below(x, y, o.z + STEP) < -1e8) return true;      // (never out of the world)
-      o.x = x; o.y = y; const g = this.ground(x, y, o.z, r); if (g > o.z) o.z = g;
+      const g = this.ground(x, y, o.z, r); if (g > o.z + 0.01 && this.above(x, y, g + 1) - g < tall && this.above(o.x, o.y, o.z + 1) - o.z >= tall - 1) return true;      // (no room for the head further up)
+      o.x = x; o.y = y; if (g > o.z) o.z = g;
     }
     return hit;
   }
@@ -101,7 +105,7 @@ export class Level3 {
       // somebody under it when it comes down: it pushes them out of the shaft and waits so long
       if (m.dir < 0) { let wait = false; for (const b of bodies) if (this.over(s, b) && b.z < s.floor - 8 && b.z + b.tall > s.floor - s.thick - 6) { wait = true; this.move(b, s.out[0] * 90 * dt, s.out[1] * 90 * dt, Math.min(b.tall, 40)); } if (wait) continue; }
       s.floor += m.dir * m.speed * dt; if (m.dir > 0 && s.floor >= s.upTo) { s.floor = s.upTo; m.dir = 0; m.wait = s.wait; } if (m.dir < 0 && s.floor <= s.floor0) { s.floor = s.floor0; s.mover = null; this.on?.({ t: 'liftstop', sec: s }); }
-      for (const b of bodies) if (b.x > s.x0 - 8 && b.x < s.x1 + 8 && b.y > s.y0 - 8 && b.y < s.y1 + 8 && Math.abs(b.z - was) < 4) b.z = s.floor;
+      for (const b of bodies) if (b.x > s.x0 - 8 && b.x < s.x1 + 8 && b.y > s.y0 - 8 && b.y < s.y1 + 8 && Math.abs(b.z - was) < 4) { b.z = s.floor; const t = m.dir > 0 && this.touch(b.x, b.y, b.z, b.tall, RADIUS); if (t) { b.x += t.n[0] * t.deep; b.y += t.n[1] * t.deep; } }      // (a shaft that gets narrower: away from the wall)
     }
   }
 

@@ -48,7 +48,7 @@ export const MAPS = [
   { id: 'dm31', lump: 'MAP31', plain: true, name: 'The brick alleys', about: 'Narrow brick lanes, dark corners, low roofs. Middle-sized: 2 to 6.' },
   { id: 'dm32', lump: 'MAP32', plain: true, name: 'The star', about: 'Four arms round a stone square, moonlit. Large and open: 3 to 8.' },
 ];
-// maps that lie only on this PC and are never passed on (data/private, which git ignores): there or not there
+// maps that stay on this PC and the home network (data/private, which git ignores): there or not there
 export async function ownMaps() { try { const r = await fetch('data/private/maps.json', { cache: 'no-cache' }); if (r.ok) for (const m of await r.json()) if (!MAPS.some(q => q.id === m.id)) MAPS.push({ ...m, private: true }); } catch {} }
 export const mapOf = id => MAPS.find(m => m.id === id) || MAPS[0];
 export async function fetchMap(id) {

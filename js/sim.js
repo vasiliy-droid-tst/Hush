@@ -24,7 +24,7 @@ export class Sim {
   // the acid pits of this map: burning ground with no way back to where the fight is (nav.home)
   get acid() { if (this.pits) return this.pits; const N = this.nav, L = this.level, on = new Set(); for (const i of N.places) if (i < N.N) on.add(L.sectorAt(...N.at(i))); return this.pits = new Set(L.sectors.filter(s => R.ACID.kinds.includes(s.sp & 31) && !on.has(s))); }
   burn(f, dt) {
-    if (this.guest || f.dead || !this.acid.size) return; const s = this.level.sectorAt(f.x, f.y, f.z); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; }
+    if (this.guest || f.dead) return; if (this.level.three) { if ((f.pitT = (f.pitT || 0) - dt) <= 0) { f.pitT = 0.5; f.pit = f.vz || !this.nav.lost(f.x, f.y, f.z) ? 0 : (f.pit || 0) + 0.5; } if (!this.level.hot(f.x, f.y, f.z) && !(f.pit > 8)) { /* (after eight seconds in a pit without a way out it burns too, or the round would never end) */ f.burnT = 0.1; return; } } else { if (!this.acid.size) return; const s = this.level.sectorAt(f.x, f.y, f.z); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; } }
     if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', R.ACID.dmg, { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
   }
   on(fn) { this.listeners.push(fn); }
@@ -149,6 +149,8 @@ export class Sim {
     const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
   }
   teleport(f, px, py) {
+    // (level3.js: a place to walk into; who has just come out of one has to leave it first)
+    if (this.level.gates?.length) { const L = this.level, g = L.gate(f); if (!g) f.gated = false; else if (!f.gated) { const [x, y, z, a] = g.to, t = { x: f.x, y: f.y, z: f.z }; f.x = x; f.y = y; f.z = L.under(x, y, z); f.yaw = a * Math.PI / 180; f.vx = f.vy = f.vz = 0; f.gated = true; this.tell({ t: 'tele', f, x, y, z: f.z }); this.noise(t.x, t.y, t.z, R.LOUD.tele, 'tele', f); this.noise(x, y, f.z, R.LOUD.tele, 'tele', f); } }
     for (const { l, to } of this.tele) { const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (f.x - l.x1) * l.dy - (f.y - l.y1) * l.dx; if (a > 0 === b > 0) continue; const q = ((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len; if (q < 0 || q > 1) continue;
       f.x = to.x; f.y = to.y; f.z = this.level.sectorAt(to.x, to.y).floor; f.yaw = to.a * Math.PI / 180; f.vx = f.vy = 0; this.tell({ t: 'tele', f, x: f.x, y: f.y, z: f.z }); this.noise(f.x, f.y, f.z, R.LOUD.tele, 'tele', f); return; }
   }

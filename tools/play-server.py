@@ -11,7 +11,6 @@ The button "Save all to the game" (Place my weapons) writes data/places.json. On
 this computer (http://localhost:PORT/), or on a device opened once with http://…/#designer=KEY, the KEY being in
 designer-key.txt (made at the first start, never served, not in git). Only plain numbers get through, and the positions before are kept in data/places.old.json."""
 import ipaddress
-import http.cookies
 import argparse
 import hmac
 import http.client
@@ -20,6 +19,7 @@ import math
 import os
 import re
 import secrets
+import socket
 import threading
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -57,16 +57,7 @@ def designer_key():
 KEY = designer_key()
 
 
-PASS = os.path.join(ROOT, "private-pass.txt")
-
-
-def own_pass():
-    try:
-        with open(PASS, encoding="ascii") as f:
-            k, w = f.read().split()
-        return (k, w) if len(w) >= 8 else ("", "")
-    except (OSError, ValueError):
-        return "", ""
+HOST = socket.gethostname().lower()
 
 
 def places(d):          # what the page sends, reduced to weapon -> moment -> six numbers; the page checks the limits again
@@ -97,44 +88,22 @@ class H(SimpleHTTPRequestHandler):
     def path_ok(self):          # nothing hidden (.git and the like)
         # (the journal is about the player: only the game itself gets it, below)
         parts = [p for p in urllib.parse.unquote(self.path.split("?")[0].split("#")[0]).split("/") if p]
-        if any(p.lower() == "private" for p in parts) and not self.here() and not self.passed():       # (maps that belong to others: never leave this PC)
+        if any(p.lower() == "private" for p in parts) and not self.here() and not self.at_home():       # (maps that belong to others: never leave the home network)
             return False
-        return not any(p.startswith(".") or p.lower().startswith(("qwen-journal", "designer-key", "private-pass")) for p in parts)
+        return not any(p.startswith(".") or p.lower().startswith(("qwen-journal", "designer-key")) for p in parts)
 
     def may_ask(self):
         return o.share or self.client_address[0] == "127.0.0.1"
 
     def here(self):             # a browser on this very PC
-        return self.client_address[0] == "127.0.0.1" and (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("localhost", "127.0.0.1")
+        return self.client_address[0] == "127.0.0.1" and (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("localhost", "127.0.0.1", HOST)
 
-    # one more device of the user's own, on the home network, may see data/private. private-pass.txt: "code <word>" until somebody
-    # has opened /own/<word>; then "pass <long word>", which only that browser knows (tools/pass.sh makes a new code and ends the old pass)
+    # any device on the home network (or this PC): the same first three numbers, and asked for by this PC's own name or number.
+    # What comes through a tunnel or over Tailscale has another name or number, and gets nothing from data/private
     def at_home(self):
-        a = ipaddress.ip_address(self.client_address[0])
-        return a.version == 4 and a.is_private and not a.is_loopback
-
-    def passed(self):
-        kind, word = own_pass()
-        c = http.cookies.SimpleCookie()
-        try:
-            c.load(self.headers.get("Cookie") or "")
-        except http.cookies.CookieError:
-            return False
-        return kind == "pass" and self.at_home() and "own" in c and hmac.compare_digest(c["own"].value.encode("latin-1", "replace"), word.encode())
-
-    def let_in(self, code):
-        with SAVE:
-            kind, word = own_pass()
-            if kind != "code" or not self.at_home() or not hmac.compare_digest(code.encode("latin-1", "replace"), word.encode()):
-                return self.send_error(404)
-            new = secrets.token_urlsafe(32)
-            with open(os.open(PASS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-                f.write("pass " + new)
-        self.send_response(303)
-        self.send_header("Set-Cookie", f"own={new}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")
-        self.send_header("Location", "/")
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        mine, they = self.connection.getsockname()[0], ipaddress.ip_address(self.client_address[0])
+        name = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
+        return they.is_private and they in ipaddress.ip_network(mine + "/24", strict=False) and name in (mine, HOST, HOST + ".local")
 
     def designer(self):
         return self.here() or hmac.compare_digest((self.headers.get("X-Designer") or "").encode("latin-1", "replace"), KEY.encode())
@@ -194,8 +163,6 @@ class H(SimpleHTTPRequestHandler):
             return self.answer(500, {"error": "the positions cannot be written"})
 
     def do_GET(self):
-        if self.path.startswith("/own/"):
-            return self.let_in(self.path[5:])
         if self.path == "/save/places":
             return self.answer(200, {"ok": True}) if self.designer() else self.answer(403, {"error": "only for the designer"})
         if self.path == "/ai/v1/journal":
