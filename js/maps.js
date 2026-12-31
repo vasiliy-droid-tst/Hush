@@ -7,6 +7,11 @@ export const MAPS = [
   { id: 'map06', lump: 'MAP06', name: 'The ravine', about: 'No bridges yet. Banks of earth under the open sky, and dark caves. Middle-sized: 2 to 6.' },
   { id: 'dm23', lump: 'MAP23', name: 'The yard', about: 'Narrow ways round open courts, a gallery round the hall, a lookout in the yard. Small: you meet soon, 2 to 4.' },
   { id: 'e2m2', lump: 'E2M2', name: 'The station', about: 'A few dim rooms close together, and a crossing high over the great hall. The smallest map, best for two or three.' },
+  { id: 'dm28', lump: 'MAP28', name: 'The depot', about: 'A great store full of stacked crates, catwalks high across it, a dark lower store beside it. Large and open: 3 to 8.' },
+  { id: 'dm26', lump: 'MAP26', name: 'The cisterns', about: 'Mossy stone, a long green cistern, halls on three heights and a ramp up through the great room. Middle-sized: 2 to 5.' },
+  { id: 'dm04', lump: 'MAP04', name: 'The bunker', about: 'Wide iron passages round an open court, a gallery between the stairs, a lookout in the court. Middle-sized: 2 to 6.' },
+  { id: 'dm10', lump: 'MAP10', name: 'The canyon', about: 'A bridge over a canyon, a yard with a lookout between two towers, winding ways round it. Middle-sized: 2 to 6.' },
+  { id: 'dm09', lump: 'MAP09', name: 'The outpost', about: 'Two courts under the open sky, a bridge to the high ground, a gallery round the great hall. Middle-sized: 3 to 7.' },
 ];
 export const mapOf = id => MAPS.find(m => m.id === id) || MAPS[0];
 export async function fetchMap(id) {
