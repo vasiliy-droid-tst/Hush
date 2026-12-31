@@ -1,0 +1,146 @@
+// THE numbers of the game: weapons, wounds, stamina, noise and being seen. Change the feel here. (No screen needed.)
+export const MOVE = { walk: 118, run: 250, crouch: 56, eye: 45, eyeLow: 27 };
+export const STAMINA = { max: 100, run: 16, legs: 2, walk: 9, still: 13, crouch: 18, winded: 4, again: 25 };      // a full ring runs for about 6 seconds
+// damage, seconds between shots, magazine, seconds to reload (each: shell by shell), spread (radians), pellets, how far it is heard
+export const WEAPONS = {
+  fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320, draw: 0.5 },      // back: from behind it kills
+  pistol:  { name: 'Coil pistol', recoil: [0.004, 0.02], dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
+  shotgun: { name: 'Scattergun', recoil: [0.012, 0.062], dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
+  // the special ones: each fighter chooses one per life. spare: shots in the pocket for this weapon alone. auto: keeps going while held; fly: a thing that flies, so fast
+  saw:     { name: 'Power cutter', recoil: [0.004, 0.001], special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 60, ammo: 'spare', spare: 60, reload: 2, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Two cells, 6 seconds each.' },
+  double:  { name: 'Twin scattergun', recoil: [0.02, 0.09], special: true, dmg: 17, pellets: 14, every: 0.45, mag: 2, ammo: 'shells', more: { shells: 4 }, reload: 2.6, spread: 0.13, aimed: 0.09, zoom: 0.85, loud: 3600, draw: 1.2, full: 90, weak: 260, least: 0.08, about: 'Two shots that kill even somebody crouching, very close only. Then a long reload. Four more shells.' },
+  chain:   { name: 'Rotary gun', recoil: [0.006, 0.0085], special: true, dmg: 19, every: 0.1, auto: true, mag: 40, ammo: 'spare', spare: 30, reload: 3.4, spin: 0.7, climb: 0.05, spread: 0.05, aimed: 0.026, zoom: 0.8, loud: 2500, draw: 1.3, about: '40 bullets in 4 seconds, 30 more to load. Whirs before it fires and wanders off the longer you hold it.' },
+  rocket:  { name: 'Rocket launcher', recoil: [0.01, 0.055], special: true, dmg: 50, every: 1.2, mag: 1, ammo: 'spare', spare: 2, reload: 2.4, fly: 640, blast: 135, radius: 170, spread: 0.012, aimed: 0.003, zoom: 0.75, loud: 2600, draw: 1.4, about: 'One rocket at a time, two more to load. The blast ignores crouching, and hurts you too if you stand near.' },
+  plasma:  { name: 'Arc rifle', recoil: [0.004, 0.0075], special: true, dmg: 21, every: 0.12, auto: true, mag: 20, ammo: 'spare', spare: 20, reload: 2, fly: 900, spread: 0.028, aimed: 0.01, zoom: 0.75, loud: 1900, draw: 1.1, about: '20 fast glowing shots, 20 more to load. They light up the room, and you.' },
+  // light: how little moving spoils the aim (1: like a rifle, less: easier)
+  smg:     { name: 'Repeater', recoil: [0.0055, 0.0075], special: true, dmg: 13, every: 0.075, auto: true, mag: 25, ammo: 'bullets', reload: 1.5, more: { bullets: 15 }, light: 0.35, climb: 0.025, spread: 0.05, aimed: 0.024, zoom: 0.8, loud: 1700, draw: 0.6, full: 220, weak: 620, least: 0.3, about: 'Small and very fast. Quick to draw, steady while you walk, not as loud as the rest. Weak across a hall. Shares bullets with the pistol; 15 more.' },
+  rifle:   { name: 'Battle rifle', recoil: [0.005, 0.021], special: true, dmg: 25, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.055, lean: -0.004, spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
+  // scope: aimed, you look through it; up: how much longer it takes to bring it to the eye
+  sniper:  { name: 'Sniper rifle', recoil: [0.008, 0.045], special: true, scope: true, up: 1.8, dmg: 80, every: 1.3, mag: 5, ammo: 'spare', spare: 5, reload: 2.8, spread: 0.11, aimed: 0.0008, zoom: 0.24, loud: 3700, draw: 1.5, about: 'One shot to the head kills, two to the body. Aim to look through the scope: four times nearer, but you see nothing beside it. Useless from the hip, slow to raise, and heard everywhere. Five shots, five more to load.' },
+  // lobs: throws grenades (GRENADE below) in an arc
+  launcher: { name: 'Grenade launcher', recoil: [0.008, 0.045], special: true, lobs: true, dmg: 74, every: 0.9, mag: 6, ammo: 'spare', spare: 3, reload: 3.6, spread: 0.022, aimed: 0.006, zoom: 0.85, loud: 1500, draw: 1.35, about: 'Six grenades in a turning drum, three more to load. They fly in an arc and bounce: aim above whoever is far off, or round a corner. They burst on a robot or after 1.8 seconds, and hurt you too.' },
+};
+// ---- kinds of game. In teams nobody can hurt a team-mate (yourself you can), and mines let them pass
+export const TYPES = { duel: 'Duel, 1 against 1', all: 'Free for all', team: 'Team deathmatch' }, TEAMS = ['Blue', 'Red'];
+export const mates = (a, b) => !!a && !!b && a !== b && a.team !== null && a.team === b.team;
+// ---- attachments (only when switched on before the game): one on the guns, one on yourself. Each gives something and costs something.
+// on: the weapons it fits
+export const EXTRAS = {
+  silencer: { slot: 'gun', name: 'Silencer', on: ['pistol', 'smg', 'rifle'], about: 'Coil pistol, Repeater, Battle rifle: heard only close by, no flash and no coloured trail. Hits 15% less hard, and the gun comes up slower.' },
+  long:     { slot: 'gun', name: 'Larger magazine', on: ['pistol', 'shotgun', 'chain', 'plasma', 'smg', 'rifle'], about: 'Half as many shots again before reloading. No extra ammunition; reloading takes longer and the gun comes up slower.' },
+  laser:    { slot: 'gun', name: 'Laser pointer', on: ['pistol', 'shotgun', 'double', 'chain', 'plasma', 'smg', 'rifle'], about: 'Shots from the hip stray only half as far. But everybody can see the dot and the beam, and you are easier to spot.' },
+  goggles:  { slot: 'self', name: 'Night vision', about: 'Press N to see in the dark. The battery lasts 45 seconds in all. Bright rooms blind you, and the goggles glow and hum a little.' },
+  soles:    { slot: 'self', name: 'Soft soles', about: 'Your steps carry about half as far. You run a little slower.' },
+  plating:  { slot: 'self', name: 'Extra plating', about: 'Arms and legs take about half the damage. Your steps are louder and running tires you sooner.' },
+  mines:    { slot: 'self', name: 'Mine gun', about: 'Press X to spit one of two sticky mines where you aim. It clings to the first wall, ceiling or floor it hits and is live after 1.5 seconds. Mines burst when somebody else walks or runs near; who crouches can sneak past. A small light blinks on them, a shot sets them off, and the blast hurts you too.' },
+};
+export const SLOTS = { gun: ['silencer', 'long', 'laser'], self: ['goggles', 'soles', 'plating', 'mines'] }, BATTERY = 45, FIT = 2.5;       // (sent by number online: only add at the end)
+// (mines stick to the first wall, ceiling or floor they hit; from a ceiling the blast goes `above` far, and it feels bodies up to `high` below it)
+// what they throw and lay. fuse, arm: seconds; near: how close somebody on foot sets a mine off; under: how close when crouching
+export const GRENADE = { fly: 700, up: 90, fuse: 1.8, blast: 74, radius: 160 }, MINE = { count: 2, fly: 640, up: 60, arm: 1.5, near: 62, under: 20, wait: 0.3, blast: 80, radius: 120, above: 185, high: 100 };
+// how somebody went down, in words: with what, where it hit, from how far (32 units are a metre)
+export const fell = (e, own = false) => { const k = called(e.w).toLowerCase(), b = e.by, blast = ['mine', 'grenade', 'rocket'].includes(e.w), d = b && Math.round(Math.hypot(b.x - e.f.x, b.y - e.f.y) / 32); return (own ? `your own ${k}` : `with the ${k}`) + (e.zone === 'head' && !blast ? ', in the head' : '') + (!own && d > 1 && !['fist', 'saw', 'mine'].includes(e.w) ? `, from ${d} m` : ''); };
+export const called = k => WEAPONS[k]?.name || { grenade: 'Grenade', mine: 'Mine' }[k] || 'Gun';
+export const fitted = (f, name, w = f.weapon) => { const e = EXTRAS[name]; return f.fit[e.slot] === name && (!e.on || e.on.includes(w)); };
+export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f, 'long', k) ? Math.round(m * 1.5) : m; };
+export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.2 : 1);
+export const steps = f => f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
+export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4;       // is its laser to be seen
+const heavy = (f, k) => fitted(f, 'silencer', k) || fitted(f, 'long', k) ? 1.2 : 1;
+// what does not go into the magazine goes back into the pocket
+export function trim(f) { for (const k in f.mag) { const w = WEAPONS[k], over = f.mag[k] - magOf(f, k); if (over > 0 && w.ammo) { f.mag[k] -= over; f[w.ammo] += over; } } return f; }
+export const goodFit = q => ({ gun: SLOTS.gun.includes(q?.gun) ? q.gun : null, self: SLOTS.self.includes(q?.self) ? q.self : null });
+export const anyFit = () => ({ gun: SLOTS.gun[Math.random() * SLOTS.gun.length | 0], self: SLOTS.self[Math.random() * SLOTS.self.length | 0] });
+// is a grenade ready in the drum of its launcher
+export const grenades = f => f.special === 'launcher' ? f.mag.launcher || 0 : 0;
+// at the start of a life: the longer magazines are filled from the pocket
+export function outfit(f, q) { f.fit = goodFit(q); f.battery = f.fit.self === 'goggles' ? BATTERY : 0; f.night = false; f.mines = f.fit.self === 'mines' ? MINE.count : 0; for (const k in f.mag) { const w = WEAPONS[k], n = Math.min(magOf(f, k) - f.mag[k], f[w.ammo] || 0); if (n > 0) { f.mag[k] += n; f[w.ammo] -= n; } } return trim(f); }
+// one attachment exchanged with a wreck
+export function swapFit(f, b, slot) { [f.fit[slot], b.fit[slot]] = [b.fit[slot], f.fit[slot]]; if (slot === 'self') { [f.battery, b.battery] = [b.battery, f.battery]; [f.mines, b.mines] = [b.mines, f.mines]; f.night = b.night = false; } trim(f); trim(b); }
+export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle', 'launcher', 'sniper'];       // (sent by number online: only add at the end)
+export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
+export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; f.spare = WEAPONS[kind].spare || 0; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return trim(f); }
+// shots left in the special weapon and in the pocket for it
+export const rounds = (f, k) => (f.mag[k] || 0) + (f[WEAPONS[k].ammo] || 0);       // all the shots for one gun
+export const left = f => !f.special ? 0 : f.mag[f.special] + (f[WEAPONS[f.special].ammo] || 0);
+export const ORDER = ['fist', 'pistol', 'shotgun'];
+export const START = { mag: { pistol: 10, shotgun: 4 }, bullets: 10, shells: 4, medkits: 1, lures: 1, armour: 40 };
+export const MOST = { bullets: 40, shells: 16, medkits: 2, lures: 3, armour: 40 };
+// the gun held up to the eye: seconds to raise it, walking speed left, and how much quieter such slow steps are
+export const AIM = { up: 0.25, pace: 0.38, hush: 0.5 };
+// changing weapons: half the time the old one goes down, half the new one comes up (draw: how long that new one takes)
+export const switchTime = (f, to) => WEAPONS[to].draw * slow(f) * heavy(f, to);
+// after running the weapon has to come up before it can shoot: heavier ones take longer, a hurt arm too. DUCK: seconds to go down or up
+export const raise = f => 0.32 * WEAPONS[f.weapon].draw * slow(f) * heavy(f, f.weapon);
+export const DUCK = 0.38;
+export const SEARCH = 3, HEAL = 3.2, HEALS = 60;
+export const HIT = { head: 2, body: 1, armL: 0.6, armR: 0.6, legL: 0.6, legR: 0.6 };
+export const CROUCH = 2 / 3;              // what gets through to a crouching body (not to the head, not from blasts)
+export const ARMOUR = 0.25;               // the part of a blow to the body that armour takes
+export const WOUND = 14;                  // this much in one arm or leg and it is hurt until treated
+export const DAZE = 5;                    // seconds after a blow to the head during which the edges of the picture are blurred
+export const SLOWARM = 1.5, LIMP = [1, 0.72, 0.55];
+// how far a sound carries along corridors
+export const LOUD = { walk: 300, run: 1250, crouch: 0, limp: 1.6, door: 650, doorQuiet: 130, lift: 700, reload: 340, swap: 140, search: 230, heal: 280, breath: 480, lure: 1500, land: 420, pain: 600, die: 900, dry: 160, boom: 4200, spin: 480, splash: 500, tele: 1200 };
+export const BELL = { after: 240, every: 15 };      // nobody found the other for so long: the bell gives both away
+
+export const newFighter = (id, name) => ({
+  id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
+  team: null, weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, mines: 0, night: false, sight: false, power: SIGHT.max, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
+  cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, pushX: 0, pushY: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
+});
+export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
+export const hurtLegs = f => (f.wounds.legL >= WOUND ? 1 : 0) + (f.wounds.legR >= WOUND ? 1 : 0);
+// after a blow to the head only the middle of the picture is clear. off: how far from the middle (radians) → how much further away it seems
+export const dizzy = (f, off) => f.daze > 0 && Math.abs(off) > 0.35 ? 2 : 1;
+export const slow = f => hurtArms(f) ? SLOWARM : 1;
+export const canRun = f => !f.winded && !hurtLegs(f) && f.low < 0.3 && !f.busy && f.stamina > 0;
+// how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
+export function stray(f) {
+  const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5 * (w.light ?? 1), move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
+  const hip = beam(f) ? Math.max(w.aimed, w.spread * 0.5) : w.spread; return (hip + (w.aimed - hip) * f.aim) * (1 - 0.25 * f.low) + move + (w.climb || 0) * f.heat + (hurtArms(f) ? 0.02 * (1 - 0.5 * f.aim) : 0) + (f.winded ? 0.022 : 0);       // (out of breath: the hands shake, aimed or not)
+}
+// how a shot throws the aim (radians) [side, up]; lean: always a little to one side. Aimed, crouched: better held; a hurt arm, no breath: worse
+export function recoil(f, name = f.weapon, dice = Math.random) {
+  const w = WEAPONS[name]; if (!w.recoil) return [0, 0]; const k = (1 - 0.25 * f.aim) * (1 - 0.2 * f.low) * (hurtArms(f) ? 1.4 : 1) * (f.winded ? 1.2 : 1);
+  return [((dice() * 2 - 1) * w.recoil[0] + (w.lean || 0)) * k, w.recoil[1] * (0.85 + 0.3 * dice()) * k];
+}
+// what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
+// how far a heavy hit moves whoever it hits, when switched on (32 = 1 metre): shot weapons with every pellet home, blasts right beside it
+export const SHOVE = { rifle: 3, sniper: 8, shotgun: 18, double: 34, blast: 64, most: 72, low: 0.5, fade: 6 };
+export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
+export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
+// one blow: takes health and armour, leaves wounds. Returns what it did
+export function strike(f, zone, dmg, { blast = false } = {}) {
+  if (f.dead) return null; let d = dmg * (HIT[zone] ?? 1); if (zone in f.wounds && f.fit.self === 'plating') d *= 0.55;
+  if (f.low > 0.9 && zone !== 'head' && !blast) d *= CROUCH;
+  if (zone === 'body' && f.armour > 0) { const a = Math.min(f.armour, d * ARMOUR); f.armour -= a; d -= a; }
+  f.hp -= d; const before = (f.wounds[zone] ?? 0) >= WOUND; if (zone in f.wounds) f.wounds[zone] += d; if (zone === 'head') f.daze = DAZE;
+  if (f.hp <= 0) { f.hp = 0; f.dead = true; }
+  return { zone, dmg: d, wounded: zone in f.wounds && !before && f.wounds[zone] >= WOUND, killed: f.dead };
+}
+export function treat(f, what) { if (what === 'limbs') for (const k in f.wounds) f.wounds[k] = 0; else f.hp = Math.min(100, f.hp + HEALS); f.medkits--; }
+// where on the body: h = height above the feet (0..1 of the body), side = metres to its right of the middle, in Doom's sizes
+export function zoneAt(h, side) {
+  if (h > 0.84) return Math.abs(side) < 6 ? 'head' : null; if (h < 0.44) return Math.abs(side) > 11.5 ? null : side > 0 ? 'legR' : 'legL';
+  return side > 10 ? 'armR' : side < -10 ? 'armL' : 'body';
+}
+// how easily somebody is seen, 0..1: the light where they stand, crouching, moving, a shot just fired
+// the special sight: everybody has it, people and Qwen alike (seconds of power, how fast it comes back, how far its hum is heard)
+export const SIGHT = { max: 20, back: 0.5, hum: 130 };
+// can somebody far away d make out f at all? (an ordinary hunter would need less than 5 seconds: the rule for Qwen's picture)
+export const madeOut = (f, light, d) => f.flash > 0 || 3.4 * shown(f, light) ** 2 * Math.max(0.15, Math.min(1.5, 260 / Math.max(1, d))) > 0.2;
+export function shown(f, light) {
+  const v = (0.12 + 0.88 * Math.min(1, light / 220)) * (1 - 0.4 * f.low) * (f.gait === 'run' ? 1.3 : f.gait === 'walk' ? 1 : 0.8); return Math.min(1, Math.max(v, f.flash > 0 ? 1 : 0, beam(f) ? 0.32 : 0, f.night ? 0.22 : 0));
+}
+export const has = (b, k) => k === 'special' ? (b.special && (b.mag[b.special] > 0 || b.spare > 0 || (WEAPONS[b.special].ammo !== 'spare')) ? 1 : 0) : k === 'bullets' ? b.bullets + b.mag.pistol : k === 'shells' ? b.shells + b.mag.shotgun : b[k];
+// takes one kind of thing from a body, as much as one can carry. Returns how many
+export function take(f, b, k) {
+  if (k === 'special') {      // one at a time: the same kind adds its shots, another kind is exchanged
+    const n = b.special; if (!has(b, k)) return 0;
+    if (n === f.special) { const m = Math.min(b.mag[n], magOf(f, n) - f.mag[n]); f.mag[n] += m; b.mag[n] -= m; const w = WEAPONS[n].spare || 0, q = Math.max(0, Math.min(b.mag[n] + b.spare, 2 * w - f.spare)), s = Math.min(q, b.spare); f.spare += q; b.spare -= s; if (q > s) b.mag[n] -= q - s; return m + q; }
+    const old = f.special, left = old ? f.mag[old] : 0; if (old) { delete f.mag[old]; if (f.weapon === old) f.weapon = 'fist'; } f.special = n; f.mag[n] = b.mag[n]; delete b.mag[n]; b.special = old; if (old) b.mag[old] = left; [f.spare, b.spare] = [b.spare, f.spare]; trim(f); trim(b); return 1;
+  }
+  const n = Math.min(Math.floor(has(b, k)), Math.max(0, Math.ceil(MOST[k] - f[k]))); if (n <= 0) return 0; f[k] += n; let m = n;
+  const g = k === 'bullets' ? 'pistol' : k === 'shells' ? 'shotgun' : null; const a = Math.min(m, b[k]); b[k] -= a; m -= a; if (g) b.mag[g] -= m; return n;
+}

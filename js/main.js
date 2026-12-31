@@ -1,0 +1,375 @@
+// Hush: the page itself: loads the level, runs the hunt, shows it.
+import { MAPS, fetchMap, mapOf } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, gunFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { grasp, robotPose, firstPerson } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
+const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', medkits: 'Repair kit', lures: 'Noise maker', armour: 'Armour' };
+const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
+let choice = localStorage.getItem('hush.special') || 'double', armed = false, glows = [];
+const NEXT = 20;
+// the hunters' minds: the game itself or Qwen, and in which style they hunt
+const mind = new Mind({ store: localStorage }); let led = localStorage.getItem('hush.mind') === 'qwen', style = localStorage.getItem('hush.style') || 'plain'; const sight = new Sight(); let small = localStorage.getItem('hush.mind') === 'eyes'; const sees = () => small && sight.ready, thinks = () => led && mind.ready, styleNow = () => pickStyle(style === 'plain' && (thinks() || sees()) ? 'mix' : style);
+function minds() {
+  const S = $('oStyle'), M = $('oMind'), names = [['plain', 'As before'], ['mix', 'A different style each time'], ...Object.entries(STYLES).map(([k, s]) => [k, s.name])]; S.innerHTML = names.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); if (!names.some(n => n[0] === style)) style = 'plain'; S.value = style; M.value = led ? 'qwen' : small ? 'eyes' : 'game';
+  const tell = () => { if (host) { host.style = style === 'plain' && (thinks() || sees()) ? 'mix' : style; host.led = thinks(); host.small = sees(); } $('aboutStyle').textContent = STYLES[style]?.about || (style === 'mix' || thinks() || sees() ? 'Ghost, Spider, Brawler, Marksman or Fox: you find out which.' : ''); }, says = t => { $('mindSays').textContent = led || small ? t : ''; };
+  const ask = async () => { if (small) { says('Loading the small eyes…'); const ok = await sight.load(); if (small) says(ok ? 'Ready. The next hunter knows of you only what it finds in the picture from its own eyes, and what it hears.' : 'The small eyes do not work here. The hunters have the ordinary ones.'); tell(); return; } if (!led) { says(''); tell(); return; } says('Looking for Qwen…'); const ok = await mind.find(); if (ok) mind.prepare(styleNow()); says(ok ? 'Qwen is ready. It plays the next hunter that comes in.' : 'Qwen cannot be reached from here. The game thinks for the hunters.'); tell(); };
+  mind.onStatus = says; mind.camera = b => look(b); sight.camera = shoot; mind.onLesson = learned; learned(); $('forget').onclick = () => { const B = $('forget'); if (B.dataset.sure) { mind.forget(); delete B.dataset.sure; learned(); } else { B.dataset.sure = 1; B.textContent = 'Really forget everything?'; setTimeout(() => { delete B.dataset.sure; B.textContent = 'Forget everything'; }, 4000); } }; S.onchange = () => { style = S.value; localStorage.setItem('hush.style', style); tell(); }; M.onchange = () => { led = M.value === 'qwen'; small = M.value === 'eyes'; localStorage.setItem('hush.mind', M.value); ask(); }; minds.tell = tell; ask();
+}
+// what Qwen has learned about you, in the menu
+function learned() {
+  const l = $('lessons'); $('memory').hidden = !(mind.lessons.length || mind.won || mind.lost); $('learnedHead').textContent = `What Qwen knows about you (it won ${mind.won}, you won ${mind.lost})`; $('journalAt').textContent = mind.file ? 'From its journal, the file qwen-journal.md in the Hush folder. It reads it before every hunt; you may change it.' : ''; l.innerHTML = ''; for (const t of mind.lessons.length ? mind.lessons : ['Nothing yet.']) { const e = document.createElement('li'); e.textContent = t; l.append(e); } if (!$('forget').dataset.sure) $('forget').textContent = 'Forget everything';
+}
+// noise makers, grenades and mines, in the air and on the floor. A mine blinks once a second when it is armed
+const flat = o => { const a = Math.abs(o.n[2]) > 0.5 ? [1, 0, 0] : [0, 0, 1], y = cross(o.n, a); return basis(cross(y, o.n), y, o.n, [o.x, o.y, o.z]); };
+// (a grenade comes out of the muzzle you see, as the shots do, and is on its true way a third of a second later)
+const tossed = new WeakMap(), out = o => { if (o.kind !== 'grenade' || o.t > 0.35) return o; let b = tossed.get(o.by); if (!b || b.id !== o.id) { const m = muzzle(o.by); b = { id: o.id, off: m ? [m[0] - o.x, m[1] - o.y, m[2] - o.z] : [0, 0, 0] }; if (o.by) tossed.set(o.by, b); } const k = 1 - o.t / 0.35; return { ...o, x: o.x + b.off[0] * k, y: o.y + b.off[1] * k, z: o.z + b.off[2] * k }; };
+const lying = () => sim.lures.map(out).map(o => ({ mesh: view.mesh(o.kind || 'lure', () => M.thing(o.kind || 'lure')), joints: [o.kind === 'mine' ? flat(o) : all(tr(o.x, o.y, o.z), rz(o.id + o.t * (o.rest ? 0 : 9)), rx(o.rest ? 0 : o.x * 0.05))], light: level.sectorAt(o.x, o.y).light, glow: o.kind === 'mine' ? (o.t < R.MINE.arm || o.t % 1 < 0.18 ? 1 : 0.05) : o.kind ? 0.4 + 0.6 * (o.t * 8 % 2 | 0) : o.rest && (o.t * 4 | 0) % 2 ? 1 : 0.2 }));
+// the trails of shots, dashed: they fly out from the gun in its colour, hang in the air for a moment and lead back to whoever fired
+const TRAIL = { speed: 9000, stay: 0.9 };
+function trace(e) {
+  const yaw = Math.atan2(e.ty - e.y, e.tx - e.x), own = e.f === me, side = own ? ({ left: 5, middle: 0, hidden: 0 }[held.side] ?? -5) * (1 - 0.6 * me.aim) : -3, on = own ? 40 : 20, a = [e.x + Math.cos(yaw) * on - Math.sin(yaw) * side, e.y + Math.sin(yaw) * on + Math.cos(yaw) * side, e.z - (own ? 5 : 6)], v = sub3([e.tx, e.ty, e.tz], a), l = Math.hypot(...v); if (l < 24 || Math.hypot(e.tx - e.x, e.ty - e.y) < on + 8) return;
+  traces.push({ a, v, l, w: e.w, t: 0, f: e.f, to: [e.tx, e.ty, e.tz], fresh: true }); if (traces.length > 60) traces.shift();
+}
+// where the muzzles are that you see. Your own weapon is drawn with a lens of its own: `mine(d)` is the place in the hall, d in front of your eye, that lies
+// behind its muzzle in the picture. Shots start there, so that they leave the barrel (the rules do not change: they hit where the cross is)
+let mine = null; const muzzles = new WeakMap(), flown = new Map(), muzzle = f => f === me ? mine?.(40) : f && muzzles.get(f);
+function leave() {
+  for (const o of traces) if (o.fresh) { o.fresh = false; const m = muzzle(o.f); if (!m) continue; const v = sub3(o.to, m), l = Math.hypot(...v); if (l > 12 && v[0] * o.v[0] + v[1] * o.v[1] + v[2] * o.v[2] > 0) Object.assign(o, { a: m, v, l }); }
+}
+// a rocket or a glowing ball: it leaves the muzzle too and comes onto its true path bit by bit, until where it will hit
+function shown(o) {
+  let b = flown.get(o.id); if (!b) {
+    if (flown.size > 60) for (const id of flown.keys()) if (!sim.bolts.some(q => q.id === id)) flown.delete(id);
+    const r = Math.hypot(o.vx, o.vy, o.vz) || 1, u = [o.vx / r, o.vy / r, o.vz / r], s = [o.x - o.vx * o.t, o.y - o.vy * o.t, o.z - o.vz * o.t], m = muzzle(o.by); b = { u, s, d: 0, far: 1, off: [0, 0, 0] };
+    if (m) { const w = sub3(m, s), d = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], c = level.cast(...s, s[0] + u[0] * 2600, s[1] + u[1] * 2600, s[2] + u[2] * 2600); b.d = d; b.off = w.map((n, i) => n - u[i] * d); b.far = Math.max(d + 60, Math.min(1, c.t ?? 1) * 2600); } flown.set(o.id, b);
+  }
+  const d = (o.x - b.s[0]) * b.u[0] + (o.y - b.s[1]) * b.u[1] + (o.z - b.s[2]) * b.u[2], k = Math.max(0, Math.min(1, 1 - (d - b.d) / (b.far - b.d))); return { ...o, x: o.x + b.off[0] * k, y: o.y + b.off[1] * k, z: o.z + b.off[2] * k };
+}
+// as seen from P: pieces, each as thick as its distance asks for, so that a far trail does not vanish
+function trails(P) {
+  const out = []; for (const o of traces) {
+    const head = Math.min(1, (o.t + 0.012) * TRAIL.speed / o.l), fade = 1 - o.t / TRAIL.stay, n = Math.max(1, Math.min(16, Math.ceil(o.l * head / 170))), u = o.v.map(c => c / o.l), y0 = Math.abs(u[2]) > 0.9 ? [1, 0, 0] : [-u[1], u[0], 0], yl = Math.hypot(...y0), z0 = cross(u, y0.map(c => c / yl));
+    for (let i = 0; i < n; i++) { const p = o.a.map((c, j) => c + o.v[j] * head * i / n), k = Math.max(2, Math.min(24, Math.hypot(p[0] - P.x, p[1] - P.y) * 0.02)) * fade; out.push({ mesh: view.mesh('+trace-' + o.w, () => M.extra('trace-' + o.w)), joints: [basis(o.v.map(c => c * head / n), y0.map(c => c / yl * k), z0.map(c => c * k), p)], light: 255, glow: 1 }); }
+  } return out;
+}
+// the picture one of the hunters sees: from its eyes, by the light there is. With the special sight it is the same grey and pink picture that you get with V
+const EYES = [640, 360], SMALL = [288, 162], WIDE = [512, 288];
+async function shoot(b) {
+  const special = b.f.sight;
+  const f = b.f, S = sim; if (b.sim !== S || f.dead) return null; const P = f.lean > 0.5 && f.peekAt || f, yaw = f.yaw, cam = { x: P.x, y: P.y, z: eyeOf(f), yaw, pitch: f.pitch, roll: 0, fov: Math.PI / 2 * 1.02, zoom: 1 - (1 - (R.WEAPONS[f.weapon].zoom || 1)) * f.aim }, solid = [], people = [], made = o => !o.dead && !R.mates(f, o) && R.madeOut(o, Math.max(S.lightAt(o), f.night ? 170 : 0), Math.hypot(o.x - P.x, o.y - P.y) * R.dizzy(f, wrap(Math.atan2(o.y - P.y, o.x - P.x) - yaw)));
+  for (const o of S.fighters) if (o !== f) { const l = robot(o, 0); if (made(o)) l[0].pink = true; solid.push(...l); }
+  solid.push(...lying(), ...trails(P)); const shot = view.snap(cam, ...EYES, { solid, blood: S.blood, fx, bits, bolts: S.bolts }, f.night ? 1 : 0, special ? 1 : 0, 1.7), here = S.fighters.filter(o => o !== f && !o.dead && !R.mates(f, o) && [0.6, 0.92].some(k => level.sees({ x: P.x, y: P.y, z: cam.z }, { ...bent(o, k), z: o.z + tallOf(o) * k }))).map(o => ({ o, made: made(o), wx: bent(o, 0.7).x, wy: bent(o, 0.7).y, d: Math.hypot(o.x - P.x, o.y - P.y), light: S.lightAt(o) }));
+  const pic = await shot, wide = pic.wide; for (const o of here) { const a = Math.atan2(Math.sin(Math.atan2(o.wy - P.y, o.wx - P.x) - yaw), Math.cos(Math.atan2(o.wy - P.y, o.wx - P.x) - yaw)); if (Math.abs(a) < 1.2) { const x = 500 - Math.tan(a) / wide * 500; if (x > -20 && x < 1020) people.push({ ...o, x }); } }
+  return { data: pic.data, people: people.filter(p => p.made), hidden: people.filter(p => !p.made), yaw, wide, special };
+}
+// a blow to the head: the edges of the picture blurred, for Qwen as for you (style.css, #edge) and for the small eyes (sight-worker.js)
+function edges(k, c, [w, h], dz) {
+  if (dz < 0.03) return; const t = edges.t ||= document.createElement('canvas'), g = Object.assign(t, { width: w, height: h }).getContext('2d'); g.filter = `blur(${dz * w / 110}px)`; g.drawImage(c, 0, 0, w, h); g.filter = 'none'; g.globalCompositeOperation = 'destination-in'; g.setTransform(w / 2, 0, 0, h / 2, w / 2, h / 2); const m = g.createRadialGradient(0, 0, 0, 0, 0, Math.SQRT2); m.addColorStop(0.28, 'transparent'); m.addColorStop(0.6, '#000'); g.fillStyle = m; g.fillRect(-1, -1, 2, 2); k.drawImage(t, 0, 0);
+}
+async function look(b) {
+  const pic = await shoot(b); if (!pic) return null; const { people, yaw, wide, special } = pic, SENT = special ? SMALL : WIDE;
+  const [w, h] = EYES, c = look.c ||= Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d'), im = g.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(pic.data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); g.putImageData(im, 0, 0);
+  // small: Qwen finds people in it just as well, and half a second sooner
+  const s = Object.assign(look.s ||= document.createElement('canvas'), { width: SENT[0], height: SENT[1] }), k = s.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(c, 0, 0, ...SENT); edges(k, c, SENT, Math.min(1, b.f.daze / 2.5));
+  const blob = await new Promise(r => s.toBlob(r, 'image/jpeg', 0.8)), url = await new Promise(r => { const q = new FileReader(); q.onload = () => r(q.result); q.readAsDataURL(blob); }); return look.last = { url, people, yaw, wide, special };
+}
+// what a hunter had in mind, told when it is over
+const thought = b => b?.led && b.thought ? `Qwen the ${STYLES[b.style].name} thought: “${b.thought}”` : '';
+// attachments: switched on or off before the game (online: by the host), and what you take along
+let extras = localStorage.getItem('hush.extras') === '1', fit = R.goodFit(JSON.parse(localStorage.getItem('hush.fit') || 'null')); if (!localStorage.getItem('hush.fit')) fit = { gun: 'silencer', self: 'goggles' };
+let shoves = localStorage.getItem('hush.shove') !== '0';       // (heavy hits push)
+let special = localStorage.getItem('hush.sight') !== '0'; const specialOn = () => host ? host.special : guest ? guest.special !== false : special;
+// the kind of game (rules.js TYPES), how many computer players, how large the teams, which team you want
+const kept = (k, d, l) => { const v = localStorage.getItem(k); return l.includes(v) ? v : d; }; let kind = kept('hush.type', 'duel', Object.keys(R.TYPES)), foes = +kept('hush.foes', '3', [...'01234567']), size = +kept('hush.size', '3', [...'234']), side = kept('hush.side2', '', ['', '0', '1']);
+const extrasOn = () => host ? host.extras : guest ? guest.extras : extras;                         // seconds until another hunter comes in
+let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; let traces = []; const FIRE = [1.15, 0.95, 0.7], BLUE = [0.45, 0.6, 1.5]; let shake = 0, crossNow = 20; const smooth = new Smooth();
+document.body.classList.toggle('touch', isTouch());
+
+// another map: the picture, the sounds and the game move over
+let mapId = null, moving = 0;
+function land(m) { if (m.id === mapId && m.level === level) return; ({ id: mapId, wad, level, nav } = m); view.land(wad, level); sound.wad = wad; sound.nav = nav; chooseMap(); }
+function chooseMap() {
+  const el = $('oMap'); if (!el.options.length) for (const m of MAPS) el.append(new Option(m.name, m.id)); const now = host?.land?.id || mapId; el.value = now; el.disabled = !!guest; $('aboutMap').textContent = (host?.land && host.sim ? 'From the next round. ' : guest ? 'The host has chosen it. ' : '') + mapOf(now).about;
+  el.onchange = async () => {
+    const id = el.value, n = ++moving; localStorage.setItem('hush.map', id); $('go').disabled = true; $('aboutMap').textContent = 'Loading …';
+    try { const m = await fetchMap(id); if (n !== moving || guest) return; if (alone()) drop(); if (host) host.land = m; else { land(m); begin(); $('go').textContent = 'Start the hunt'; choose(); } } catch (e) { $('netSays').textContent = e.message; }
+    if (n === moving) { $('go').disabled = false; chooseMap(); }
+  };
+}
+
+async function load() {
+  ({ id: mapId, wad, level, nav } = await fetchMap(localStorage.getItem('hush.map')).catch(() => fetchMap(MAPS[0].id))); view = new View($('c'), wad, level); sound = new Sound(wad, nav); input = new Input($('c'), $);
+  input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch() && performance.now() > settling) pause(); };
+  const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
+  if (!navigator.keyboard?.lock || isTouch()) $('fullRow').hidden = true; $('oFull').checked = localStorage.getItem('hush.full') !== '0'; $('oFull').onchange = e => localStorage.setItem('hush.full', e.target.checked ? '1' : '0');
+  $('oAim').value = input.aimClick ? 'click' : 'hold'; $('oAim').onchange = e => { input.aimClick = e.target.value === 'click'; input.unaim(); localStorage.setItem('hush.aim', e.target.value); }; if (isTouch()) $('aimRow').hidden = true;
+  $('oFree').checked = input.free.on; $('oFree').onchange = e => { input.free.on = e.target.checked; localStorage.setItem('hush.free', e.target.checked ? '1' : '0'); };
+  $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind', held.kind); };
+  $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + k, held[k] ? '1' : '0'); }; }
+  places(); minds();
+  $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
+  opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
+  chooseMap(); choose(); begin(); lobby(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
+}
+const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('best').textContent = b ? `Best: ${b} hunter${b > 1 ? 's' : ''} in one life` : ''; };
+
+// host and guests: what you have chosen
+function tellPick() { if (host) Object.assign(host.players.get(0), { special: choice, fit: { ...fit }, side: side === '' ? null : +side }); if (guest) net.send({ t: 'pick', special: choice, fit, side: side === '' ? null : +side }); }
+function chooseKind() {
+  const now = host ? host.type : guest ? guest.type || 'all' : kind, room = online() && !alone(), el = $('kinds'); el.innerHTML = '';
+  for (const k in R.TYPES) { const b = document.createElement('button'); b.textContent = R.TYPES[k]; b.className = k === now ? 'on' : ''; b.disabled = !!guest; b.onclick = () => { if (k === now) return; kind = k; localStorage.setItem('hush.type', k); if (alone()) drop(); if (host) host.setType(k); if (!online()) $('go').textContent = armed && !over && k === 'duel' ? 'Go on' : 'Start the hunt'; choose(); }; el.append(b); }
+  $('aboutKind').textContent = (guest ? 'The host has chosen it. ' : room && sim ? 'A change counts from the next round. ' : '') + (now === 'duel' ? (room ? 'Two play, one life each, the others watch. The winner stays in. With nobody else here, a computer player comes in.' : 'You and one hunter. When it falls, another one comes after 20 seconds.') : now === 'all' ? 'Everybody against everybody, up to 8, one life each round. The last one standing wins.' : 'Blue against Red, one life each round. Your shots do not hurt your team. Computer players fill the empty places.');
+  const F = $('oFoes'), least = now === 'all' && !room ? 1 : 0; F.innerHTML = ''; for (let i = least; i < 8; i++) F.append(new Option(i, i)); foes = Math.max(least, foes); F.value = foes; $('foesRow').hidden = now !== 'all' || !!guest; F.onchange = () => { foes = +F.value; localStorage.setItem('hush.foes', foes); if (host) host.hunters = foes; };
+  const Z = $('oSize'); Z.value = guest ? guest.size : size; Z.disabled = !!guest; $('sizeRow').hidden = $('sideRow').hidden = now !== 'team'; Z.onchange = () => { size = +Z.value; localStorage.setItem('hush.size', size); if (host) host.setType(host.type, size); };
+  const W = $('oTeam'); W.value = side; W.onchange = () => { side = W.value; localStorage.setItem('hush.side2', side); tellPick(); };
+}
+function chooseExtras() {
+  { const on = specialOn(), b = $('oSight'); b.checked = on; b.disabled = !!guest; $('sightSays').textContent = on ? 'on, for everybody' : 'off, for everybody'; b.onchange = () => { special = b.checked; localStorage.setItem('hush.sight', special ? '1' : '0'); if (host) { host.special = special; if (host.sim) host.sim.special = special; host.tellWho(); } else if (sim) sim.special = special; chooseExtras(); }; }
+  { const on = host ? host.shoves : guest ? !!guest.shoves : shoves, b = $('oShove'); b.checked = on; b.disabled = !!guest; $('shoveSays').textContent = guest ? (on ? 'on: the host has chosen so' : 'off: the host has chosen so') : on ? 'on, for everybody' : 'off'; b.onchange = () => { shoves = b.checked; localStorage.setItem('hush.shove', shoves ? '1' : '0'); if (host) { host.shoves = shoves; if (host.sim) host.sim.shoves = shoves; host.tellWho(); } else if (sim) sim.shoves = shoves; chooseExtras(); }; }
+  const on = extrasOn(), box = $('oExtras'); box.checked = on; box.disabled = !!guest; $('extraSays').textContent = guest ? (on ? 'on: the host has chosen so' : 'off: the host has chosen so') : on ? 'on, for everybody' : 'off'; $('extras').hidden = !on; box.onchange = () => { extras = box.checked; localStorage.setItem('hush.extras', extras ? '1' : '0'); if (host) { host.extras = extras; host.tellWho(); } chooseExtras(); };
+  for (const [slot, id, about] of [['gun', 'fitGun', 'aboutGun'], ['self', 'fitSelf', 'aboutSelf']]) {
+    $(id).innerHTML = ''; for (const k of [...R.SLOTS[slot], null]) { const b = document.createElement('button'); b.textContent = k ? R.EXTRAS[k].name : 'Nothing'; b.className = fit[slot] === k ? 'on' : ''; b.onclick = () => { fit[slot] = k; localStorage.setItem('hush.fit', JSON.stringify(fit)); tellPick(); chooseExtras(); }; $(id).append(b); }
+    const e = R.EXTRAS[fit[slot]]; $(about).textContent = !e ? 'Nothing gained, nothing lost.' : e.about + (e.on && !e.on.some(k => ['pistol', 'shotgun', choice].includes(k)) ? ' It fits none of your guns.' : '');
+  }
+}
+// the special weapon for this life
+function choose() { chooseKind(); if (!R.SPECIALS.includes(choice)) choice = 'double'; const el = $('specials'); el.innerHTML = ''; for (const k of R.SPECIALS) { const b = document.createElement('button'); b.textContent = R.WEAPONS[k].name; b.className = k === choice ? 'on' : ''; b.onclick = () => { choice = k; localStorage.setItem('hush.special', k); tellPick(); choose(); }; el.append(b); } $('about').textContent = (armed || (online() && sim && me.id)) && !over ? `You carry: ${me.special ? R.WEAPONS[me.special].name : 'none'}. Your choice counts from the next ${online() ? 'round' : 'life'}.` : R.WEAPONS[choice].about; chooseExtras(); }
+
+function begin() {
+  resetLevel(level);
+  sim = new Sim(level, nav); sim.shoves = shoves; sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); fresh(); hunter();
+}
+function fresh() { input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; watched = null; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; armed = false; glows = []; bits = []; traces = []; for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = $('board').style.display = $('fell').style.display = 'none'; }
+// each hunter that comes sees and shoots a little better than the last
+function hunter() { const kit = armed && thinks() ? mind.take(STYLES[style] ? style : null) : null, st = kit ? kit.style : styleNow(), f = R.arm(sim.add(thinks() ? `Qwen the ${STYLES[st].name}` : sees() ? `Small eyes the ${STYLES[st].name}` : 'Hunter', sim.farStart()), kit ? kit.kit.weapon : gunFor(st)), n = Math.min(6, me.kills); if (armed && extras) R.outfit(f, kit ? kit.kit.fit : st ? STYLES[st].fit : R.anyFit()); f.color = 1 + (Math.random() * 7 | 0); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05, style: st, led: thinks(), small: sees() })); if (kit) bots.at(-1).scheme = kit.kit.plan; }
+// Chrome and Edge can hand every key to a full-screen page (only on https or localhost): then Ctrl+W reaches the game
+let settling = 0;
+function fullscreen() {
+  if (!navigator.keyboard?.lock || !$('oFull').checked) return; settling = performance.now() + 1500;
+  const grab = () => { if (play && !input.locked) $('c').requestPointerLock?.(); };          // going full screen can let go of the mouse
+  (document.fullscreenElement ? Promise.resolve() : document.documentElement.requestFullscreen()).then(() => navigator.keyboard.lock()).then(() => { input.ctrl = !!document.fullscreenElement; grab(); setTimeout(() => { settling = 0; if (play && !input.locked) pause('Click to go on.'); }, 1500); }).catch(() => { settling = 0; input.ctrl = false; });
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { input.ctrl = false; navigator.keyboard?.unlock?.(); } });
+function go() {
+  if (!online() && kind !== 'duel') { host = newHost({ send() {}, sendTo() {} }, 'You'); sim = null; tellPick(); }
+  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; sim.shoves = shoves; if (!armed) { armed = true; for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); R.arm(me, choice); if (extras) { R.outfit(me, fit); } } }
+  sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) { $('c').requestPointerLock?.(); fullscreen(); } else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
+function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over && !online() ? 'Hunt again' : 'Go on'; if (online() && !alone() && !text) $('sub').textContent = 'The game goes on without you: stay hidden.'; document.exitPointerLock?.(); best(); choose(); }
+
+// ---- playing together: a room with a 4-letter code (net.js), the shared game itself (online.js)
+let net = null, host = null, guest = null, people = [], watched = null, b0 = 0; const online = () => !!(host || guest), alone = () => !!host && !net;       // (alone: rounds against computer players only, without a room; then the game stops when you pause)
+const living = () => { const l = sim.fighters.filter(f => !f.dead && f !== me), m = l.filter(f => R.mates(me, f)); return m.length ? m : l; }, next = o => { const l = living(); return l[(l.indexOf(o) + 1) % l.length] || null; };
+// whose eyes you see through: your own, or once you are down somebody else's
+function eyes() { if (!online() || !me.dead || me.deadT < 2.5) return me; if (!watched || (watched.dead && watched.deadT > 2)) watched = next(null) || watched; return watched || me; }
+const scores = () => {
+  const H = host || guest, n = t => sim.fighters.filter(f => !f.dead && (t === undefined || f.team === t)).length; if (sim.kind === 'team') return [`Round ${H.round}`, ...R.TEAMS.map((name, t) => `${name}${me.team === t ? ' (you)' : ''}: ${n(t)} standing, ${H.teamWins[t]} won`)].join('\n');
+  return [`Round ${H.round}${sim.kind === 'all' ? `, ${n()} standing` : ''}`, ...[...people].sort((a, b) => b.wins - a.wins).map(p => `${p.name}  ${p.wins}`)].join('\n');
+};
+// the names of your team over their heads, as long as you can see them
+const tags = new Map(); let tagT = 0;
+function showTags(dt) {
+  const box = $('tags'); if ((tagT -= dt) <= 0) { tagT = 0.12; const E = me.team !== null && !me.dead && sim.kind === 'team' ? eyeAt(me) : null, now = new Set(E ? sim.fighters.filter(o => R.mates(me, o) && !o.dead && level.sees({ x: E.x, y: E.y, z: eyeOf(me) }, { ...bent(o, 0.9), z: o.z + tallOf(o) * 0.9 })) : []); box.className = me.team === 1 ? 'red' : ''; for (const [o, el] of tags) if (!now.has(o)) { el.remove(); tags.delete(o); } for (const o of now) if (!tags.has(o)) { const el = document.createElement('span'); el.textContent = o.name; box.append(el); tags.set(o, el); } }
+  for (const [o, el] of tags) { const dx = o.x - me.x, dy = o.y - me.y, a = Math.atan2(dy, dx), front = Math.cos(a - input.eyeYaw) > 0.35; el.style.display = front ? '' : 'none'; if (!front) continue; const [x, y] = view.spot(a, Math.atan2(eyeOf(me) - o.z - tallOf(o) - 9, Math.hypot(dx, dy))); el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
+}
+// a game with rounds: in a room, or alone against computer players
+function newHost(net, name) { const h = new Host(level, nav, net, name, choice); Object.assign(h, { hunters: foes, type: kind, size, extras, special, shoves, map: mapId, onMap: land, onWho: whole, onRound: round, onOver: ended, kit: () => mind.take(STYLES[style] ? style : null) }); host = h; minds.tell(); return h; }
+// away from the rounds against the computer: back to the menu's picture
+function drop() { host = null; level.on = null; begin(); $('go').textContent = 'Start the hunt'; }
+const whole = l => { people = l; $('people').textContent = l.map(p => p.name + (p.wins ? ` (${p.wins} won)` : '')).join(', '); };
+function round(S, f) {
+  sim = S; S.on(event); me = f; fresh(); choose(); if (!alone()) beat(); $('go').disabled = false; $('go').textContent = 'Go on'; if (!play) $('sub').textContent = 'A round has begun: go in!'; const o = S.fighters.filter(q => q !== me), m = o.filter(q => R.mates(me, q)).map(q => q.name);
+  say(me.late ? (S.kind === 'duel' ? `${o.map(q => q.name).join(' against ')}. You watch; the winner stays in.` : 'A round is on. You are in the next one.') : `Round ${(host || guest).round}. ` + (S.kind === 'duel' ? `You against ${o[0]?.name}.` : S.kind === 'team' ? `You are ${R.TEAMS[me.team]}, with ${m.join(', ')}.` : `${S.fighters.length} fighters, one life each.`));
+}
+function ended(m) {
+  const el = $('board'), T = m.team !== undefined, add = (tag, t, c) => { const e = document.createElement(tag); e.textContent = t; if (c) e.className = c; el.append(e); }; el.innerHTML = '';
+  add('h3', !m.name ? 'Nobody has won the round' : T ? (m.team === me.team ? 'Your team won the round' : `${m.name} won the round`) : m.id && m.id === me.id ? 'You won the round' : `${m.name} won the round`);
+  if (T) R.TEAMS.forEach((n, t) => add('p', `${n}: ${m.w[t]} won`, 't' + t)); else for (const p of [...m.list].sort((a, b) => b.wins - a.wins)) add('p', `${p.name}: ${p.wins}`); el.style.display = 'block'; b0 = 6.5;
+}
+function lobby() {
+  const name = $('name'); name.value = localStorage.getItem('hush.name') || ''; name.onchange = () => localStorage.setItem('hush.name', name.value.trim()); const mine = () => { localStorage.setItem('hush.name', name.value.trim()); return name.value.trim() || 'Player'; }, room = new URLSearchParams(location.search).get('room'); if (room) $('code').value = room.slice(0, 4).toUpperCase();
+  const busy = on => { $('make').disabled = $('join').disabled = $('go').disabled = on; }, note = t => { $('netSays').textContent = t; }, sit = () => { $('alone').hidden = true; $('room').hidden = false; $('go').disabled = false; };
+  $('make').onclick = async () => {
+    if (alone()) drop(); busy(true); net = new Net(); net.onStatus = note; const free = () => { for (let i = 1; i < SEATS; i++) if (!host.players.has(i)) return i; return null; };
+    try { const n = mine(), h = newHost(net, n); net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); chooseKind(); }
+    catch (e) { host = null; net.close(); net = null; if (!sim) begin(); busy(false); }
+  };
+  $('join').onclick = async () => {
+    const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { note('The code has four letters.'); return; } if (alone()) drop(); busy(true); net = new Net(); net.onStatus = note; const g = new Guest(level, nav, net); g.onWho = l => { whole(l); if (guest) { chooseKind(); chooseExtras(); } }; g.map = mapId; g.fetch = fetchMap; g.onMap = land; g.onLost = () => { pause('The map of this room could not be loaded.'); quit(); }; g.onRound = round; g.onOver = ended; g.onGoods = b => { if (panel?.kind === 'loot' && me.looting === b) loot(b); }; net.onMessage = m => { if (guest || m.t !== 's') g.message(m); };
+    net.onLeave = () => { pause('The host has gone. The game is over.'); quit(); };
+    try { await net.join(code, mine()); guest = g; if (!g.ready) sim = null; tellPick(); sit(); $('roomCode').textContent = code; note(''); if (!g.ready) { $('go').disabled = true; $('go').textContent = 'Waiting for the host to start'; $('sub').textContent = 'You are in. Choose your special weapon.'; } }
+    catch (e) { guest = null; net.close(); net = null; if (!sim) begin(); busy(false); }
+  };
+  $('leave').onclick = () => { quit(); $('sub').textContent = 'You have left the game.'; };
+}
+function quit() { const n = net; net = host = guest = null; if (n) { n.onLeave = null; n.close(); } level.on = null; begin(); $('alone').hidden = false; $('room').hidden = true; for (const id of ['make', 'join', 'go']) $(id).disabled = false; $('go').textContent = 'Start the hunt'; choose(); }
+// browsers stop drawing a page in the background; the others must not freeze because the host looks at another window
+let beatW = null, beatT = 0;
+function beat() { if (beatW) return; try { beatW = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)']))); beatW.onmessage = () => { const t = performance.now(); if (document.hidden && online() && !alone() && sim) run(Math.min(0.25, (t - beatT) / 1000)); beatT = t; }; } catch (e) { console.warn(e); } }
+
+function say(t) { const p = document.createElement('p'); p.textContent = t; $('log').prepend(p); while ($('log').children.length > 4) $('log').lastChild.remove(); setTimeout(() => { p.style.opacity = 0; }, 4500); setTimeout(() => p.remove(), 5600); }
+const PART = { head: 'head', body: 'body', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' };
+const human = f => !!f && !(host ? host.bots : bots).some(b => b.f === f);
+function event(e) {
+  if (e.t === 'noise') { sound.noise(e); cue(e); return; }
+  if (e.t === 'puff') { puff('PUFF', 'ABCD', e); sparks(e.x, e.y, e.z, 2, 80); } if (e.t === 'splash') { puff('PLSE', 'ABCDE', e, { bright: true }); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.18, all: 0.18, k: 0.7, c: BLUE }); }
+  if (e.t === 'laid' && e.f === me) say(e.high ? 'The mine sticks, but too high up to notice anybody below. A shot still sets it off.' : 'The mine sticks. Live in 1.5 seconds; it does not react to you.');
+  if (e.t === 'boom') { puff('MISL', 'BCD', e, { each: 0.12, size: 1.7, bright: true }); glows.push({ x: e.x, y: e.y, z: e.z + 20, t: 0.45, all: 0.45, k: 2.2, c: FIRE }); shake = Math.max(shake, 1 - Math.hypot(e.x - me.x, e.y - me.y) / 700); }
+  if (e.t === 'hit') { sparks(e.x, e.y, e.z, 6 + Math.min(14, e.dmg / 4)); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.08, all: 0.08, k: 0.5, c: FIRE }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is damaged.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You damaged their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
+  if (e.t === 'trace') trace(e);
+  if (e.t === 'fire') { const m = mood(e.f); m.s = 0; m.kick = 1; }
+  if (e.t === 'fire' && e.f === me) { shotT = 0; input.recoil.shot(R.recoil(me, e.w)); if (e.w === 'shotgun') sound.pump(); }
+  if (e.t === 'took' && e.f === me) say(e.what === 'special' ? `You have the ${R.WEAPONS[me.special].name.toLowerCase()} now (key 4).` : `+${e.n} ${NAMES[e.what].toLowerCase()}`);
+  if (e.t === 'fitted' && e.f === me) say(e.what ? `Fitted: ${R.EXTRAS[e.what].name.toLowerCase()}.${e.what === 'goggles' ? ' Press N.' : ''}` : 'Taken off.');
+  if (e.t === 'healed' && e.f === me) say(e.what === 'limbs' ? 'Arms and legs repaired.' : 'Hull repaired.');
+  // Qwen: something heard or a hit is a reason to think at once; how a hunt ends is remembered
+  if (led && !guest) { const l = host ? host.bots : bots, b = l.find(b => b.f === e.f); if (e.t === 'hit' && b) mind.hurry(0.05, b); if (e.t === 'dead') { if (b) { const t = thought(b); if (t) say(t); const o = e.by; if (e.w !== 'left' && o !== b.f && human(o)) { const v = Math.abs(Math.atan2(Math.sin(Math.atan2(o.y - b.f.y, o.x - b.f.x) - b.f.yaw), Math.cos(Math.atan2(o.y - b.f.y, o.x - b.f.x) - b.f.yaw))); mind.ended(b, false, `with the ${R.called(e.w).toLowerCase()} from ${Math.round(Math.hypot(o.x - b.f.x, o.y - b.f.y) / 32)} m ${v > 1.6 ? 'behind you' : 'in front of you'}${o.low > 0.5 ? ', the player was crouched' : ''}`); if (!host) mind.prepare(styleNow()); } } const k = l.find(b => b.f === e.by); if (k && k !== b && human(e.f)) { mind.ended(k, true, `with the ${R.called(e.w).toLowerCase()} from ${Math.round(Math.hypot(e.f.x - k.f.x, e.f.y - k.f.y) / 32)} m`); mind.prepare(styleNow()); if (e.f === me && thought(k)) say(thought(k)); } } }
+  if (e.t === 'searched' && e.f === me) loot(e.body);
+  if (e.t === 'bell') { sound.bell(); const o = e.who.filter(w => w.id !== me.id && !R.mates(me, sim.fighters.find(o => o.id === w.id))).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]; if (o && !me.dead) { bellShow = 6; bellDir = Math.atan2(o.y - me.y, o.x - me.x); } }
+  // what brought you down stays on the screen
+  const own = e.t === 'dead' && (!e.by || e.by === e.f), who = e.by && e.by.name !== 'Hunter' ? e.by.name : 'The hunter'; if (e.t === 'dead' && e.f === me && e.w !== 'left') { $('fell').firstChild.textContent = own ? 'You brought yourself down' : `${who} brought you down`; $('fell').lastChild.textContent = R.fell(e, own); $('fell').style.display = 'block'; }
+  if (e.t === 'dead' && online()) {
+    if (e.w === 'left') say(`${e.f.name} has left.`); else if (e.f === me) say(own ? `Your own ${R.called(e.w).toLowerCase()} got you.` : `${e.by.name} got you ${R.fell(e)}.`); else say(e.by === me ? `You brought down ${e.f.name}.` : !e.by || e.by === e.f ? `${e.f.name} is down.` : `${e.by.name} brought down ${e.f.name} with the ${R.called(e.w).toLowerCase()}.`); if (e.f === me) { shut(); order = {}; }
+  } else if (e.t === 'dead') {
+    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(own ? `Your own ${R.called(e.w).toLowerCase()} got you. You brought down ${me.kills}.` : `${who} got you ${R.fell(e)}. You brought down ${me.kills}. ${thought(bots.find(b => b.f === e.by))}`); }, 2600); }
+    else { say(`The hunter is down${R.has(e.f, 'special') ? `. It carried a ${R.WEAPONS[e.f.special].name.toLowerCase()}` : ''}. Search the wreck before the next one comes.`); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
+  }
+}
+
+// ---- seeing what you hear: a mark on a ring round the middle, towards where the sound comes from (through the doorway it
+// came by, just as your ears tell it), stronger the nearer it is. Only what is really within hearing.
+const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', saw: 'shot', double: 'shot', chain: 'shot', rocket: 'shot', launcher: 'shot', sniper: 'shot', launch: 'shot', click: 'step', plasma: 'shot', smg: 'shot', rifle: 'shot', boom: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
+const ICON = { step: '<ellipse cx="8" cy="8" rx="3.300" ry="5.500"/><circle cx="8" cy="17.500" r="2.600"/><ellipse cx="16" cy="5.500" rx="3.300" ry="5" /><circle cx="16" cy="14.500" r="2.600"/>', shot: '<path d="M12 1l2.500 7 7-2.500-4 6.500 4 6.500-7-2.500-2.500 7-2.500-7-7 2.500 4-6.500-4-6.500 7 2.500z"/>', door: '<path d="M5 22V2h14v20h-3V5H8v17z"/><circle cx="13.500" cy="13" r="1.500"/>', other: '<path d="M4 9h4l6-5v16l-6-5H4z"/><path d="M17 8q3 4 0 8" fill="none" stroke="currentColor" stroke-width="2"/>' };
+function cue(e) {
+  if (!play || me.dead || e.from === me || !e.loud) return; const type = R.mates(me, e.from) || R.mates(me, e.by) ? 'mate' : e.kind === 'step' && e.loud > 500 ? 'run' : CUE[e.kind] || 'other';
+  if (type === 'door' && me.door && sim.t - me.doorT < 9) { const c = level.centre(me.door); if (c.x === e.x && c.y === e.y) return; }      // (your own door)
+  const reach = e.loud * (me.daze > 0 ? 0.5 : 1); if (Math.hypot(e.x - me.x, e.y - me.y) > reach) return; const h = nav.hear(e.x, e.y, me.x, me.y, Nav.far(e.loud)); if (!h || h.d > reach) return;
+  const id = (e.from ? e.from.id : `${e.x | 0},${e.y | 0}`) + type; let q = cues.get(id); if (!q) { const el = document.createElement('div'); el.className = type; el.innerHTML = `<i></i><svg viewBox="0 0 24 24">${ICON[type === 'mate' ? CUE[e.kind] || 'other' : type === 'run' ? 'step' : type]}</svg>`; $('cues').append(el); cues.set(id, q = { el }); }
+  q.a = Math.atan2(h.y - me.y, h.x - me.x); q.t = 0; q.k = 0.35 + 0.65 * (1 - h.d / reach); q.last = type === 'step' || type === 'run' ? 1 : 1.6; if (type === 'run') { const w = cues.get(id.slice(0, -3) + 'step'); if (w) w.t = 9; }
+}
+function showCues(dt) {
+  for (const [id, q] of cues) { q.t += dt; if (q.t > q.last || me.dead) { q.el.remove(); cues.delete(id); continue; } const a = input.eyeYaw - q.a; q.el.style.opacity = (q.k * Math.min(1, (q.last - q.t) / q.last * 1.8)).toFixed(2); q.el.style.transform = `rotate(${a.toFixed(3)}rad)`; q.el.lastChild.style.transform = `rotate(${(-a).toFixed(3)}rad) scale(${(0.75 + 0.45 * q.k).toFixed(2)})`; }
+}
+
+function key(k) {
+  if (k === 'Pause' || k === 'Escape') { pause(); return; } if (!play || me.dead) return;
+  if (panel) { const n = +(/^(?:Digit|Numpad)(\d)$/.exec(k)?.[1] || 0); if (n && panel.pick[n - 1]) { panel.pick[n - 1](); return; } if (k === 'KeyH' && panel.kind === 'heal') { shut(); return; } }
+  if (k === 'KeyH') { heal(); return; } if (k === 'KeyV') { if (sim.special === false) return; if (!me.sight && me.power <= 1) say('The special sight has no power yet.'); order.sight = true; return; } if (k === 'KeyX' && me.fit.self === 'mines') { if (me.mines < 1) say('No mines left.'); order.mine = true; return; }
+  if (k === 'KeyN') { if (me.fit.self !== 'goggles') return; if (!me.night && me.battery <= 0) say('The battery is empty.'); order.night = true; return; }
+  const G = R.guns(me), i = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[k]; if (i !== undefined && G[i]) order.weapon = G[i]; if (k === 'Next' || k === 'Prev') order.weapon = G[(G.indexOf(me.busy?.k === 'swap' ? me.busy.to : me.weapon) + (k === 'Next' ? 1 : G.length - 1)) % G.length];
+}
+function show(kind, title, rows) { panel = { kind, pick: rows.map(r => r.off ? () => {} : r.go) }; const el = $('panel'); el.innerHTML = ''; const h = document.createElement('h3'); h.textContent = title; el.append(h); rows.forEach((r, i) => { const b = document.createElement('button'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = (isTouch() ? '' : `${i + 1}  `) + r.text; c.textContent = r.n ?? ''; b.append(a, c); b.disabled = !!r.off; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!r.off) r.go(); }; el.append(b); }); el.style.display = 'block'; }
+function shut() { panel = null; $('panel').style.display = 'none'; }
+function heal() { if (me.medkits < 1) { say('No repair kit.'); return; } const w = R.hurtArms(me) + R.hurtLegs(me); show('heal', 'Use the repair kit on', [{ text: 'Hull', n: `+${R.HEALS}`, off: me.hp >= 100, go: () => { order.heal = 'health'; shut(); } }, { text: 'Arms and legs', n: w ? 'damaged' : 'undamaged', off: !w, go: () => { order.heal = 'limbs'; shut(); } }, { text: 'Keep it', go: shut }]); }
+const shots = (f, k) => k === 'saw' ? `${Math.round(f.mag.saw / R.WEAPONS.saw.mag * 100)}% fuel` : f.mag[k];
+function loot(b) { const rows = Object.keys(R.MOST).filter(k => Math.floor(R.has(b, k)) > 0).map(k => { const full = me[k] >= R.MOST[k]; return { text: NAMES[k] + (full ? ' (you are full)' : ''), n: Math.floor(R.has(b, k)), off: full, go: () => { order.take = k; setTimeout(() => { if (me.looting === b) loot(b); }, 40); } }; }); if (R.has(b, 'special')) { const s = b.special, w = R.WEAPONS[s], same = s === me.special; rows.push({ text: w.name + (me.special && !same ? ` (for your ${R.WEAPONS[me.special].name.toLowerCase()})` : ''), n: shots(b, s), off: same && (me.mag[s] >= w.mag || !b.mag[s]), go: () => { order.take = 'special'; setTimeout(() => { if (me.looting === b) loot(b); }, 40); } }); } for (const [slot, take] of [['gun', 'fitGun'], ['self', 'fitSelf']]) { const e = R.EXTRAS[b.fit[slot]], own = R.EXTRAS[me.fit[slot]]; if (e) rows.push({ text: e.name + (own && own !== e ? ` (for your ${own.name.toLowerCase()})` : ''), n: b.fit[slot] === 'goggles' ? `${Math.ceil(b.battery)} s` : `${R.FIT} s`, off: own === e && slot === 'gun', go: () => { order.take = take; shut(); } }); }
+  if (!rows.length) { say('Nothing left on this wreck.'); order.done = true; shut(); return; } show('loot', 'The wreck carries', [...rows, { text: 'Take everything', go: () => { order.take = 'all'; order.later = true; shut(); } }, { text: 'Leave it', go: () => { order.done = true; shut(); } }]); }
+
+// ---- every picture
+function frame(now) {
+  requestAnimationFrame(frame); const ms = now - last, dt = Math.min(0.1, ms / 1000); last = now; if (play && smooth.frame(ms)) view.sharp = smooth.k;
+  run(dt); if (sim) draw(dt);
+}
+// (online the game does not wait for a menu, nor for a page in the background: see `beat`)
+function run(dt) {
+  if (!play && (alone() || !(online() && sim))) return; if (play) input.settle(dt, R.WEAPONS[me.weapon].scope ? 0 : me.aim); left += dt; while (left >= STEP) { left -= STEP; let c = { yaw: input.yaw, pitch: input.pitch, crouch: me.low > 0.5 }; if (play) { c = input.command(); Object.assign(c, order); order = {}; if (panel) c.firePressed = c.firePressed && panel.kind !== 'heal'; if (me.dead && c.firePressed) watched = next(watched); } tick(c); } if (guest) guest.show(dt);
+}
+function tick(c) {
+  if (small && !guest) sight.tick(STEP, host ? host.bots : bots); if (led && !guest) mind.tick(STEP, host ? host.bots : bots, level, nav);
+  if (host) host.tick(c); else if (guest) guest.tick(c); if (online()) { if (Math.abs(Math.atan2(Math.sin(me.yaw - input.yaw), Math.cos(me.yaw - input.yaw))) > 0.5 && !me.dead) input.yaw = me.yaw; if (panel?.kind === 'loot' && (!me.looting || c.firePressed)) shut(); return; }
+  const cmds = new Map([[me, c]]); for (const b of bots) cmds.set(b.f, b.think(STEP)); sim.step(STEP, cmds); if (Math.abs(me.yaw - input.yaw) > 0.5) input.yaw = me.yaw;      // (the teleporter turns you)
+  if (panel?.kind === 'loot' && !me.looting) shut(); if (panel && c.firePressed && panel.kind === 'loot') shut(); if (nextIn > 0 && !me.dead && (nextIn -= STEP) <= 0) { hunter(); say('Another hunter has come in. Somewhere.'); }
+}
+// ---- robots and weapons as they stand this moment
+const PAINT = [[0.07, 0.17, 0.2], [0.36, 0.12, 0.035], [0.3, 0.22, 0.05], [0.24, 0.04, 0.035], [0.13, 0.17, 0.07], [0.19, 0.2, 0.22], [0.16, 0.065, 0.19], [0.4, 0.37, 0.3], /* the teams: */ [0.028, 0.09, 0.27], [0.31, 0.034, 0.026]], moods = new WeakMap(); let looks = localStorage.getItem('hush.looks'); if (!['robot', 'scout', 'both'].includes(looks)) looks = 'robot'; const slender = c => looks === 'scout' || (looks === 'both' && c % 2 === 1);
+const mood = f => { let m = moods.get(f); if (!m) moods.set(f, m = { go: 0, run: 0, way: 0, ready: 0, s: 9, turn: 0, kick: 0, cut: 9 }); return m; };
+const shotOf = f => ({ q: f.busy?.k === 'reload' ? 1 - f.busy.t / f.busy.all : -1, mag: f.mag[f.weapon] ?? 1, t: now });
+function robot(f, dt) {
+  const m = mood(f), v = Math.hypot(f.vx || 0, f.vy || 0), k = Math.min(1, dt * 9); m.go += ((f.speed > 8 ? Math.min(1, v / 50) : 0) - m.go) * k; m.run += ((f.gait === 'run' ? 1 : 0) - m.run) * k; if (v > 12) { const w = Math.atan2(f.vy, f.vx) - f.yaw; m.way += Math.atan2(Math.sin(w - m.way), Math.cos(w - m.way)) * k; }
+  m.s += dt; m.turn += f.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * 6); const alert = f.gait !== 'run' && (f.aim > 0.1 || m.s < 2.5 || f.cool > 0 || online() || bots.some(b => b.f === f && b.state !== 'patrol')); m.ready += ((alert ? 1 : 0) - m.ready) * Math.min(1, dt * 6);
+  const b = f.busy, light = sim.lightAt(f), glow = f.dead ? Math.max(0, 1 - f.deadT) * (Math.sin(now * 60) > 0 ? 1 : 0.2) : 1 - 0.7 * f.low;
+  const p = robotPose({ x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.dead ? 0 : f.pitch, low: f.low, phase: f.phase, go: m.go, run: m.run, way: m.way, weapon: f.weapon, ready: m.ready, aim: f.aim, kick: m.kick, hurt: f.pain > 0 ? f.pain * 4 : 0, s: m.s, turn: m.turn, cut: m.s < 0.15, ...shotOf(f), swap: b?.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : 0, dead: f.dead ? f.deadT : -1, fall: (f.hitFrom ?? f.yaw) + Math.PI, limp: [f.wounds.legR >= R.WOUND, f.wounds.legL >= R.WOUND], ground: (x, y) => level.sectorAt(x, y).floor });
+  if (f.lean > 0.02 && !f.dead) { const h = 0.8 * tallOf(f), sx = (f.lx || 0) * f.lean / h, sy = (f.ly || 0) * f.lean / h; for (const l of [p.body, p.gun || []]) for (const j of l) for (let i = 0; i < 16; i += 4) { const z = j[i + 2] - (i === 12 ? f.z : 0); j[i] += sx * z; j[i + 1] += sy * z; } }       // (leaning out: tilted from the feet, as sim.js says with `bent`)
+  if (p.gun && M.HELD[f.weapon].mz) muzzles.set(f, at(p.gun[0], M.HELD[f.weapon].mz[0], 0, M.HELD[f.weapon].mz[1]));
+  const c = f.color ?? 1, out = [{ mesh: slender(c) ? view.mesh('scout' + c, () => M.scout(PAINT[c])) : view.mesh('robot' + c, () => M.robot(PAINT[c])), joints: p.body, light, glow }]; if (p.gun) out.push({ mesh: view.mesh(f.weapon, () => M.gun(f.weapon)), joints: p.gun, light, glow: f.weapon === 'plasma' && f.mag.plasma < 1 ? 0.1 : 1 }, ...parts(f, f.weapon, p.gun, light)); if (p.gun && R.beam(f) && f.gait !== 'run') laser(f, at(p.gun[0], M.HELD[f.weapon].mz[0], 0, M.FITS.laser[f.weapon][1]), out); return out;
+}
+let now = 0;
+// what is fitted to a gun, on the joints of that gun
+function parts(f, w, J, light) {
+  const out = [], add = (n, m) => out.push({ mesh: view.mesh('+' + n, () => M.extra(n)), joints: [m], light }), [mx, mz] = M.HELD[w].mz || [0, 0];
+  if (R.fitted(f, 'silencer', w)) { add('silencer', mul(J[0], tr(mx, 0, mz))); J[3] = sc(0.0001); }
+  if (R.fitted(f, 'laser', w)) { const [x, z] = M.FITS.laser[w]; add('laser', mul(J[0], tr(x, 0, z))); }
+  if (f.fit.self === 'mines' && M.FITS.laser[w]) { const [x, z] = M.FITS.laser[w], [y, up] = M.FITS.mines[w]; add('mines', mul(J[0], tr(x - 3, y, z + up))); }
+  if (R.fitted(f, 'long', w)) { const [x, z, a] = M.FITS.long[w]; add('long', all(['shotgun'].includes(w) ? J[0] : J[2], tr(x, 0, z), ry(a))); } return out;
+}
+// the laser: a dot where the gun points, and from another's gun the beam to it
+function laser(f, from, out) {
+  const z = eyeOf(f) - 3, cp = Math.cos(f.pitch), d = 2600, yaw = f === me ? input.yaw : f.yaw, pitch = f === me ? input.pitch : f.pitch, dx = Math.cos(yaw) * Math.cos(pitch) * d, dy = Math.sin(yaw) * Math.cos(pitch) * d, dz = -Math.sin(pitch) * d, E = eyeAt(f), c = level.cast(E.x, E.y, z, E.x + dx, E.y + dy, z + dz), h = sim.body(f, E.x, E.y, z, dx, dy, dz, c.t, false), q = h || c; if (!h && (!c.what || c.what === 'sky')) return;
+  const p = h ? [h.x, h.y, h.z] : [c.x - dx / d * 0.6, c.y - dy / d * 0.6, c.z - dz / d * 0.6], far = Math.hypot(p[0] - me.x, p[1] - me.y); out.push({ mesh: view.mesh('+spot', () => M.extra('spot')), joints: [mul(tr(...p), sc(Math.max(0.7, far * 0.0035)))], light: 255 });
+  if (from) { const v = sub3(p, from), l = Math.hypot(...v), x = v.map(n => n / l), y = Math.abs(x[2]) > 0.9 ? [1, 0, 0] : [-x[1], x[0], 0], k = Math.max(1, Math.min(3, Math.hypot(from[0] - me.x, from[1] - me.y) * 0.004)), yy = y.map(n => n / Math.hypot(...y) * k), zz = cross(x, yy); out.push({ mesh: view.mesh('+beam', () => M.extra('beam')), joints: [basis(v, yy, zz, from)], light: 255 }); }
+}
+function hand(dt, cam) {
+  const ed = placing?.on ? placing : null, w = ed ? ed.w : me.weapon, up = ed ? ed.up : me.aim, run = ed ? ed.run : me.busy ? 0 : me.carry, m = mood(me), b = ed ? null : me.busy, want = b ? (b.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : b.k === 'reload' ? 0 : 1) : 0; if (ed) ed.step(dt, R.WEAPONS[w].reload || 2); if (b?.k === 'swap') lift = want; else lift += (want - lift) * Math.min(1, dt * 11);
+  m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' || w === 'smg' ? 12 : w === 'rifle' ? 8 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0))), keep = lens(up) * Math.max(1, innerWidth / innerHeight) / (view.wide || 1);       // (keep: the hand has a lens of its own; so much more must the gun turn to stay with the cross)
+  sway[0] += (Math.max(-1.2, Math.min(1.2, (input.eyeYaw - sway[2]) * 14)) - sway[0]) * Math.min(1, dt * 9); sway[1] += (Math.max(-0.8, Math.min(0.8, (input.eyePitch - sway[3]) * 10)) - sway[1]) * Math.min(1, dt * 9); sway[2] = input.eyeYaw; sway[3] = input.eyePitch;
+  const p = firstPerson(w, C, { to: [input.free.x * keep, input.free.y * keep], side: { left: -1, middle: 0 }[held.side] ?? 1, small: held.small ? 1 : 0, tall: high(), up, lift, sprint: run, own: placing ? blend(placing.all, w, up, run) : null, load: placing?.all[w]?.reload, full: held.kind !== 'old', bx: Math.sin(a) * 0.55 * g - sway[0], bz: -Math.abs(Math.cos(a)) * 0.5 * g + Math.sin(now * 1.6) * 0.07 + sway[1], kick: m.kick, s: shotT, turn: m.turn, cut: shotT < 0.15, ...shotOf(me), ...(ed ? { q: ed.loading, mag: ed.loading < 0 ? R.WEAPONS[w].mag : 0 } : {}) }), light = Math.max(ed ? 170 : 0, Math.min(255, sim.lightAt(me) + 14));
+  { const z = M.HELD[w].mz; mine = null; if (p.gun && z && held.side !== 'hidden') { const q = at(p.gun[0], z[0], 0, z[1]), d = sub3(q, [C[12], C[13], C[14]]), [X, Y, Z] = [0, 4, 8].map(i => d[0] * C[i] + d[1] * C[i + 1] + d[2] * C[i + 2]); if (X > 1) mine = far => at(C, far, Y / X / keep * far, Z / X / keep * far); } }
+  const list = (held.side === 'hidden' && !ed) || (!held.hands && p.gun) ? [] : [{ mesh: held.kind !== 'old' ? view.mesh(held.kind + (me.color || 0) + w, () => M.arms(PAINT[me.color || 0], held.kind, grasp(w))) : slender(me.color || 0) ? view.mesh('scoutArms' + (me.color || 0), () => M.scoutArms(PAINT[me.color || 0])) : view.mesh('arms' + (me.color || 0), () => M.arms(PAINT[me.color || 0])), joints: p.arms, light }]; if (p.gun && (ed || held.side !== 'hidden')) list.push(...parts(me, w, p.gun, light),{ mesh: view.mesh(w, () => M.gun(w)), joints: p.gun, light, glow: R.WEAPONS[w].mag && !ed ? 0.12 + 0.88 * Math.min(1, me.mag[w] / R.WEAPONS[w].mag) ** 0.7 : 1 }); return { list, lens: lens(up) };
+}
+const lens = up => 0.577 - 0.1 * up + 0.1 * high();
+// the screen where you place the weapons yourself
+let placing = null;
+function places() {
+  placing = new Placing($('place'), $('c'), [...R.ORDER, ...R.SPECIALS].filter(k => R.WEAPONS[k].mag).map(k => [k, R.WEAPONS[k].name]), {
+    side: () => held.side === 'left' ? -1 : 1, shoot: () => { mood(me).kick = 1; shotT = 0; }, done: () => { best(); choose(); },
+    // how much one pixel is, at the distance of the weapon: so it stays under the mouse
+    scale: far => { const q = lens(placing.up), asp = innerWidth / innerHeight, a = Math.max(1, asp), h = M.HELD[placing.w], d = h.hip[0] + (held.small ? 8 : 0) + far + 3 + (placing.moment === 'reload' ? 6 + (h.across || 0) + (placing.all[placing.w]?.walk?.[0] || 0) : 0); return [2 / innerWidth * d * q * a, 2 / innerHeight * d * q * a / asp]; } });
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#designer=')) location.reload(); }); placing.ready.then(yes => { $('placeRow').hidden = !yes; }); $('placeGo').onclick = () => { placing.open(me.weapon); };
+}
+// how the weapon is shown (menu): right, left, middle, hidden; small; with hands or, as here from the start, the weapon alone
+const held = { side: localStorage.getItem('hush.side') || 'right', small: localStorage.getItem('hush.small') === '1', hands: localStorage.getItem('hush.hands') === '1', kind: ['glove', 'gauntlet', 'machine'].find(k => k === localStorage.getItem('hush.kind')) || 'old' };
+const high = () => Math.max(0, Math.min(1, (innerHeight / innerWidth - 0.8) / 1));      // a phone held upright: 1
+const sway = [0, 0, 0, 0]; let bits = [];
+function sparks(x, y, z, n, v = 130) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, u = Math.random(); bits.push({ x, y, z, vx: Math.cos(a) * v * u, vy: Math.sin(a) * v * u, vz: (Math.random() - 0.2) * v, t: 0, all: 0.25 + Math.random() * 0.4 }); } if (bits.length > 160) bits.splice(0, bits.length - 160); }
+function draw(dt) {
+  shotT += dt; now += dt; const w = eyes(), own = w === me, want = w.dead ? w.z + 12 : eyeOf(w) + Math.cos(w.phase * Math.PI * 4) * 1.3 * Math.min(1, w.speed / 120) * (1 - w.low * 0.5); camZ = Math.abs(want - camZ) > 70 ? want : camZ + (want - camZ) * Math.min(1, dt * (w.dead ? 4 : 16)); sound.me = w;
+  const k = own ? me.lean : 0, P = own ? me.peekAt || me : w, off = own && guest ? guest.off : [0, 0], limp = R.hurtLegs(me) && me.speed > 20 ? Math.sin(me.phase * Math.PI * 2) * 0.02 : 0, side = k > 0.01 ? Math.sign((P.x - me.x) * Math.sin(me.yaw) - (P.y - me.y) * Math.cos(me.yaw)) : 0, wide = Math.PI / 2 * 1.02;
+  view.flash.fill(0); let n = 0; const glow = (x, y, z, k, c) => { if (n < 8 && k > 0) { view.flash.set([x, y, z, k], n * 4); view.tint.set(c, n * 3); n++; } };
+  for (const o of glows) { o.t -= dt; glow(o.x, o.y, o.z, o.k * o.t / o.all, o.c); } glows = glows.filter(o => o.t > 0).slice(-5); for (const f of sim.fighters) if (f.flash > 0) glow(bent(f, 0.7).x + Math.cos(f.yaw) * 26, bent(f, 0.7).y + Math.sin(f.yaw) * 26, eyeOf(f) - 4, 1.1 * f.flash / 0.12, f.weapon === 'plasma' ? BLUE : FIRE);
+  for (const b of [...sim.bolts].reverse()) { glow(b.x, b.y, b.z, b.kind === 'plasma' ? 0.55 : 0.8, b.kind === 'plasma' ? BLUE : FIRE); if (b.kind === 'rocket' && (b.smoke = (b.smoke || 0) - dt) <= 0) { b.smoke = 0.05; puff('PUFF', 'BCD', shown(b)); } } shake = Math.max(0, shake - dt * 1.6);
+  for (const o of traces) o.t += dt; traces = traces.filter(o => o.t < TRAIL.stay); for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < o.each * o.seq.length); for (const o of bits) { o.t += dt; o.vz -= 420 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; } bits = bits.filter(o => o.t < o.all);
+  for (const f of sim.fighters) if (!f.dead && f !== me && f.hp < 45 && Math.random() < dt * 2.5) sparks(f.x, f.y, f.z + 20 + Math.random() * 20, 3, 60);       // a badly hurt robot sparks now and then
+  const cam = { x: w.x + off[0] + (P.x - w.x) * k, y: w.y + off[1] + (P.y - w.y) * k, z: camZ + Math.sin(performance.now() / 19) * shake * 5, yaw: play && own ? input.eyeYaw : w.yaw, pitch: play && own && !me.dead ? input.eyePitch : w.pitch * (w.dead ? 0 : 1), roll: own && me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.12 * k) * (1 - (1 - (R.WEAPONS[placing?.on ? placing.w : w.weapon].zoom || 1)) * (placing?.on ? placing.up : w.aim)) };
+  input.k = (1 - 0.1 * k) * (1 - (R.WEAPONS[me.weapon].scope ? 0.72 : 0.45) * me.aim); const solid = []; for (const f of sim.fighters) if (f !== w) { const l = robot(f, dt); if (own && me.sight && !f.dead && !R.mates(me, f) && R.madeOut(f, Math.max(sim.lightAt(f), me.night ? 170 : 0), Math.hypot(f.x - me.x, f.y - me.y) * R.dizzy(me, wrap(Math.atan2(f.y - me.y, f.x - me.x) - input.eyeYaw)))) l[0].pink = true; solid.push(...l); } view.sight = own && me.sight && !me.dead ? 1 : 0; if (own && !me.dead && play && R.beam(me) && me.gait !== 'run') laser(me, null, solid);
+  // night vision, and how much a bright room or a shot dazzles it
+  { const on = own && me.night && !me.dead; view.night = on ? 1 : 0; if (on !== draw.night) { draw.night = on; $('night').classList.toggle('on', on); } }
+  solid.push(...lying()); const balls = sim.bolts.map(shown), own1 = placing?.on ? hand(dt, cam) : me.dead || !play ? null : hand(dt, cam), scoped = !placing?.on && !w.dead && R.WEAPONS[w.weapon].scope && w.aim > 0.8; if (scoped !== draw.scope) { draw.scope = scoped; $('scope').classList.toggle('on', !!scoped); } if (scoped && own1) own1.list = [];       // (at the eye: you see through it, not the gun)
+  leave(); for (const o of balls) if (o.kind === 'rocket' && o.t > 0.03) solid.push({ mesh: view.mesh('missile', () => M.thing('missile')), joints: [all(tr(o.x, o.y, o.z), rz(o.yaw), ry(-Math.atan2(o.vz, Math.hypot(o.vx, o.vy))), rx(o.t * 9))], light: level.sectorAt(o.x, o.y).light });
+  solid.push(...trails(cam)); view.draw(cam, dt, { solid, blood: sim.blood, fx, bits, bolts: balls, hand: own1 }); if (play) hud(dt);
+}
+const needs = f => { const w = R.WEAPONS[f.weapon]; return !!w.mag && f[w.ammo] > 0 && f.mag[f.weapon] <= Math.max(w.mag > 1 ? 1 : 0, R.magOf(f, f.weapon) * 0.25); };
+// what is in the gun / what is spare, and the spare magazines as small bars (shells and rockets one by one). Red = nearly empty
+function magazines(w) {
+  const pc = me.weapon === 'saw' ? n => Math.round(n / w.mag * 100) + '%' : n => String(Math.floor(n)), n = me.mag[me.weapon], more = w.ammo ? me[w.ammo] : 0, full = R.magOf(me, me.weapon), one = w.each || w.mag <= 2, size = one ? 1 : full, k = Math.ceil(more / size), what = { shells: 'shell', spare: { rocket: 'rocket', saw: 'cell', launcher: 'drum' }[me.weapon] }[w.ammo] || 'magazine';
+  $('shots').className = w.ammo ? '' : 'none'; text('mag', w.mag ? pc(n) : '–'); text('spare', pc(more)); $('mag').className = w.mag && n < full && n <= Math.max(1, full * 0.25) ? 'low' : ''; $('spare').className = more <= 0 ? 'low' : '';
+  text('rest', w.ammo ? `${w.name}, ${k || 'no'} spare ${what}${k === 1 ? '' : 's'}` : w.name);
+  const key = `${size} ${more}`, box = $('mags'); if (box.dataset.k !== key) { box.dataset.k = key; box.className = one ? 'single' : ''; box.innerHTML = Array.from({ length: k }, (_, i) => `<i style="--f:${(Math.min(1, more / size - i) * 100).toFixed(0)}%"></i>`).join(''); }
+}
+const text = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+function hud(dt) {
+  red = Math.max(0, red - dt * 0.9); $('red').style.opacity = eyes() !== me ? 0 : Math.max(red, me.hp < 30 ? 0.35 : 0); const dz = Math.min(1, me.daze / 2.5); $('dark').style.opacity = Math.max(dz * 0.5, me.lean * 0.15); { /* the picture just drawn, tiny and stretched again: blurred; the middle is cut out by style.css */ const e = $('edge'), on = dz > 0.02 && eyes() === me; e.style.display = on ? 'block' : 'none'; if (on) { const c = $('c'), w = 128, h = Math.max(2, Math.round(w * c.height / c.width)), g = e.getContext('2d'); if (e.width !== w || e.height !== h) { e.width = w; e.height = h; } g.filter = 'blur(1.2px)'; g.drawImage(c, 0, 0, w, h); e.style.opacity = dz; } } if (dz !== hud.dz) { hud.dz = dz; sound.daze(dz); }
+  text('hp', String(Math.ceil(me.hp))); $('hp').className = me.hp < 35 ? 'low' : ''; text('arm', me.armour > 0.5 ? `Armour ${Math.ceil(me.armour)}` : 'No armour'); const w = R.WEAPONS[me.weapon]; magazines(w); text('four', me.special && me.weapon !== me.special ? `4: ${R.WEAPONS[me.special].name}, ${shots(me, me.special)}` : ''); text('bag', `Repair kits ${me.medkits}, noise makers ${me.lures}`); text('fits', [me.fit.gun && R.EXTRAS[me.fit.gun].name + (R.fitted(me, me.fit.gun) ? '' : ' (not on this)'), me.fit.self && R.EXTRAS[me.fit.self].name + (me.fit.self === 'goggles' ? `, ${isTouch() ? '' : 'N, '}${Math.ceil(me.battery)} s` : me.fit.self === 'mines' ? `, ${isTouch() ? '' : 'X, '}${me.mines}` : '')].filter(Boolean).join(' · ')); $('bSight').style.display = sim.special !== false ? 'block' : 'none'; $('bMine').style.display = me.fit.self === 'mines' ? 'block' : 'none'; $('bNight').style.display = me.fit.self === 'goggles' ? 'block' : 'none';
+  // the special sight, at the top: running out while it is on, filling up again while it is off
+  { const P = $('power'), on = me.sight, all = R.SIGHT.max; P.className = me.dead || sim.special === false || (!on && me.power > all - 0.5) ? '' : 'on' + (!on ? ' rest' : me.power < 5 ? ' low' : ''); P.children[1].firstChild.style.width = me.power / all * 100 + '%'; const t = on ? Math.ceil(me.power) + ' s' : ''; if (P.lastChild.textContent !== t) P.lastChild.textContent = t; const n = on ? 'Special sight' : 'Sight charging'; if (P.firstChild.textContent !== n) P.firstChild.textContent = n; }
+  for (const e of $('man').children) { const z = e.dataset.z, h = z === 'head' ? me.daze > 0 : z === 'body' ? me.hp < 35 : me.wounds[z] >= R.WOUND; e.setAttribute('class', h ? 'hurt' : ''); }
+  $('ringV').style.strokeDasharray = `${me.stamina} 100`; $('ring').setAttribute('class', me.winded || me.stamina < 20 ? 'low' : ''); $('ring').style.opacity = me.stamina > 99 ? 0 : 1; $('dot').className = me.dead || (R.WEAPONS[me.weapon].scope && me.aim > 0.8) ? 'off' : '';
+  // the cross stands where the gun points: free aim moves it round the middle
+  { const f = input.free, [x, y] = f.x || f.y ? view.spot(input.yaw, input.pitch) : [0, 0], t = x || y ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` : ''; for (const id of ['cross', 'dot']) $(id).style.transform = t; }
+  // it opens and closes with how far a shot may stray
+  const gap = Math.max(3, Math.tan(R.stray(me)) / (view.wide || 1) * innerWidth / 2), cr = $('cross'); crossNow += (gap - crossNow) * Math.min(1, dt * 14); cr.style.setProperty('--g', crossNow.toFixed(1) + 'px'); cr.style.opacity = me.dead || w.reach || (w.scope && me.aim > 0.5) || me.busy ? 0 : 0.85 - 0.6 * me.carry; if (input.aimTap && (me.busy || me.gait === 'run')) input.unaim();
+  const s = R.shown(me, sim.lightAt(me)); $('seen').style.transform = `scaleX(${s.toFixed(2)})`; $('heard').style.transform = `scaleX(${Math.min(1, Math.sqrt(me.noise / 2300)).toFixed(2)})`;
+  const b = me.busy; $('bar').style.opacity = b && b.k !== 'swap' ? 1 : 0; if (b && b.k !== 'swap') { $('bar').firstChild.style.transform = `scaleX(${(1 - b.t / b.all).toFixed(3)})`; $('bar').lastChild.textContent = { reload: 'Reloading', heal: 'Repairing', search: 'Searching', fit: 'Fitting' }[b.k]; }
+  showTags(dt); if (online()) { text('score', scores()); const o = eyes(); if (me.dead) text('hint', o === me ? '' : `Watching ${o.name}. ${isTouch() ? 'Fire' : 'Click'}: somebody else`); if (b0 > 0 && (b0 -= dt) <= 0) $('board').style.display = 'none'; }
+  else text('score', `Hunters down: ${me.kills}` + (nextIn > 0 ? `\nThe next one in ${Math.ceil(nextIn)} s` : '')); $('score').style.whiteSpace = 'pre-line';
+  // what is at hand
+  if ((peekT -= dt) <= 0) { peekT = 0.15; const free = !me.busy && !me.dead; peekL = free && !!sim.corner(me, -1); peekR = free && !!sim.corner(me, 1); const body = sim.bodyNear(me), door = level.reach(me, me.yaw), t = isTouch(); hud.use = me.dead ? '' : body && !me.looting ? 'Search' : door ? 'Open' : ''; if (!online() || !me.dead) text('hint', t || me.busy || panel || me.dead ? '' : [body ? (door ? 'Hold F: search the wreck     Tap F: open' : 'Hold F: search the wreck') : door ? (me.low > 0.5 ? 'F: open quietly' : 'F: open') : '', needs(me) ? 'R: reload' : '', peekL && !me.lean ? 'Q: lean left' : '', peekR && !me.lean ? 'E: lean right' : ''].filter(Boolean).join('     ')); if (t) { const keep = input.lean; $('bPeekL').style.display = peekL || keep < 0 ? 'block' : 'none'; $('bPeekR').style.display = peekR || keep > 0 ? 'block' : 'none'; $('bUse').style.display = hud.use || input.useHeld ? 'block' : 'none'; if (hud.use) text('bUse', hud.use); } }
+  showCues(dt); bellShow -= dt; $('bellAt').style.opacity = bellShow > 0 ? 1 : 0; $('bellAt').firstChild.style.transform = `rotate(${(input.eyeYaw - bellDir).toFixed(3)}rad)`;
+}
+window.__hush = { sight, shoot, get host() { return host; }, get guest() { return guest; }, get net() { return net; }, eyes, run, get sim() { return sim; }, get sound() { return sound; }, get me() { return me; }, get bots() { return bots; }, mind, look, get led() { return led; }, set bots(v) { bots = v; }, get view() { return view; }, get input() { return input; }, get level() { return level; }, get nav() { return nav; }, get play() { return play; }, go, tick, draw, key, R, order: o => Object.assign(order, o) };
+load().catch(e => { $('go').textContent = 'It did not start'; $('sub').textContent = e.message; console.error(e); });
