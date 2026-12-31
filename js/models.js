@@ -9,7 +9,7 @@ const flash = (s, x, z, k = 1, c = [1, 0.62, 0.2, 0, 1]) => { s.on(3); for (let 
 // in each weapon's own colour (they dim as it empties: main.js)
 const CORE = [0.06, 0.062, 0.068, 0.27], ORANGE = [0.72, 0.25, 0.04, 0.3, 1], ROSE = [0.68, 0.06, 0.1, 0.3, 1], LIME = [0.26, 0.55, 0.1, 0.3, 1], GOLD = [0.68, 0.46, 0.07, 0.3, 1], ICE = [0.12, 0.42, 0.6, 0.3, 1], MINT = [0.08, 0.5, 0.33, 0.3, 1], BONE = [0.62, 0.55, 0.4, 0.3, 1], VIOLET = [0.36, 0.18, 0.66, 0.3, 1];
 // the shells: each weapon in a dull service paint of its own
-let CERAM = [0.17, 0.175, 0.18, 0.42]; const COAT = { pistol: [0.15, 0.165, 0.185, 0.42], shotgun: [0.075, 0.078, 0.082, 0.45], double: [0.175, 0.13, 0.12, 0.42], chain: [0.14, 0.16, 0.115, 0.42], rocket: [0.19, 0.18, 0.13, 0.42], plasma: [0.15, 0.145, 0.17, 0.42], saw: [0.2, 0.15, 0.1, 0.42], smg: [0.082, 0.087, 0.09, 0.42], rifle: [0.125, 0.128, 0.135, 0.42], launcher: [0.085, 0.086, 0.088, 0.45], sniper: [0.07, 0.073, 0.08, 0.45] }, FROST = [0.36, 0.45, 0.56, 0.3, 1], EMBER = [0.78, 0.2, 0.03, 0.3, 1], CARVED = [0.017, 0.017, 0.019, 0.12], JET = [0.036, 0.037, 0.041, 0.36];
+let CERAM = [0.17, 0.175, 0.18, 0.42]; const COAT = { pistol: [0.15, 0.165, 0.185, 0.42], shotgun: [0.075, 0.078, 0.082, 0.45], double: [0.175, 0.13, 0.12, 0.42], chain: [0.14, 0.16, 0.115, 0.42], rocket: [0.19, 0.18, 0.13, 0.42], plasma: [0.15, 0.145, 0.17, 0.42], saw: [0.2, 0.15, 0.1, 0.42], smg: [0.082, 0.087, 0.09, 0.42], rifle: [0.125, 0.128, 0.135, 0.42], launcher: [0.085, 0.086, 0.088, 0.45], sniper: [0.07, 0.073, 0.08, 0.45], revolver: [0.215, 0.215, 0.22, 0.285] }, FROST = [0.36, 0.45, 0.56, 0.3, 1], EMBER = [0.78, 0.2, 0.03, 0.3, 1], CARVED = [0.017, 0.017, 0.019, 0.12], JET = [0.036, 0.037, 0.041, 0.36];
 const both = (s, y, f) => { for (const k of [-1, 1]) f(k * y, k); };
 const grip = (s, c) => { s.put(ry(0.28)).paint(CORE).plate([[-1.2, 0.6], [1.3, 0.6], [0.9, -1], [1.25, -2.4], [0.9, -4], [-1.3, -4], [-1.6, -2]], 1.5, 0.35); s.paint(CERAM).plate([[-1.35, 0.4], [-0.7, 0.4], [-1.1, -3.9], [-1.95, -3.9], [-2.1, -2]], 1.2, 0.25); s.paint(c).box(-0.1, 0.76, -1.6, 0.22, 0.06, 2.6, 0).box(-0.1, -0.76, -1.6, 0.22, 0.06, 2.6, 0); s.put(); };
 const guard = s => { s.paint(CORE).put().plate([[1.1, 0.4], [1.5, -1.1], [3.4, -1.1], [4.6, 0.4], [4, 0.4], [3.1, -0.6], [1.9, -0.6], [1.6, 0.4]], 0.6, 0.1); s.paint(BRIGHT).put(tr(2, 0, 0.1), ry(0.3)).box(0, 0, -0.1, 0.25, 0.35, 0.8, 0.08); s.put(); };
@@ -126,6 +126,23 @@ const GUNS = {
     // the magazine: short, a little curved, pressed ribs
     s.on(2).put().paint(CORE).plate([[6.6, 0.8], [6.7, -3.3], [10, -3.9], [10, 0.8]], 1.2, 0.2); s.paint(JET).plate([[6.4, -3], [6.4, -3.7], [10.2, -4.3], [10.2, -3.6]], 1.4, 0.15); both(s, 0.62, y => { for (let i = 0; i < 4; i++) s.box(7.2 + i * 0.75, y, -1.2, 0.24, 0.16, 2.6, 0.05); s.paint(FROST).box(8.3, y, -2.9, 2.2, 0.08, 0.14, 0).paint(JET); }); flash(s, 39.4, 2.2, 1.3, [1, 0.85, 0.6, 0, 1]);
   },
+  revolver(s) {    // the revolver (after the user's pictures, without any maker's name): worn grey steel, a black grip with grooves for the fingers, six chambers that turn, a full rib under the barrel, a red mark on the front sight
+    // the grip: rubber, a rough field on each side, a screw
+    s.soft = true; const SOFT = [0.034, 0.035, 0.038, 0.2]; s.paint(SOFT).plate([[-0.7, 1.25], [-1.5, 0.3], [-2, -1.2], [-2.5, -3.2], [-2.9, -4.9], [-2.5, -5.2], [-0.4, -5.2], [0, -4.8], [-0.25, -4.1], [0.05, -3.4], [-0.1, -2.7], [0.45, -2.1], [0.55, -1.5], [1.2, -1], [1.7, -0.7], [1.1, 0.2], [0.5, 1.2]], 1.75, 0.55); both(s, 0.86, y => { s.paint(CARVED).plate([[-1.4, -0.7], [-2.25, -4.4], [-0.6, -4.5], [-0.75, -3.4], [-0.5, -2.3], [0, -1.4], [-0.3, -0.7]], 0.08, 0.02, y); s.paint(SOFT); for (let i = 0; i < 14; i++) for (let k = 0; k < 7; k++) { const z = -0.95 - i * 0.25, x = -1.36 + z * 0.17 + k * 0.23 + (i % 2) * 0.115; if (x < -0.5 + (z + 3) * 0.14) s.box(x, y * 1.05, z, 0.15, 0.04, 0.15, 0); } s.paint(STEEL).put(tr(-0.95, y, -2.3), rz(T)).rod(-0.07, 0.07, 0.2, 10, 0.02).put(); });
+    // the frame round the cylinder: the back, the strap above it, the bridge below, the block in front that holds the barrel
+    s.paint(CERAM).plate([[-0.75, 1.3], [-0.2, 1.45], [0.7, 1.75], [1.4, 2.3], [1.75, 3.25], [2.45, 3.25], [2.45, -0.5], [1.8, -0.75], [1.1, 0.1], [0.5, 1.1]], 1.3, 0.22).plate([[1.8, 3.02], [1.8, 3.3], [6.2, 3.3], [6.4, 3.02]], 1.05, 0.12).plate([[2, -0.55], [2, 0.5], [5.2, 0.5], [5.5, 0.9], [6.3, 0.9], [6.2, 0.1], [5.6, -0.5]], 1.2, 0.2).plate([[5.5, 0.4], [5.5, 3.3], [6.5, 3.3], [6.5, 0.6]], 1.25, 0.2); s.paint(STEEL); both(s, 0.66, y => { s.put(tr(4.9, y, -0.05), rz(T)).rod(-0.05, 0.05, 0.2, 10, 0.02).put(tr(1.75, y, -0.35), rz(T)).rod(-0.05, 0.05, 0.13, 8, 0.02).put(); }); s.paint(CORE).box(1.6, 0.72, 1.6, 0.9, 0.16, 0.4, 0.06);
+    // the guard, a wide loop, and the curved trigger
+    s.paint(CERAM).plate([[1.75, -0.45], [1.8, -1.5], [2.35, -2.2], [3.2, -2.45], [4.1, -2.2], [4.8, -1.4], [5.1, -0.4], [4.8, -0.4], [4.5, -1.25], [3.95, -1.9], [3.2, -2.12], [2.5, -1.9], [2.05, -1.35], [2.05, -0.45]], 0.75, 0.12); s.paint(CORE).plate([[2.7, -0.4], [3, -1.1], [3.5, -1.75], [3.75, -1.7], [3.45, -1.05], [3.4, -0.4]], 0.42, 0.1);
+    // the barrel with its rib on top and the heavy rib below; the mouth
+    s.soft = false; s.paint(CERAM).put(tr(0, 0, 2.52)).pipe(6.3, 11.2, 0.62, 0.3, 18).put(tr(0, 0, 1.5)).turn([[6.4, 0], [6.4, 0.42], [10.7, 0.42], [11, 0.25], [11, 0]], 14).put(); s.box(8.7, 0, 2, 4.5, 0.74, 0.9, 0.08).box(8.6, 0, 3.12, 4.5, 0.6, 0.34, 0.06); s.paint(CORE); for (let i = 0; i < 14; i++) s.box(6.8 + i * 0.22, 0, 3.3, 0.08, 0.44, 0.03, 0); s.paint(HOLE).put(tr(0, 0, 2.52)).rod(10.9, 11.1, 0.3, 12, 0).put(); s.paint(CARVED); both(s, 0.38, y => s.box(8.6, y, 1.98, 4, 0.05, 0.1, 0));
+    // the sights: a black leaf with its notch behind, a ramp with a red mark in front
+    s.paint(BLACK).plate([[1.9, 3.28], [1.9, 3.45], [4.6, 3.4], [4.9, 3.28]], 0.56, 0.05).box(1.95, 0.28, 3.62, 0.3, 0.3, 0.4, 0.04).box(1.95, -0.28, 3.62, 0.3, 0.3, 0.4, 0.04).box(1.95, 0, 3.48, 0.3, 0.86, 0.2, 0.04).plate([[9.1, 3.25], [10.4, 3.95], [10.75, 3.95], [10.9, 3.25]], 0.34, 0.05); s.paint([0.62, 0.09, 0.04, 0.3, 1]).put(tr(10.02, 0, 3.77), ry(-0.49)).box(0, 0, 0, 0.62, 0.3, 0.07, 0.01).put();
+    // the hammer: falls with the shot
+    s.on(1).put().paint(STEEL).plate([[1.2, 1.4], [1, 2.3], [0.3, 2.75], [-0.35, 3], [-0.3, 3.2], [0.5, 3.1], [1.4, 2.75], [1.95, 2.4], [2, 1.4]], 0.5, 0.1); s.paint(CORE); for (let i = 0; i < 4; i++) s.box(-0.2 + i * 0.2, 0, 3.17 - i * 0.03, 0.08, 0.5, 0.08, 0);
+    // the cylinder: round behind, hollowed between the chambers in front; it turns, and swings out to the left to be loaded
+    const [cz, cr, ch] = WHEEL, rim = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, d = Math.abs(((i + 4) % 8) - 4) / 4, r = cr - 0.3 * Math.max(0, 1 - d / 0.62) ** 0.6; rim.push([Math.sin(a + Math.PI / 6) * r, Math.cos(a + Math.PI / 6) * r]); }
+    s.on(2).put(tr(0, 0, cz)).paint(CERAM).turn([[2.6, 0], [2.6, cr - 0.08], [2.68, cr], [3.45, cr], [3.6, cr - 0.12], [3.6, 0]], 36).put(tr(4.42, 0, cz), rz(T)).plate(rim, 1.84, 0.07); s.paint(STEEL).put(tr(0, 0, cz)).rod(2.52, 5.45, 0.2, 10); for (let i = 0; i < 6; i++) { s.put(tr(0, 0, cz), rx(i * Math.PI / 3), tr(0, 0, ch)).paint(HOLE).rod(5.3, 5.36, 0.3, 12, 0).paint([0.3, 0.22, 0.1, 0.4]).rod(2.52, 2.62, 0.33, 12, 0.02).paint(HOLE).put(tr(0, 0, cz), rx((i + 0.5) * Math.PI / 3)).box(2.95, 0, cr, 0.34, 0.2, 0.04, 0); } s.put(); flash(s, 11.3, 2.52, 1.15, [1, 0.72, 0.35, 0, 1]);
+  },
   launcher(s) {    // the grenade launcher: a drum of six wide chambers, a short fat barrel with an upright grip, a tube over it all that carries the shoulder pad
     const [dz, dr] = DRUM; grip(s, EMBER); s.put(ry(0.28)).paint(JET); both(s, 0.77, y => { for (let i = 0; i < 7; i++) s.box(-0.1, y, -0.5 - i * 0.45, 1.5, 0.08, 0.2, 0); }); s.put();
     // the frame: grip, a big round guard, and the lever under it
@@ -155,9 +172,12 @@ export const HELD = {
   // cell: where the magazine sits, for reloading
   smg: { hip: [13, -4.6, -7.4], sight: 6.1, eye: 12, fore: [12.2, 0, -1.9], post: true, cell: [4.8, -0.4], kick: 0.55, mz: [19, 2.1] }, rifle: { hip: [10.5, -4.9, -7.4], sight: 4.5, eye: 9, fore: [13.4, 0, -0.5], cell: [6.2, 0], kick: 1.3, mz: [32.4, 2.2] },
   sniper: { hip: [13.5, -5.6, -9.2], sight: 5.6, eye: 9, fore: [14.4, 0, -0.1], cell: [8.2, 0.4], kick: 2.8, mz: [39.4, 2.2] },
+  revolver: { hip: [14.6, -4.3, -7], sight: 3.9, eye: 13, neck: [0.34, 0.15, 0.4], fore: [0.6, 0.9, -2.4], cup: true, kick: 2.6, mz: [11.3, 2.52] },
   launcher: { hip: [9.5, -5.6, -8.6], sight: 6.6, eye: 9, fore: [17.7, 0, -2.1], post: true, cell: [9.6, -0.7], drop: [0, 8, -10], kick: 2.4, mz: [25.6, 2.6] },
 };
 // the middle of its drum, and how far out the six chambers lie: the top one stands behind the barrel
+// the revolver's cylinder: the height of its middle, how thick it is, how far out its chambers lie
+export const WHEEL = [1.72, 1.24, 0.8];
 export const DRUM = [-0.7, 3.3];
 export const HINGE = [4.4, 0.7];
 
@@ -244,7 +264,7 @@ export function thing(name) { const s = new Shape();
   if (name === 'mine') { s.paint(CORE).put(ry(-T)).turn([[0, 0], [0, 5.2], [0.9, 5.2], [1.9, 3.6], [2, 0]], 12); s.put().paint(STEEL); for (let i = 0; i < 3; i++) s.put(rz(i * 2.094)).box(5.2, 0, 0.5, 2.6, 1.4, 0.7, 0.2); s.put().paint([1, 0.12, 0.05, 0, 1]).ball(0, 0, 2.2, 0.75, 8); return s.done(); }
   if (name === 'missile') { s.paint(CERAM).turn([[-4, 1], [2, 1.2], [4, 0.9], [6.4, 0]], 8); s.paint(GOLD).turn([[-1, 1.12], [-1, 1.24], [0, 1.28], [0, 1.16]], 8); s.paint(CORE); for (let i = 0; i < 3; i++) s.put(rx(i * 2.094)).plate([[-2.6, 0.8], [-5.6, 2.8], [-6.2, 2.8], [-5.4, 0.8]], 0.25, 0.05); s.put().paint([1, 0.75, 0.3, 0, 1]).turn([[-10.5, 0], [-6.4, 0.8], [-4, 0.6], [-4, 0]], 8); } else { s.paint(DARK).put(tr(0, 0, 2), ry(-T)).turn([[-2, 0], [-2, 1.8], [-1.4, 2.2], [1.4, 2.2], [2, 1.8], [2, 0]], 14); s.put(tr(0, 0, 2)).paint(YELLOW).box(0, 0, 0, 4.7, 4.7, 0.9, 0.2); s.paint([1, 0.2, 0.1, 0, 1]).ball(0, 0, 2.2, 0.7, 8); } return s.done(); }
 // the colour of each gun's shots in the air ('trace-pistol' ...)
-export const TRACE = { pistol: [0.3, 0.8, 1], shotgun: [1, 0.5, 0.1], double: [1, 0.16, 0.24], chain: [0.6, 1, 0.2], smg: [0.2, 1, 0.65], rifle: [1, 0.9, 0.55] };
+export const TRACE = { pistol: [0.3, 0.8, 1], shotgun: [1, 0.5, 0.1], double: [1, 0.16, 0.24], chain: [0.6, 1, 0.2], smg: [0.2, 1, 0.65], rifle: [1, 0.9, 0.55], revolver: [1, 0.35, 0.2] };
 // what can be fitted to a gun. silencer: from its muzzle forward (x); laser: a small box under the barrel; long: a block under the
 // magazine; beam: a line one unit long; spot: where it ends
 const LASER = [1, 0.05, 0.03, 0, 1];
@@ -257,4 +277,4 @@ export function extra(name) {
   if (name === 'beam') s.paint(LASER).turn([[0, 0.09], [1, 0.09]], 5); if (name === 'spot') s.paint(LASER).ball(0, 0, 0, 1, 8); return s.done();
 }
 // where they sit on each gun: [x, z] of the laser and of the longer magazine (and how it leans)
-export const FITS = { mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4] }, laser: { pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.6, -6.6, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.9, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };
+export const FITS = { mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4], revolver: [1.7, 1.9] }, laser: { revolver: [8.6, 0.5], pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.6, -6.6, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.9, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };

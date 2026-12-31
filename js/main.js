@@ -234,7 +234,7 @@ function event(e) {
 
 // ---- seeing what you hear: a mark on a ring round the middle, towards where the sound comes from (through the doorway it
 // came by, just as your ears tell it), stronger the nearer it is. Only what is really within hearing.
-const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', saw: 'shot', double: 'shot', chain: 'shot', rocket: 'shot', launcher: 'shot', sniper: 'shot', launch: 'shot', click: 'step', plasma: 'shot', smg: 'shot', rifle: 'shot', boom: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
+const CUE = { step: 'step', land: 'step', breath: 'step', pistol: 'shot', shotgun: 'shot', saw: 'shot', double: 'shot', chain: 'shot', rocket: 'shot', launcher: 'shot', sniper: 'shot', revolver: 'shot', launch: 'shot', click: 'step', plasma: 'shot', smg: 'shot', rifle: 'shot', boom: 'shot', open: 'door', close: 'door', lift: 'door' }, cues = new Map();
 const ICON = { step: '<ellipse cx="8" cy="8" rx="3.300" ry="5.500"/><circle cx="8" cy="17.500" r="2.600"/><ellipse cx="16" cy="5.500" rx="3.300" ry="5" /><circle cx="16" cy="14.500" r="2.600"/>', shot: '<path d="M12 1l2.500 7 7-2.500-4 6.500 4 6.500-7-2.500-2.500 7-2.500-7-7 2.500 4-6.500-4-6.500 7 2.500z"/>', door: '<path d="M5 22V2h14v20h-3V5H8v17z"/><circle cx="13.500" cy="13" r="1.500"/>', other: '<path d="M4 9h4l6-5v16l-6-5H4z"/><path d="M17 8q3 4 0 8" fill="none" stroke="currentColor" stroke-width="2"/>' };
 function cue(e) {
   if (!play || me.dead || e.from === me || !e.loud) return; const type = R.mates(me, e.from) || R.mates(me, e.by) ? 'mate' : e.kind === 'step' && e.loud > 500 ? 'run' : CUE[e.kind] || 'other';
@@ -349,7 +349,7 @@ function draw(dt) {
 const needs = f => { const w = R.WEAPONS[f.weapon]; return !!w.mag && f[w.ammo] > 0 && f.mag[f.weapon] <= Math.max(w.mag > 1 ? 1 : 0, R.magOf(f, f.weapon) * 0.25); };
 // what is in the gun / what is spare, and the spare magazines as small bars (shells and rockets one by one). Red = nearly empty
 function magazines(w) {
-  const pc = me.weapon === 'saw' ? n => Math.round(n / w.mag * 100) + '%' : n => String(Math.floor(n)), n = me.mag[me.weapon], more = w.ammo ? me[w.ammo] : 0, full = R.magOf(me, me.weapon), one = w.each || w.mag <= 2, size = one ? 1 : full, k = Math.ceil(more / size), what = { shells: 'shell', spare: { rocket: 'rocket', saw: 'cell', launcher: 'drum' }[me.weapon] }[w.ammo] || 'magazine';
+  const pc = me.weapon === 'saw' ? n => Math.round(n / w.mag * 100) + '%' : n => String(Math.floor(n)), n = me.mag[me.weapon], more = w.ammo ? me[w.ammo] : 0, full = R.magOf(me, me.weapon), one = w.each || w.mag <= 2, size = one ? 1 : full, k = Math.ceil(more / size), what = { shells: 'shell', spare: { rocket: 'rocket', saw: 'cell', launcher: 'drum', revolver: 'load' }[me.weapon] }[w.ammo] || 'magazine';
   $('shots').className = w.ammo ? '' : 'none'; text('mag', w.mag ? pc(n) : '–'); text('spare', pc(more)); $('mag').className = w.mag && n < full && n <= Math.max(1, full * 0.25) ? 'low' : ''; $('spare').className = more <= 0 ? 'low' : '';
   text('rest', w.ammo ? `${w.name}, ${k || 'no'} spare ${what}${k === 1 ? '' : 's'}` : w.name);
   const key = `${size} ${more}`, box = $('mags'); if (box.dataset.k !== key) { box.dataset.k = key; box.className = one ? 'single' : ''; box.innerHTML = Array.from({ length: k }, (_, i) => `<i style="--f:${(Math.min(1, more / size - i) * 100).toFixed(0)}%"></i>`).join(''); }

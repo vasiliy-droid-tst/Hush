@@ -4,7 +4,7 @@ export const STAMINA = { max: 100, run: 16, legs: 2, walk: 9, still: 13, crouch:
 // damage, seconds between shots, magazine, seconds to reload (each: shell by shell), spread (radians), pellets, how far it is heard
 export const WEAPONS = {
   fist:    { name: 'Fist', dmg: 18, every: 0.55, reach: 58, back: 5, loud: 170, hit: 320, draw: 0.5 },      // back: from behind it kills
-  pistol:  { name: 'Coil pistol', recoil: [0.004, 0.02], dmg: 34, every: 0.34, mag: 10, ammo: 'bullets', reload: 1.8, spread: 0.04, aimed: 0.006, zoom: 0.68, loud: 2300, draw: 0.8 },
+  pistol:  { name: 'Coil pistol', recoil: [0.005, 0.013], dmg: 28, every: 0.18, auto: true, mag: 12, ammo: 'bullets', reload: 1.8, climb: 0.03, spread: 0.055, aimed: 0.016, zoom: 0.68, loud: 2300, draw: 0.8 },
   shotgun: { name: 'Scattergun', recoil: [0.012, 0.062], dmg: 17, pellets: 9, every: 1.05, mag: 4, ammo: 'shells', reload: 0.75, each: true, spread: 0.08, aimed: 0.045, zoom: 0.8, loud: 3200, draw: 1.1, full: 130, weak: 370, least: 0.12 },
   // the special ones: each fighter chooses one per life. spare: shots in the pocket for this weapon alone. auto: keeps going while held; fly: a thing that flies, so fast
   saw:     { name: 'Power cutter', recoil: [0.004, 0.001], special: true, dmg: 15, every: 0.11, auto: true, reach: 62, mag: 60, ammo: 'spare', spare: 60, reload: 2, loud: 1700, idle: 420, draw: 1.1, about: 'Kills at arm\'s length in a second. Hums while you hold it, roars when it cuts. Two cells, 6 seconds each.' },
@@ -17,6 +17,8 @@ export const WEAPONS = {
   rifle:   { name: 'Battle rifle', recoil: [0.005, 0.021], special: true, dmg: 25, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.055, lean: -0.004, spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
   // scope: aimed, you look through it; up: how much longer it takes to bring it to the eye
   sniper:  { name: 'Sniper rifle', recoil: [0.008, 0.045], special: true, scope: true, up: 1.8, dmg: 80, every: 1.3, mag: 5, ammo: 'spare', spare: 5, reload: 2.8, spread: 0.11, aimed: 0.0008, zoom: 0.24, loud: 3700, draw: 1.5, about: 'One shot to the head kills, two to the body. Aim to look through the scope: four times nearer, but you see nothing beside it. Useless from the hip, slow to raise, and heard everywhere. Five shots, five more to load.' },
+  // one shot for each pull of the trigger, and it goes exactly where you aim (the user, 2026-12-31)
+  revolver: { name: 'Revolver', recoil: [0.007, 0.046], special: true, dmg: 56, every: 0.5, mag: 6, ammo: 'spare', spare: 12, reload: 2.7, light: 0.8, spread: 0.03, aimed: 0.0015, zoom: 0.6, loud: 3100, draw: 0.85, about: 'One shot for each pull of the trigger, very exact, as hard far away as close up. One to the head kills, three to the body. Kicks hard and is heard far. Six shots, twelve more to load.' },
   // lobs: throws grenades (GRENADE below) in an arc
   launcher: { name: 'Grenade launcher', recoil: [0.008, 0.045], special: true, lobs: true, dmg: 74, every: 0.9, mag: 6, ammo: 'spare', spare: 3, reload: 3.6, spread: 0.022, aimed: 0.006, zoom: 0.85, loud: 1500, draw: 1.35, about: 'Six grenades in a turning drum, three more to load. They fly in an arc and bounce: aim above whoever is far off, or round a corner. They burst on a robot or after 1.8 seconds, and hurt you too.' },
 };
@@ -28,7 +30,7 @@ export const mates = (a, b) => !!a && !!b && a !== b && a.team !== null && a.tea
 export const EXTRAS = {
   silencer: { slot: 'gun', name: 'Silencer', on: ['pistol', 'smg', 'rifle'], about: 'Coil pistol, Repeater, Battle rifle: heard only close by, no flash and no coloured trail. Hits 15% less hard, and the gun comes up slower.' },
   long:     { slot: 'gun', name: 'Larger magazine', on: ['pistol', 'shotgun', 'chain', 'plasma', 'smg', 'rifle'], about: 'Half as many shots again before reloading. No extra ammunition; reloading takes longer and the gun comes up slower.' },
-  laser:    { slot: 'gun', name: 'Laser pointer', on: ['pistol', 'shotgun', 'double', 'chain', 'plasma', 'smg', 'rifle'], about: 'Shots from the hip stray only half as far. But everybody can see the dot and the beam, and you are easier to spot.' },
+  laser:    { slot: 'gun', name: 'Laser pointer', on: ['pistol', 'shotgun', 'double', 'chain', 'plasma', 'smg', 'rifle', 'revolver'], about: 'Shots from the hip stray only half as far. But everybody can see the dot and the beam, and you are easier to spot.' },
   goggles:  { slot: 'self', name: 'Night vision', about: 'Press N to see in the dark. The battery lasts 45 seconds in all. Bright rooms blind you, and the goggles glow and hum a little.' },
   soles:    { slot: 'self', name: 'Soft soles', about: 'Your steps carry about half as far. You run a little slower.' },
   plating:  { slot: 'self', name: 'Extra plating', about: 'Arms and legs take about half the damage. Your steps are louder and running tires you sooner.' },
@@ -57,14 +59,14 @@ export const grenades = f => f.special === 'launcher' ? f.mag.launcher || 0 : 0;
 export function outfit(f, q) { f.fit = goodFit(q); f.battery = f.fit.self === 'goggles' ? BATTERY : 0; f.night = false; f.mines = f.fit.self === 'mines' ? MINE.count : 0; for (const k in f.mag) { const w = WEAPONS[k], n = Math.min(magOf(f, k) - f.mag[k], f[w.ammo] || 0); if (n > 0) { f.mag[k] += n; f[w.ammo] -= n; } } return trim(f); }
 // one attachment exchanged with a wreck
 export function swapFit(f, b, slot) { [f.fit[slot], b.fit[slot]] = [b.fit[slot], f.fit[slot]]; if (slot === 'self') { [f.battery, b.battery] = [b.battery, f.battery]; [f.mines, b.mines] = [b.mines, f.mines]; f.night = b.night = false; } trim(f); trim(b); }
-export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle', 'launcher', 'sniper'];       // (sent by number online: only add at the end)
+export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle', 'launcher', 'sniper', 'revolver'];       // (sent by number online: only add at the end)
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
 export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; f.spare = WEAPONS[kind].spare || 0; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return trim(f); }
 // shots left in the special weapon and in the pocket for it
 export const rounds = (f, k) => (f.mag[k] || 0) + (f[WEAPONS[k].ammo] || 0);       // all the shots for one gun
 export const left = f => !f.special ? 0 : f.mag[f.special] + (f[WEAPONS[f.special].ammo] || 0);
 export const ORDER = ['fist', 'pistol', 'shotgun'];
-export const START = { mag: { pistol: 10, shotgun: 4 }, bullets: 10, shells: 4, medkits: 1, lures: 1, armour: 40 };
+export const START = { mag: { pistol: 12, shotgun: 4 }, bullets: 12, shells: 4, medkits: 1, lures: 1, armour: 40 };
 export const MOST = { bullets: 40, shells: 16, medkits: 2, lures: 3, armour: 40 };
 // the gun held up to the eye: seconds to raise it, walking speed left, and how much quieter such slow steps are
 export const AIM = { up: 0.25, pace: 0.38, hush: 0.5 };
@@ -107,7 +109,7 @@ export function recoil(f, name = f.weapon, dice = Math.random) {
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
 // how far a heavy hit moves whoever it hits, when switched on (32 = 1 metre): shot weapons with every pellet home, blasts right beside it
-export const SHOVE = { rifle: 3, sniper: 8, shotgun: 18, double: 34, blast: 64, most: 72, low: 0.5, fade: 6 };
+export const SHOVE = { rifle: 3, revolver: 5, sniper: 8, shotgun: 18, double: 34, blast: 64, most: 72, low: 0.5, fade: 6 };
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
 export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
 // one blow: takes health and armour, leaves wounds. Returns what it did

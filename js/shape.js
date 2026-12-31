@@ -19,11 +19,12 @@ export function bend(s, t, a, b, pole) { let d = sub3(t, s), l = Math.hypot(...d
 
 const MID = tr(0, 0, 0);
 export class Shape {
-  constructor() { this.v = []; this.joint = 0; this.m = MID; this.c = [0.5, 0.5, 0.5]; this.gloss = 0.5; this.glow = 0; this.stack = []; }
+  // soft: rubber and bare steel, no paint that chips off along the edges
+  constructor() { this.soft = false; this.v = []; this.joint = 0; this.m = MID; this.c = [0.5, 0.5, 0.5]; this.gloss = 0.5; this.glow = 0; this.stack = []; }
   on(j) { this.joint = j; this.m = MID; return this; }
   put(...m) { this.m = m.length ? all(...m) : MID; return this; }
   paint([r, g, b, gloss = 0.5, glow = 0]) { this.c = [r, g, b]; this.gloss = gloss; this.glow = glow; return this; }
-  tri(a, b, c, na, nb, nc) { const m = this.m; for (const [p, n] of [[a, na], [b, nb], [c, nc]]) { const q = at(m, ...p), k = [m[0] * n[0] + m[4] * n[1] + m[8] * n[2], m[1] * n[0] + m[5] * n[1] + m[9] * n[2], m[2] * n[0] + m[6] * n[1] + m[10] * n[2]], l = Math.hypot(...k) || 1; this.v.push(...q, k[0] / l, k[1] / l, k[2] / l, ...this.c, this.gloss + (this.edge ? 2 : 0), this.glow, this.joint); } }
+  tri(a, b, c, na, nb, nc) { const m = this.m; for (const [p, n] of [[a, na], [b, nb], [c, nc]]) { const q = at(m, ...p), k = [m[0] * n[0] + m[4] * n[1] + m[8] * n[2], m[1] * n[0] + m[5] * n[1] + m[9] * n[2], m[2] * n[0] + m[6] * n[1] + m[10] * n[2]], l = Math.hypot(...k) || 1; this.v.push(...q, k[0] / l, k[1] / l, k[2] / l, ...this.c, this.gloss + (this.edge && !this.soft ? 2 : 0), this.glow, this.joint); } }
   face(ps, out) { let n = unit(cross(sub3(ps[1], ps[0]), sub3(ps[2], ps[0]))); if (dot3(n, out) < 0) n = [-n[0], -n[1], -n[2]]; for (let i = 1; i + 1 < ps.length; i++) this.tri(ps[0], ps[i], ps[i + 1], n, n, n); }
   // a box with cut edges, its middle at (x, y, z)
   box(x, y, z, w, d, h, b = Math.min(w, d, h) * 0.14) {
