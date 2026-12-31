@@ -78,6 +78,9 @@ export class View {
   }
   sprite(name, dye = null) { const k = name + (dye ?? ''); if (!this.tex.has(k)) { const p = this.wad.patch(name, dye); this.tex.set(k, p && this.picture(p, false)); } return this.tex.get(k); }
 
+  // another level: everything of the old one goes
+  land(wad, level) { const g = this.g; for (const t of this.tex.values()) if (t) g.deleteTexture(t.t); this.tex.clear(); g.deleteTexture(this.sky.t); g.deleteTexture(this.secT); g.deleteVertexArray(this.vao); g.deleteBuffer(this.vbo); this.wad = wad; this.level = level; this.build(); }
+
   // walls and floors, once: heights are looked up while drawing, so doors and lifts move by themselves
   build() {
     const L = this.level, g = this.g, groups = new Map(), F = s => s.i * 2, C = s => s.i * 2 + 1;
@@ -100,7 +103,7 @@ export class View {
     }
     let n = 0; for (const v of groups.values()) n += v.length; const all = new Float32Array(n); this.parts = []; n = 0;
     for (const [key, v] of [...groups].sort((a, b) => a[0] === 'sky' ? 1 : b[0] === 'sky' ? -1 : 0)) { all.set(v, n); this.parts.push({ key, at: n / 11, n: v.length / 11 }); n += v.length; }
-    this.vao = g.createVertexArray(); g.bindVertexArray(this.vao); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, all, g.STATIC_DRAW);
+    this.vao = g.createVertexArray(); g.bindVertexArray(this.vao); g.bindBuffer(g.ARRAY_BUFFER, this.vbo = g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, all, g.STATIC_DRAW);
     // position 2, u 1, [plane, second plane, anchor plane, mode] 4, [offset, room, contrast, -] 4
     [[2, 0], [1, 8], [4, 12], [4, 28]].forEach(([k, o], i) => { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, k, g.FLOAT, false, 44, o); }); g.bindVertexArray(null);
     this.secH = Math.ceil(L.sectors.length / TEXW); this.secData = new Float32Array(TEXW * this.secH * 4); this.secT = g.createTexture(); g.bindTexture(g.TEXTURE_2D, this.secT); for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.NEAREST); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA32F, TEXW, this.secH, 0, g.RGBA, g.FLOAT, this.secData); L.changed = true;

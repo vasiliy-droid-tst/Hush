@@ -3,7 +3,7 @@
 A slow, careful hunt in Doom's kind of places: light and noise matter more than speed. Runs in the browser, on PC and phone.
 Play it: https://vasiliy-droid-tst.github.io/Hush/ (or on your own computer: `./play.sh`, then http://localhost:8600)
 
-**So far:** one level (Freedoom 2, MAP02), alone against the computer's hunters or online with friends.
+**So far:** six maps to choose from in the menu (from Freedoom and FreeDM, most of them made darker), alone against the computer's hunters or online with friends.
 
 - **Moving:** walking is heard some way off, running about four times as far, crouching not at all. Running uses stamina; empty it and you pant aloud and your hands shake. No shooting while sprinting: the trigger does nothing. Afterwards the weapon has to come up first (0.2 to 0.5 s; heavy weapons and hurt arms take longer).
 - **Aiming (hold the right mouse button; the Aim button on a phone):** the gun comes up, the view closes in and shots stray far less, but you walk at about a third of the pace and there is no aiming while sprinting: the button does nothing until the run is over. The cross in the middle shows how far a shot may stray.
@@ -32,4 +32,4 @@ Play it: https://vasiliy-droid-tst.github.io/Hush/ (or on your own computer: `./
 - **Robots:** everybody is a humanoid robot, each hunter in its own paint. You see which weapon it really holds, whether it is reloading, and it limps on a damaged leg. A badly damaged one gives off sparks. Visors glow, but dimmer when crouched.
 - **The bell:** after four minutes without a fight it gives away roughly where everybody is.
 
-Level, pictures and sounds are from [Freedoom](https://freedoom.github.io) 0.13.0 (licence and credits in `data/`). Nothing from id Software's Doom is in here.
+Levels, pictures and sounds are from [Freedoom](https://freedoom.github.io) and FreeDM 0.13.0 (the light in four levels was changed) (licence and credits in `data/`). Nothing from id Software's Doom is in here.

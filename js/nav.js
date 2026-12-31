@@ -17,14 +17,17 @@ export class Nav {
       const j = Y * this.w + X; if (!this.air[j]) continue; const r = this.between(x, y, ...this.at(j));
       if (r.open) this.wind[i * 8 + d] = j; if (r.foot && this.ok[i] && this.ok[j]) this.walk[i * 8 + d] = j; if (r.door) this.gate.set(i * 8 + d, r.door);
     }
-    // the part of the net that hangs together (from the first place where players start)
-    const flood = (step) => { const q = [this.cell(...this.starts()[0].slice(0, 2))], seen = new Uint8Array(N); seen[q[0]] = 1; for (let k = 0; k < q.length; k++) for (const j of step(q[k])) if (j >= 0 && !seen[j]) { seen[j] = 1; q.push(j); } return [q, seen]; };
+    // the part of the net that hangs together: the largest one that starting places lie in (some levels have closed waiting rooms)
+    const flood = (from, step) => { const q = [from], seen = new Uint8Array(N); seen[q[0]] = 1; for (let k = 0; k < q.length; k++) for (const j of step(q[k])) if (j >= 0 && !seen[j]) { seen[j] = 1; q.push(j); } return [q, seen]; };
     const rev = Array.from({ length: N }, () => []); for (let i = 0; i < N * 8; i++) if (this.walk[i] >= 0) rev[this.walk[i]].push(i >> 3);
-    const [q1, there] = flood(i => this.walk.subarray(i * 8, i * 8 + 8)), [, back] = flood(i => rev[i]);       // (there and back again: not the pits one cannot leave)
-    const q = q1.filter(i => back[i]); this.home = there.map((v, i) => v & back[i]);
+    const all = level.things.filter(t => t.type === 11 || t.type === 1).map(t => [t.x, t.y, t.a * Math.PI / 180]); let q = [], tried = new Set();
+    for (const s of all) { const c = this.cell(s[0], s[1]); if (c < 0 || tried.has(c)) continue; const [q1, there] = flood(c, i => this.walk.subarray(i * 8, i * 8 + 8)), [, back] = flood(c, i => rev[i]), both = q1.filter(i => back[i]); for (const i of both) tried.add(i); if (both.length > q.length) { q = both; this.home = there.map((v, i) => v & back[i]); } }       // (there and back again: not the pits one cannot leave)
+    // where fighters may start: only in that part, and at least eight places, far from each other
+    this.begin = all.filter(s => { const c = this.cell(s[0], s[1]); return c >= 0 && this.home?.[c]; }); const room = q.filter(i => this.sec[i] && !this.sec[i].door && !this.sec[i].lift && !(this.sec[i].sp & 31)).map(i => this.at(i));
+    while (this.begin.length < 8 && room.length) { let best = null, far = -1; for (const p of room) { const d = Math.min(1e9, ...this.begin.map(s => Math.hypot(s[0] - p[0], s[1] - p[1]))); if (d > far) { far = d; best = p; } } if (far < 100) break; this.begin.push([...best, Math.atan2((this.y0 + level.y1) / 2 - best[1], (this.x0 + level.x1) / 2 - best[0])]); }
     this.places = q; this.dist = new Float64Array(N); this.from = new Int32Array(N);
   }
-  starts() { return this.level.things.filter(t => t.type === 11 || t.type === 1).map(t => [t.x, t.y, t.a * Math.PI / 180]); }
+  starts() { return this.begin; }
   at(i) { return [this.x0 + (i % this.w + 0.5) * CELL, this.y0 + ((i / this.w | 0) + 0.5) * CELL]; }
   cellAt(x, y) { const X = Math.floor((x - this.x0) / CELL), Y = Math.floor((y - this.y0) / CELL); return X < 0 || Y < 0 || X >= this.w || Y >= this.h ? -1 : Y * this.w + X; }
   // the nearest square of the net (ok) or of the open air

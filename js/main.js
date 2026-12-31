@@ -1,5 +1,5 @@
 // Hush: the page itself: loads the level, runs the hunt, shows it.
-import { Wad } from './wad.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, gunFor } from './mind.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { robotPose, firstPerson } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { Host, Guest, resetLevel } from './online.js';
+import { MAPS, fetchMap, mapOf } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, gunFor } from './mind.js'; import { Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { robotPose, firstPerson } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { Host, Guest, resetLevel } from './online.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', medkits: 'Repair kit', lures: 'Noise maker', armour: 'Armour' };
 const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
 let choice = localStorage.getItem('hush.special') || 'double', armed = false, glows = [];
@@ -63,9 +63,20 @@ const extrasOn = () => host ? host.extras : guest ? guest.extras : extras;      
 let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; let traces = []; const FIRE = [1.15, 0.95, 0.7], BLUE = [0.45, 0.6, 1.5]; let shake = 0, crossNow = 20; const smooth = new Smooth();
 document.body.classList.toggle('touch', isTouch());
 
+// another map: the picture, the sounds and the game move over
+let mapId = null, moving = 0;
+function land(m) { if (m.id === mapId && m.level === level) return; ({ id: mapId, wad, level, nav } = m); view.land(wad, level); sound.wad = wad; sound.nav = nav; chooseMap(); }
+function chooseMap() {
+  const el = $('oMap'); if (!el.options.length) for (const m of MAPS) el.append(new Option(m.name, m.id)); const now = host?.land?.id || mapId; el.value = now; el.disabled = !!guest; $('aboutMap').textContent = (host?.land && host.sim ? 'From the next round. ' : guest ? 'The host has chosen it. ' : '') + mapOf(now).about;
+  el.onchange = async () => {
+    const id = el.value, n = ++moving; localStorage.setItem('hush.map', id); $('go').disabled = true; $('aboutMap').textContent = 'Loading …';
+    try { const m = await fetchMap(id); if (n !== moving || guest) return; if (host) host.land = m; else { land(m); begin(); $('go').textContent = 'Start the hunt'; choose(); } } catch (e) { $('netSays').textContent = e.message; }
+    if (n === moving) { $('go').disabled = false; chooseMap(); }
+  };
+}
+
 async function load() {
-  const r = await fetch('data/map02.wad', { cache: 'no-cache' }); if (!r.ok) throw new Error('The level could not be loaded.');
-  wad = new Wad(await r.arrayBuffer()); level = new Level(wad.level('MAP02')); nav = new Nav(level); view = new View($('c'), wad, level); sound = new Sound(wad, nav); input = new Input($('c'), $);
+  ({ id: mapId, wad, level, nav } = await fetchMap(localStorage.getItem('hush.map')).catch(() => fetchMap(MAPS[0].id))); view = new View($('c'), wad, level); sound = new Sound(wad, nav); input = new Input($('c'), $);
   input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch() && performance.now() > settling) pause(); };
   const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
   if (!navigator.keyboard?.lock || isTouch()) $('fullRow').hidden = true; $('oFull').checked = localStorage.getItem('hush.full') !== '0'; $('oFull').onchange = e => localStorage.setItem('hush.full', e.target.checked ? '1' : '0');
@@ -76,7 +87,7 @@ async function load() {
   places(); minds();
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
   opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
-  choose(); begin(); lobby(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
+  chooseMap(); choose(); begin(); lobby(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
 }
 const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('best').textContent = b ? `Best: ${b} hunter${b > 1 ? 's' : ''} in one life` : ''; };
 
@@ -127,11 +138,11 @@ function lobby() {
   const ended = m => { const el = $('board'); el.innerHTML = ''; const h = document.createElement('h3'); h.textContent = !m.name ? 'Nobody is left' : m.id && m.id === me.id ? 'You won the round' : `${m.name} won the round`; el.append(h); for (const p of [...m.list].sort((a, b) => b.wins - a.wins)) { const r = document.createElement('p'); r.textContent = `${p.name}: ${p.wins}`; el.append(r); } el.style.display = 'block'; b0 = 6.5; };
   $('make').onclick = async () => {
     busy(true); net = new Net(); net.onStatus = note; const free = () => { for (let i = 1; i < 6; i++) if (!host.players.has(i)) return i; return null; };
-    try { const n = mine(), h = new Host(level, nav, net, n, choice); h.hunters = +$('hunters').value; h.extras = extras; h.special = special; h.shoves = shoves; h.onWho = whole;  h.onRound = round; h.onOver = ended; net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); host = h; h.kit = () => mind.take(STYLES[style] ? style : null); minds.tell(); tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); $('hunters').onchange = () => { h.hunters = +$('hunters').value; }; }
+    try { const n = mine(), h = new Host(level, nav, net, n, choice); h.hunters = +$('hunters').value; h.extras = extras; h.special = special; h.shoves = shoves; h.map = mapId; h.onMap = land; h.onWho = whole;  h.onRound = round; h.onOver = ended; net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); host = h; h.kit = () => mind.take(STYLES[style] ? style : null); minds.tell(); tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); $('hunters').onchange = () => { h.hunters = +$('hunters').value; }; }
     catch (e) { host = null; net.close(); net = null; if (!sim) begin(); busy(false); }
   };
   $('join').onclick = async () => {
-    const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { note('The code has four letters.'); return; } busy(true); net = new Net(); net.onStatus = note; const g = new Guest(level, nav, net); g.onWho = l => { whole(l); if (guest) chooseExtras(); }; g.onRound = round; g.onOver = ended; g.onGoods = b => { if (panel?.kind === 'loot' && me.looting === b) loot(b); }; net.onMessage = m => { if (guest || m.t !== 's') g.message(m); };
+    const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { note('The code has four letters.'); return; } busy(true); net = new Net(); net.onStatus = note; const g = new Guest(level, nav, net); g.onWho = l => { whole(l); if (guest) chooseExtras(); }; g.map = mapId; g.fetch = fetchMap; g.onMap = land; g.onLost = () => { pause('The map of this room could not be loaded.'); quit(); }; g.onRound = round; g.onOver = ended; g.onGoods = b => { if (panel?.kind === 'loot' && me.looting === b) loot(b); }; net.onMessage = m => { if (guest || m.t !== 's') g.message(m); };
     net.onLeave = () => { pause('The host has gone. The game is over.'); quit(); };
     try { await net.join(code, mine()); guest = g; if (!g.ready) sim = null; tellPick(); sit(); $('hunterRow').hidden = true; $('roomCode').textContent = code; note(''); if (!g.ready) { $('go').disabled = true; $('go').textContent = 'Waiting for the host to start'; $('sub').textContent = 'You are in. Choose your special weapon.'; } }
     catch (e) { guest = null; net.close(); net = null; if (!sim) begin(); busy(false); }

@@ -1,15 +1,35 @@
 #!/usr/bin/env python3
 """Packs one level with only the pictures and sounds it needs, in Doom's own file format.
-   tools/pack.py freedoom/freedoom-0.13.0/freedoom2.wad MAP02 data/map02.wad"""
+   tools/pack.py freedoom/freedoom-0.13.0/freedoom2.wad MAP02 data/map02.wad
+   with "night" at the end: darkens the rooms, keeping which is darker than which, until about as much is dark as in MAP02 (and a number after it: 0.9 = a tenth darker still)"""
 import struct, sys
-src, name, out = sys.argv[1:4]
+src, name, out = sys.argv[1:4]; night = 'night' in sys.argv[4:]; more = float(sys.argv[5]) if len(sys.argv) > 5 else 1
 d = open(src, 'rb').read(); n, o = struct.unpack('<ii', d[4:12]); L = []
 for i in range(n):
     a, s, nm = struct.unpack('<ii8s', d[o+i*16:o+i*16+16]); L.append((nm.split(b'\0')[0].decode('latin1').upper(), d[a:a+s]))
 names = [x[0] for x in L]; get = {k: v for k, v in L}
+# (Freedoom 1 lacks some sounds and sprites: they come from Freedoom 2 beside it)
+if 'DSDBLOAD' not in get:
+    e = open(src.replace('freedoom1', 'freedoom2'), 'rb').read(); n2, o2 = struct.unpack('<ii', e[4:12])
+    for i in range(n2):
+        a, s, nm = struct.unpack('<ii8s', e[o2+i*16:o2+i*16+16]); nm = nm.split(b'\0')[0].decode('latin1').upper()
+        if nm not in get and (nm[:2] == 'DS' or nm[:4] in ('PUFF', 'MISL', 'PLSS', 'PLSE')): get[nm] = e[a:a+s]; L.append((nm, e[a:a+s]))
 s8 = lambda b: b.split(b'\0')[0].decode('latin1').upper()
 keep = []
 at = names.index(name); lv = {k: v for k, v in L[at+1:at+11]}
+if night:
+    V = [struct.unpack('<hh', lv['VERTEXES'][i:i+4]) for i in range(0, len(lv['VERTEXES'])//4*4, 4)]; side = [struct.unpack('<H', lv['SIDEDEFS'][i+28:i+30])[0] for i in range(0, len(lv['SIDEDEFS'])//30*30, 30)]
+    S = [lv['SECTORS'][i:i+26] for i in range(0, len(lv['SECTORS'])//26*26, 26)]; area = [0.0]*len(S)
+    for i in range(0, len(lv['LINEDEFS'])//14*14, 14):
+        a, b, _, _, _, r, l = struct.unpack('<7H', lv['LINEDEFS'][i:i+14]); c = (V[a][0]*V[b][1] - V[b][0]*V[a][1]) / 2
+        if r != 65535: area[side[r]] -= c
+        if l != 65535: area[side[l]] += c
+    light = [struct.unpack('<h', s[20:22])[0] for s in S]; total = sum(map(abs, area)); done = 0; new = {}
+    goal = [(0, 66), (0.17, 100), (0.47, 140), (0.9, 172), (1, 200)]
+    for v in sorted(set(light)):
+        w = sum(abs(area[i]) for i in range(len(S)) if light[i] == v) / total; q = done + w/2; done += w
+        k = next(i for i in range(1, 5) if q <= goal[i][0] or i == 4); (q0, a), (q1, b) = goal[k-1], goal[k]; new[v] = min(v, round((a + (b - a) * min(1, (q - q0) / (q1 - q0))) * more))
+    lv['SECTORS'] = b''.join(s[:20] + struct.pack('<h', new[light[i]]) + s[22:] for i, s in enumerate(S)); print('light', new)
 keep.append((name, b''))
 for k in ('THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS'): keep.append((k, lv[k]))
 # which wall and floor pictures the level uses

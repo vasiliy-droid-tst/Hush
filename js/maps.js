@@ -1,0 +1,15 @@
+// The levels to choose from: Freedoom's and FreeDM's, packed with tools/pack.py. In what is sent online a map goes by its id.
+import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js';
+export const MAPS = [
+  { id: 'map02', lump: 'MAP02', name: 'The old works', about: 'Halls, stairs and water. The first map. Middle-sized.' },
+  { id: 'e2m5', lump: 'E2M5', name: 'The vaults', about: 'Dark halls behind bars and doors. The largest map: long, quiet hunts.' },
+  { id: 'map08', lump: 'MAP08', name: 'The laboratory', about: 'Many rooms, short views, glowing screens. Large.' },
+  { id: 'map06', lump: 'MAP06', name: 'The ravine', about: 'Banks of earth under the open sky, and dark caves. Middle-sized.' },
+  { id: 'dm23', lump: 'MAP23', name: 'The yard', about: 'Narrow ways round open courts. Small: you meet soon.' },
+  { id: 'e2m2', lump: 'E2M2', name: 'The station', about: 'A few dim rooms close together. The smallest map, best for two or three.' },
+];
+export const mapOf = id => MAPS.find(m => m.id === id) || MAPS[0];
+export async function fetchMap(id) {
+  const m = mapOf(id), r = await fetch(`data/${m.id}.wad`, { cache: 'no-cache' }); if (!r.ok) throw new Error('The map could not be loaded.');
+  const wad = new Wad(await r.arrayBuffer()), level = new Level(wad.level(m.lump)); return { id: m.id, wad, level, nav: new Nav(level) };
+}
