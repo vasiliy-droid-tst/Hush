@@ -11,6 +11,7 @@ const ALONG = i => i === 3 || i === 4;
 export function blend(all, name, u, s) { const w = all[name]; if (!w) return NONE6; const on = v => name === 'saw' ? v : v.map((n, i) => ALONG(i) ? 0 : n), a = on(w.walk || NONE6), b = on(w.aim || NONE6), c = w.run || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
 
 const ROWS = ['Closer / further', 'Left / right', 'Down / up', 'Turn left / right', 'Tip down / up', 'Lean left / right'];
+export const OPEN = true;
 export class Placing {
   // names: [[key, shown name], …]; look: { scale(depth) → units per pixel [across, up], depth(name) , side() , shoot(), done() }
   constructor(el, canvas, names, look) {
@@ -42,16 +43,17 @@ export class Placing {
   set(v) { (this.all[this.w] ??= {})[this.moment] = fit(v); this.save(); }
   get fixed() { return this.w !== 'saw' && (this.moment === 'walk' || this.moment === 'aim'); }
   nudge(d) { if (this.fixed) d = d.map((v, i) => ALONG(i) ? 0 : v); this.set(this.now().map((v, i) => v + d[i])); }
+  // OPEN: for now everybody finds the placing in the menu (the user, 2026-12-31); false = only the designer again. Saving to the game stays the designer's.
   // the positions built into the game (data/places.json) count for everybody. Only the designer may change them: at the PC itself, or on a device that was
   // opened once with the designer's link (#designer=…). The server decides (tools/play-server.py); on GitHub nobody is asked
   async check() {
     const m = location.hash.match(/^#designer=([\w-]+)$/); if (m) { localStorage.setItem('hush.designer', m[1]); history.replaceState(null, '', location.pathname + location.search); }
     this.key = localStorage.getItem('hush.designer') || ''; if (!this.key && !['localhost', '127.0.0.1'].includes(location.hostname)) return false; try { return (await fetch('save/places', { headers: { 'X-Designer': this.key } })).ok; } catch (e) { return false; }
   }
-  async load() { try { const r = await fetch('data/places.json', { cache: 'no-cache' }); if (r.ok) this.game = clean(await r.json(), this.names.map(n => n[0])) || {}; } catch (e) { /* none */ } this.designer = await this.check(); let old = null; if (this.designer) try { old = clean(JSON.parse(localStorage.getItem('hush.place')), this.names.map(n => n[0])); } catch (e) { /* none */ } this.own = !!old; this.all = old || JSON.parse(JSON.stringify(this.game)); this.show(); return this.designer; }
+  async load() { try { const r = await fetch('data/places.json', { cache: 'no-cache' }); if (r.ok) this.game = clean(await r.json(), this.names.map(n => n[0])) || {}; } catch (e) { /* none */ } this.may = await this.check(); this.designer = OPEN || this.may; let old = null; if (this.designer) try { old = clean(JSON.parse(localStorage.getItem('hush.place')), this.names.map(n => n[0])); } catch (e) { /* none */ } this.own = !!old; this.all = old || JSON.parse(JSON.stringify(this.game)); this.show(); return this.designer; }
   // makes what you see now the game's own positions. Only the game's server on the PC can write them (tools/play-server.py)
   async saveAll() {
-    const b = this.$('[data-a=all]'), all = clean(this.all, this.names.map(n => n[0])) || {}; if (b.disabled) return; b.disabled = true; let ok = false; try { const r = await fetch('save/places', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Designer': this.key }, body: JSON.stringify(all) }); ok = r.ok; } catch (e) { /* no server */ } b.disabled = false;
+    if (!this.may) return this.say('Your positions are kept on this device only. To make them the start for everybody, open the game on the PC itself (localhost) and save there.'); const b = this.$('[data-a=all]'), all = clean(this.all, this.names.map(n => n[0])) || {}; if (b.disabled) return; b.disabled = true; let ok = false; try { const r = await fetch('save/places', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Designer': this.key }, body: JSON.stringify(all) }); ok = r.ok; } catch (e) { /* no server */ } b.disabled = false;
     if (ok) { this.game = all; if (JSON.stringify(clean(this.all, this.names.map(n => n[0]))) === JSON.stringify(all)) { this.own = false; localStorage.removeItem('hush.place'); } } this.say(ok ? 'Saved: all weapons, all moments. This is now how the game starts for everybody who opens it from this PC.' : 'Not saved: the game on the PC did not answer. Your positions are still kept in this browser.');
   }
   say(t) { const p = this.$('[data-b=said]'); p.textContent = t; p.hidden = !t; }
