@@ -31,7 +31,7 @@ export class Mission {
     const S = this.sim; let said = null; if (o.what === 'key') { S.level.keys.add(o.key); said = `the ${o.key} key`; }
     else if (o.what === 'kit') { if (f.medkits >= R.MOST.medkits) return; f.medkits++; said = 'a repair kit'; }
     else if (o.what === 'armour') { if (f.armour >= R.MOST.armour) return; f.armour = R.MOST.armour; said = 'fresh armour'; }
-    else { const before = JSON.stringify([f.bullets, f.shells, f.rounds, f.cells]); for (const g of R.guns(f)) { const w = R.WEAPONS[g], k = w.ammo; if (R.MOST[k] && k !== 'medkits') f[k] = Math.min(R.MOST[k], f[k] + Math.max(2, Math.ceil(w.mag * 0.5))); } if (JSON.stringify([f.bullets, f.shells, f.rounds, f.cells]) === before) return; said = 'ammunition'; }
+    else { const before = JSON.stringify([f.bullets, f.shells, f.rounds, f.cells]); const give = {}; for (const g of R.guns(f)) { const w = R.WEAPONS[g], k = w.ammo; if (R.MOST[k]) give[k] = Math.max(give[k] || 2, Math.ceil(w.mag * 0.5)); } for (const k in give) f[k] = Math.min(R.MOST[k], f[k] + give[k]); if (JSON.stringify([f.bullets, f.shells, f.rounds, f.cells]) === before) return; said = 'ammunition'; }
     o.gone = true; S.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); S.tell({ t: 'got', f, what: o.what, key: o.key, said });
   }
   // the way out counts only with every key of the level (in the originals some are not needed: one could walk straight out)

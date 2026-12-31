@@ -122,7 +122,7 @@ export class Bot {
       else if (calm && !f.busy && !this.rob) {
         if (f.medkits && (hurt || R.hurtLegs(f)) && this.state !== 'check') { c.heal = R.hurtLegs(f) && f.hp > 40 ? 'limbs' : 'health'; if (f.hp >= 100) c.heal = 'limbs'; }
         else if (w.mag && f.mag[f.weapon] < R.magOf(f, f.weapon) && f[w.ammo] > 0) c.reload = true;
-        else { const low = R.guns(f).find(g => g !== 'fist' && g !== f.weapon && f.mag[g] < R.magOf(f, g) * 0.5 && f[R.WEAPONS[g].ammo] > 0), own = [f.main, f.sidearm, f.special].find(g => g && R.rounds(f, g) > 0); if (low) c.weapon = low; else if (own && f.weapon !== own) c.weapon = own; }       // (quiet now: load the others too, then the main gun)
+        else { const low = R.guns(f).find(g => g !== 'fist' && g !== f.weapon && f.mag[g] < R.magOf(f, g) * 0.5 && f[R.WEAPONS[g].ammo] > 0), own = [f.main, f.sidearm, f.special, ...f.extra].find(g => g && R.rounds(f, g) > 0); if (low) c.weapon = low; else if (own && f.weapon !== own) c.weapon = own; }       // (quiet now: load the others too, then the main gun)
       }
     }
     if (this.peek && S.t < this.peek.t && !f.busy) { c.lean = this.peek.way; c.fwd = c.side = 0; this.dir = null; c.run = false; } if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }

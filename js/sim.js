@@ -18,7 +18,7 @@ export const eyeAt = f => f.peek && f.lean > 0.5 ? f.peek : f;
 
 export class Sim {
   constructor(level, nav) {
-    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = []; this.guest = false; this.silent = false; this.shoves = false; this.limbs = true; this.moods = new WeakMap(); this.past = null;      // (limbs: a shot hits the part of the body that is really there; off: the simple rule, a flat figure across the line of sight, R.zoneAt. guest: somebody else's PC runs this game, here only my own moves are foreseen; silent: moves done over again)
+    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = []; this.guest = false; this.silent = false; this.shoves = false; this.limbs = true; this.keeps = false; this.moods = new WeakMap(); this.past = null;      // (limbs: a shot hits the part of the body that is really there; off: the simple rule, a flat figure across the line of sight, R.zoneAt. guest: somebody else's PC runs this game, here only my own moves are foreseen; silent: moves done over again)
     level.on = e => { const c = level.centre(e.sec); this.tell({ ...e, x: c.x, y: c.y, z: e.sec.floor + 40 }); if (e.t !== 'shut' && e.t !== 'liftstop') this.noise(c.x, c.y, e.sec.floor, e.t === 'lift' ? R.LOUD.lift : e.quiet ? R.LOUD.doorQuiet : R.LOUD.door, e.t, null); };
     this.tele = level.lines.filter(l => l.sp === 97).map(l => ({ l, to: level.things.find(t => t.type === 14 && level.sectorAt(t.x, t.y).tag === l.tag) })).filter(t => t.to);
   }
@@ -123,8 +123,8 @@ export class Sim {
     }
     if (f.looting && (Math.hypot(f.looting.x - f.x, f.looting.y - f.y) > 64 || c.done)) f.looting = null;
     if (f.looting && (c.take === 'fitGun' || c.take === 'fitSelf') && !this.guest) { const slot = c.take === 'fitGun' ? 'gun' : 'self', b = f.looting; if (b.fit[slot] && !f.busy) { const t = R.FIT * R.slow(f); f.busy = { k: 'fit', slot, body: b, t, all: t }; f.looting = null; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
-    else if (f.looting && c.take && !this.guest) { const swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own guns for theirs, unless the specialty gun is spent)
-      for (const k of c.take === 'all' ? [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
+    else if (f.looting && c.take && !this.guest) { const b = f.looting, swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own guns for theirs, unless the specialty gun is spent)
+      for (const k of c.take === 'all' ? this.keeps ? [...R.guns(b).filter(g => g !== 'fist'), ...Object.keys(R.MOST)] : [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, b, k, this.keeps); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
     const E = eyeAt(f); if (!f.busy) {
       if (c.weapon && c.weapon !== f.weapon && R.guns(f).includes(c.weapon)) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
       else if (c.reload) this.reload(f);
