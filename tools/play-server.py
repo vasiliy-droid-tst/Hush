@@ -7,14 +7,17 @@ The AI's key stays here: it is added on the way and never sent to the page. Only
 are passed on (the list of models, and short chat answers), and only for the game's own page.
 Only this computer may ask the AI, unless --share is given: then every device that can open the page may.
 
-The button "Save all to the game" (Place my weapons) writes data/places.json; every device that can open the
-page may press it. Only plain numbers get through, and the positions before are kept in data/places.old.json."""
+The button "Save all to the game" (Place my weapons) writes data/places.json. Only the game's designer may: at
+this computer (http://localhost:PORT/), or on a device opened once with http://…/#designer=KEY, the KEY being in
+designer-key.txt (made at the first start, never served, not in git). Only plain numbers get through, and the positions before are kept in data/places.old.json."""
 import argparse
+import hmac
 import http.client
 import json
 import math
 import os
 import re
+import secrets
 import threading
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -33,6 +36,23 @@ JOURNAL = os.path.abspath(o.journal or os.path.join(ROOT, "qwen-journal.md"))
 ONE = threading.Lock()          # one question at a time
 PLACES = os.path.join(ROOT, "data", "places.json")
 SAVE = threading.Lock()
+KEYFILE = os.path.join(ROOT, "designer-key.txt")
+
+
+def designer_key():
+    try:
+        with open(KEYFILE, encoding="utf-8") as f:
+            k = f.read().strip()
+    except FileNotFoundError:
+        k = ""
+    if len(k) < 16:
+        k = secrets.token_urlsafe(18)
+        with open(os.open(KEYFILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(k + "\n")
+    return k
+
+
+KEY = designer_key()
 
 
 def places(d):          # what the page sends, reduced to weapon -> moment -> six numbers; the page checks the limits again
@@ -62,10 +82,14 @@ class H(SimpleHTTPRequestHandler):
 
     def path_ok(self):          # nothing hidden (.git and the like)
         # (the journal is about the player: only the game itself gets it, below)
-        return not any(p.startswith(".") or p.lower().startswith("qwen-journal") for p in urllib.parse.unquote(self.path.split("?")[0].split("#")[0]).split("/") if p)
+        return not any(p.startswith(".") or p.lower().startswith(("qwen-journal", "designer-key")) for p in urllib.parse.unquote(self.path.split("?")[0].split("#")[0]).split("/") if p)
 
     def may_ask(self):
         return o.share or self.client_address[0] == "127.0.0.1"
+
+    def designer(self):
+        here = self.client_address[0] == "127.0.0.1" and (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("localhost", "127.0.0.1")
+        return here or hmac.compare_digest((self.headers.get("X-Designer") or "").encode("latin-1", "replace"), KEY.encode())
 
     def answer(self, code, data):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
@@ -123,7 +147,7 @@ class H(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/save/places":
-            return self.answer(200, {"ok": True})
+            return self.answer(200, {"ok": True}) if self.designer() else self.answer(403, {"error": "only for the designer"})
         if self.path == "/ai/v1/journal":
             return self.journal() if self.may_ask() else self.answer(403, {"error": "not allowed"})
         if self.path == "/ai/v1/models":
@@ -137,7 +161,7 @@ class H(SimpleHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         origin = urllib.parse.urlsplit(self.headers.get("Origin") or "").netloc
         place = self.path == "/save/places"
-        if not (place or self.may_ask() and self.path in ("/ai/v1/chat/completions", "/ai/v1/journal")) or not 0 < n < 60000 or origin != self.headers.get("Host"):
+        if not (place and self.designer() or self.may_ask() and self.path in ("/ai/v1/chat/completions", "/ai/v1/journal")) or not 0 < n < 60000 or origin != self.headers.get("Host"):
             self.close_connection = True
             return self.answer(403, {"error": "not allowed"})
         try:

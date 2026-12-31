@@ -12,12 +12,12 @@ const ROWS = ['Closer / further', 'Left / right', 'Down / up', 'Turn left / righ
 export class Placing {
   // names: [[key, shown name], …]; look: { scale(depth) → units per pixel [across, up], depth(name) , side() , shoot(), done() }
   constructor(el, canvas, names, look) {
-    this.el = el; this.names = names; this.look = look; this.on = false; this.w = names[0][0]; this.moment = 'walk'; this.turning = false; this.up = this.run = 0; this.q = -1; this.at = 0.5; this.past = []; let old = null; try { old = JSON.parse(localStorage.getItem('hush.place')); } catch (e) { /* none */ } this.all = clean(old, names.map(n => n[0])) || {}; this.own = !!clean(old, []); this.game = {}; this.ready = this.load();
+    this.el = el; this.names = names; this.look = look; this.on = false; this.w = names[0][0]; this.moment = 'walk'; this.turning = false; this.up = this.run = 0; this.q = -1; this.at = 0.5; this.past = []; this.all = {}; this.game = {}; this.own = this.designer = false; this.ready = this.load();
     const $ = s => el.querySelector(s); this.$ = $;
     el.innerHTML = `<h3>Place your weapons</h3><div class="two"><select data-a="w" aria-label="Weapon">${names.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select data-a="moment" aria-label="Moment"><option value="walk">Walking</option><option value="aim">Aiming</option><option value="run">Running</option><option value="reload">Reloading</option></select></div>
 <p class="how pc">Drag: move it. Right button: turn it. Wheel: closer or further. Shift and right button: lean it over.</p><div class="two touch"><button data-a="move" class="on">Finger moves it</button><button data-a="turn">Finger turns it</button></div>
 <label class="still" hidden>Reload stopped at<input type="range" data-a="at" min="0.14" max="0.84" step="0.01"></label><div class="rows">${ROWS.map((t, i) => `<label>${t}<input type="range" data-i="${i}" min="${LIMIT[i][0]}" max="${LIMIT[i][1]}" step="${i < 3 ? 0.1 : 0.01}"></label>`).join('')}</div>
-<div class="two"><button data-a="shoot">Shoot</button><button data-a="reload">Reload</button><button data-a="undo">Undo</button></div><div class="two"><button data-a="same">Same for all weapons</button><button data-a="zero">Back to original</button></div><div class="two"><button data-a="code">Copy my settings</button><button data-a="done" class="main">Done</button></div><div class="two" data-b="all" hidden><button data-a="all" class="main">Save all to the game</button></div><p class="how" data-b="said" role="status" hidden></p><textarea hidden readonly rows="3" aria-label="Your settings"></textarea>`;
+<div class="two"><button data-a="shoot">Shoot</button><button data-a="reload">Reload</button><button data-a="undo">Undo</button></div><div class="two"><button data-a="same">Same for all weapons</button><button data-a="zero">Back to original</button></div><div class="two"><button data-a="code">Copy my settings</button><button data-a="done" class="main">Done</button></div><div class="two"><button data-a="all" class="main">Save all to the game</button></div><p class="how" data-b="said" role="status" hidden></p><textarea hidden readonly rows="3" aria-label="Your settings"></textarea>`;
     $('[data-a=w]').onchange = e => { this.w = e.target.value; this.q = -1; this.show(); }; $('[data-a=moment]').onchange = e => { this.moment = e.target.value; this.q = -1; this.show(); };
     for (const r of el.querySelectorAll('input[data-i]')) { let fresh = true; r.oninput = () => { if (fresh) this.keep(); fresh = false; const v = [...this.now()]; v[r.dataset.i] = +r.value * this.way(+r.dataset.i); this.set(v); }; r.onchange = () => { fresh = true; }; }
     $('[data-a=at]').oninput = e => { this.at = +e.target.value; this.q = -1; };
@@ -39,11 +39,16 @@ export class Placing {
   keep() { this.past.push(JSON.stringify(this.all)); if (this.past.length > 60) this.past.shift(); }
   set(v) { (this.all[this.w] ??= {})[this.moment] = fit(v); this.save(); }
   nudge(d) { this.set(this.now().map((v, i) => v + d[i])); }
-  // the positions built into the game (data/places.json): they count for everybody who has not placed anything on this device
-  async load() { try { const r = await fetch('data/places.json', { cache: 'no-cache' }); if (r.ok) this.game = clean(await r.json(), this.names.map(n => n[0])) || {}; } catch (e) { /* none */ } if (!this.own) { this.all = JSON.parse(JSON.stringify(this.game)); this.show(); } }
+  // the positions built into the game (data/places.json) count for everybody. Only the designer may change them: at the PC itself, or on a device that was
+  // opened once with the designer's link (#designer=…). The server decides (tools/play-server.py); on GitHub nobody is asked
+  async check() {
+    const m = location.hash.match(/^#designer=([\w-]+)$/); if (m) { localStorage.setItem('hush.designer', m[1]); history.replaceState(null, '', location.pathname + location.search); }
+    this.key = localStorage.getItem('hush.designer') || ''; if (!this.key && !['localhost', '127.0.0.1'].includes(location.hostname)) return false; try { return (await fetch('save/places', { headers: { 'X-Designer': this.key } })).ok; } catch (e) { return false; }
+  }
+  async load() { try { const r = await fetch('data/places.json', { cache: 'no-cache' }); if (r.ok) this.game = clean(await r.json(), this.names.map(n => n[0])) || {}; } catch (e) { /* none */ } this.designer = await this.check(); let old = null; if (this.designer) try { old = clean(JSON.parse(localStorage.getItem('hush.place')), this.names.map(n => n[0])); } catch (e) { /* none */ } this.own = !!old; this.all = old || JSON.parse(JSON.stringify(this.game)); this.show(); return this.designer; }
   // makes what you see now the game's own positions. Only the game's server on the PC can write them (tools/play-server.py)
   async saveAll() {
-    const b = this.$('[data-a=all]'), all = clean(this.all, this.names.map(n => n[0])) || {}; if (b.disabled) return; b.disabled = true; let ok = false; try { const r = await fetch('save/places', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all) }); ok = r.ok; } catch (e) { /* no server */ } b.disabled = false;
+    const b = this.$('[data-a=all]'), all = clean(this.all, this.names.map(n => n[0])) || {}; if (b.disabled) return; b.disabled = true; let ok = false; try { const r = await fetch('save/places', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Designer': this.key }, body: JSON.stringify(all) }); ok = r.ok; } catch (e) { /* no server */ } b.disabled = false;
     if (ok) { this.game = all; if (JSON.stringify(clean(this.all, this.names.map(n => n[0]))) === JSON.stringify(all)) { this.own = false; localStorage.removeItem('hush.place'); } } this.say(ok ? 'Saved: all weapons, all moments. This is now how the game starts for everybody who opens it from this PC.' : 'Not saved: the game on the PC did not answer. Your positions are still kept in this browser.');
   }
   say(t) { const p = this.$('[data-b=said]'); p.textContent = t; p.hidden = !t; }
@@ -53,7 +58,7 @@ export class Placing {
   // how far the reload is that you see: running, or stopped where the slider is; -1 = none
   get loading() { return this.q >= 0 ? this.q : this.moment === 'reload' ? this.at : -1; }
   code() { const t = this.$('textarea'), b = this.$('[data-a=code]'); t.value = JSON.stringify(clean(this.all, this.names.map(n => n[0])) || {}); t.hidden = false; t.select(); const said = s => { b.textContent = s; setTimeout(() => { b.textContent = 'Copy my settings'; }, 1500); }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => said('Copied'), () => said('Copy it from the box')); else said('Copy it from the box'); }
-  open(w) { this.on = true; if (this.names.some(n => n[0] === w)) this.w = w; this.q = -1; document.body.classList.add('place'); this.say(''); this.show(); fetch('save/places').then(r => { this.$('[data-b=all]').hidden = !r.ok; }, () => { /* on GitHub there is nothing to save to */ }); }
+  open(w) { if (!this.designer) return; this.on = true; if (this.names.some(n => n[0] === w)) this.w = w; this.q = -1; document.body.classList.add('place'); this.say(''); this.show(); }
   close() { this.on = false; document.body.classList.remove('place'); this.look.done(); }
   // the weapon goes over from one moment to the next as in the game; time: how long this weapon reloads
   step(dt, time) { const k = Math.min(1, dt * 9); this.up += ((this.moment === 'aim') - this.up) * k; this.run += ((this.moment === 'run') - this.run) * k; if (this.q >= 0) { this.q += dt / time; if (this.q >= 1) this.q = -1; } }

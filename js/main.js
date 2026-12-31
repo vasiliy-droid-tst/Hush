@@ -268,7 +268,7 @@ function places() {
     side: () => held.side === 'left' ? -1 : 1, shoot: () => { mood(me).kick = 1; shotT = 0; }, done: () => { best(); choose(); },
     // how much one pixel is, at the distance of the weapon: so it stays under the mouse
     scale: far => { const q = lens(placing.up), asp = innerWidth / innerHeight, a = Math.max(1, asp), h = M.HELD[placing.w], d = h.hip[0] + (held.small ? 8 : 0) + far + 3 + (placing.moment === 'reload' ? 6 + (h.across || 0) + (placing.all[placing.w]?.walk?.[0] || 0) : 0); return [2 / innerWidth * d * q * a, 2 / innerHeight * d * q * a / asp]; } });
-  $('placeGo').onclick = () => { placing.open(me.weapon); };
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#designer=')) location.reload(); }); placing.ready.then(yes => { $('placeRow').hidden = !yes; }); $('placeGo').onclick = () => { placing.open(me.weapon); };
 }
 // how the weapon is shown (menu): right, left, middle, hidden; small; with hands or, as here from the start, the weapon alone
 const held = { side: localStorage.getItem('hush.side') || 'right', small: localStorage.getItem('hush.small') === '1', hands: localStorage.getItem('hush.hands') === '1', kind: ['glove', 'gauntlet', 'machine'].find(k => k === localStorage.getItem('hush.kind')) || 'old' };
