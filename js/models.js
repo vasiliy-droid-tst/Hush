@@ -61,31 +61,30 @@ const GUNS = {
     s.on(1).put().paint(BRIGHT).box(3, 1.35, 3.45, 1.1, 0.7, 0.45, 0.1).box(3, -1.35, 3.45, 1.1, 0.7, 0.45, 0.1);
     s.on(2).put().paint(CORE).plate([[4.3, -0.6], [6.8, -0.6], [6.6, -6.4], [4.4, -6.4]], 1.3, 0.2); s.paint(MINT); both(s, 0.67, y => s.box(5.5, y, -3.8, 0.7, 0.06, 3.8, 0)); s.paint(CERAM).box(5.5, 0, -6.5, 2.7, 1.6, 0.5, 0.15); flash(s, 12.4, 2, 0.8, [0.5, 1, 0.75, 0, 1]);
   },
-  rifle(s) {       // the battle rifle: an AK of the future. Domed lid, gas tube over the barrel, wood-brown stock and handguard, tall front sight, slanted muzzle, curved magazine
+  rifle(s) {       // the battle rifle: an AK of the future. Its outline (curved magazine, tube over the barrel, tall front sight, slanted muzzle), but an open stock, armour plates, coils and a split muzzle
     const METAL = CERAM; CERAM = WOOD; grip(s, BONE); CERAM = METAL; guard(s);
-    // the stock, sloping down, with a dark inlay
-    s.paint(CORE).plate([[-2.6, 2.6], [-5, 2.4], [-5, 0.1], [-2.6, 0.2]], 1.7, 0.25); s.paint(WOOD).plate([[-4.4, 2.5], [-13, 0.9], [-13.4, -4.3], [-12.4, -4.5], [-7.4, -1.4], [-4.4, -0.2]], 1.7, 0.45); s.paint(CORE); both(s, 0.86, y => s.plate([[-6.4, 1.3], [-11.6, 0.3], [-11.8, -2.4], [-7.8, -0.4]], 0.08, 0.02, y)); s.plate([[-12.9, 1], [-13.7, 0.8], [-14, -4.4], [-13.2, -4.6]], 1.8, 0.2);
-    // the body, pressed from sheet, and its domed, ribbed lid
-    s.paint(CERAM).plate([[-3, 0.2], [-3, 2.8], [9.2, 2.8], [9.2, 0.3], [8.4, -0.3], [4.4, -0.3], [3.8, 0.1]], 2.3, 0.2); s.paint(CORE); both(s, 1.16, y => s.plate([[4.7, 0], [4.7, 1], [7.7, 1], [7.7, 0]], 0.08, 0.02, y));
-    s.paint(CERAM).put(tr(0, 0, 2.85)).turn([[-3.2, 0], [-3.2, 0.8], [-2.8, 1.12], [6.9, 1.12], [6.9, 0]], 16); for (let i = 0; i < 4; i++) s.turn([[-0.6 + i * 1.9, 1.1], [-0.45 + i * 1.9, 1.22], [0 + i * 1.9, 1.22], [0.15 + i * 1.9, 1.1]], 16); s.put();
-    s.paint(BONE); both(s, 1.17, y => s.box(-0.2, y, 1.2, 4.6, 0.06, 0.24, 0)); dial(s, -3.1, 0, 3.6, BONE);
+    // the stock: an open frame, brown only where the cheek and the shoulder lie
+    s.paint(CORE).plate([[-2.6, 2.7], [-5, 2.5], [-5.6, 0.2], [-2.6, 0]], 1.8, 0.3).plate([[-4.6, 0.9], [-5.4, -0.1], [-12.6, -4.3], [-12.6, -3.1]], 1.1, 0.2); s.paint(WOOD).plate([[-4.6, 2.6], [-12.6, 1.5], [-13, 0.1], [-10, 0.4], [-4.9, 1.4]], 1.7, 0.4); s.paint(CERAM).plate([[-12.2, 1.7], [-13.8, 1.4], [-14.3, -4.4], [-13.2, -4.8], [-12, -3.8], [-12.6, -1.4]], 1.9, 0.35); s.paint(BONE); both(s, 0.86, y => s.plate([[-6, 1.75], [-11.4, 0.98], [-11.4, 0.76], [-6, 1.5]], 0.06, 0.01, y));
+    // the body: a dark core between two cut plates of armour, with light in the seam
+    s.paint(CORE).plate([[-3, 0.1], [-3, 3], [9.4, 3], [9.4, 0.3], [8.4, -0.4], [4.2, -0.4], [3.6, 0.1]], 2, 0.2); s.paint(CERAM); both(s, 1.05, y => s.plate([[-3.2, 0.3], [-2.6, 1.9], [2.6, 1.9], [3.6, 1], [9, 1], [9.2, 0.2], [8.2, -0.6], [4.4, -0.6], [3.4, 0.2]], 0.5, 0.16, y)); s.paint(BONE); both(s, 1.02, y => s.plate([[-2.6, 2.26], [2.76, 2.26], [3.76, 1.34], [7.4, 1.34], [7.4, 1.22], [3.7, 1.22], [2.7, 2.14], [-2.6, 2.14]], 0.08, 0.01, y));
+    // the lid: a faceted shell in three overlapping plates
+    s.paint(CERAM).plate([[-3.4, 2.5], [-3.6, 3.3], [-2.6, 4], [0.7, 4], [1.1, 3.6], [0.4, 2.5]], 2.3, 0.6).plate([[0.7, 2.7], [1.4, 3.85], [3.9, 3.85], [4.3, 3.45], [3.7, 2.7]], 2.15, 0.55).plate([[4, 2.7], [4.6, 3.7], [7, 3.7], [7, 2.7]], 2, 0.5); dial(s, -3.4, 0, 3.6, BONE);
     // right side: the slot of the bolt and the long safety lever
-    s.paint(HOLE).box(4.6, -1.13, 2.6, 5, 0.1, 0.5, 0.02); s.paint(STEEL).plate([[0.4, 2.2], [1.2, 2.4], [6.4, 2], [6.6, 1.6], [1, 1.75]], 0.14, 0.04, -1.22);
-    // the rear sight on its block
-    s.paint(CORE).plate([[6.8, 2.4], [6.8, 4.1], [8, 4.4], [9.7, 4.3], [9.7, 1.4]], 1.8, 0.25); s.paint(STEEL).plate([[6.6, 4.5], [6.6, 4.95], [7, 4.95], [9.4, 4.5], [9.4, 4.3]], 0.9, 0.08);
-    // handguard: a swelling lower half, an upper one round the gas tube, light in its vents
-    s.paint(WOOD).plate([[9.5, 0.3], [9.5, 2.5], [16.8, 2.5], [16.8, 0.4], [15.6, -0.1], [12.6, -0.4], [10.4, -0.2]], 2.5, 0.5).plate([[9.7, 3], [9.7, 4.2], [10.2, 4.5], [15.8, 4.5], [16.3, 4.2], [16.3, 3]], 1.8, 0.45); s.paint(CORE).box(13, 0, 2.75, 6.8, 2.1, 0.5, 0.05); both(s, 1.25, y => { s.paint(CORE).box(13, y, 1.1, 5.6, 0.1, 0.8, 0.03); s.paint(BONE); for (let i = 0; i < 4; i++) s.box(10.9 + i * 1.4, y * 1.03, 1.1, 0.9, 0.08, 0.26, 0); });
-    s.paint(STEEL).box(17, 0, 2.2, 0.6, 2.4, 3.6, 0.2);
-    // barrel, gas tube with its slanted block, the rod below
-    s.put(tr(0, 0, 2.2)).pipe(9, 26.6, 0.62, 0.36, 12).put(tr(0, 0, 3.75)).rod(16, 20.6, 0.55, 12).put(tr(0, 0, 1.15)).rod(17, 24.4, 0.17, 6).put(); s.paint(CORE).plate([[19, 1.5], [19, 2.9], [20, 4.35], [21, 4.35], [21.4, 3.6], [21, 1.5]], 1.4, 0.2); s.paint(BONE); both(s, 0.71, y => s.box(20.4, y, 3.7, 0.6, 0.06, 0.6, 0));
-    // the tall front sight between its ears
-    s.paint(CORE).plate([[22.6, 0.9], [22.6, 2.9], [23.3, 4.4], [24.3, 4.4], [24.7, 2.9], [24.7, 0.9]], 1.3, 0.2); both(s, 0.52, y => s.plate([[23.2, 4.2], [23.3, 5.5], [24.1, 5.5], [24.4, 4.2]], 0.2, 0.05, y)); s.paint(BONE).box(23.7, 0, 4.8, 0.24, 0.16, 1, 0);
-    // the slanted muzzle
-    s.paint(CERAM).put(tr(0, 0, 2.2)).turn([[24.7, 0.6], [24.7, 0.92], [25.7, 0.92], [25.7, 0.6]], 10); s.put().plate([[25.6, 1.25], [25.6, 3.15], [26.3, 3.15], [27.6, 1.25]], 1.8, 0.35); s.paint(HOLE).put(tr(0, 0, 2.2)).rod(26.4, 26.85, 0.4, 10, 0);
-    s.on(1).put().paint(BRIGHT).put(tr(5.6, 0, 2.6), rz(-T)).rod(1, 2.5, 0.32, 10, 0.1).put(); s.box(5, -1.2, 2.6, 2.6, 0.16, 0.42, 0.04);
-    // the curved magazine: bent round a point far in front
+    s.paint(HOLE).box(5.6, -1.02, 2.5, 4.4, 0.1, 0.55, 0.02); s.paint(STEEL).plate([[0.2, 1.5], [1, 1.75], [2.6, 1.6], [3.4, 0.8], [6.4, 0.7], [6.4, 0.35], [3.2, 0.4], [2.3, 1.2], [0.6, 1.2]], 0.14, 0.04, -1.38);
+    // the rear sight: a low block with two fins
+    s.paint(CORE).plate([[6.6, 2.4], [6.8, 4], [8, 4.5], [9.8, 4.2], [9.8, 1.4]], 1.8, 0.35); s.paint(CERAM); both(s, 0.62, y => s.plate([[6.8, 4], [6.4, 4.95], [7.1, 4.95], [9.4, 4.3], [9.4, 4]], 0.24, 0.06, y));
+    // handguard: two brown shells, cut at a slant and standing off a dark core; three slanted vents with light behind them
+    s.paint(CORE).box(13.2, 0, 2.2, 7.4, 1.7, 3.6, 0.3); s.paint(WOOD).plate([[9.6, 0.5], [10.2, 2.2], [17.4, 2.2], [16.6, 0.2], [15.4, -0.3], [10.6, -0.3]], 2.5, 0.55).plate([[10, 3.1], [10.6, 4.4], [15.2, 4.4], [16.8, 3.5], [16.6, 3.1]], 2, 0.5); s.paint(BONE).box(13.4, 0, 2.65, 6.2, 1.8, 0.22, 0); both(s, 1.25, y => { for (let i = 0; i < 3; i++) { const x = 11.2 + i * 1.8; s.paint(HOLE).plate([[x, 0.4], [x + 0.6, 1.6], [x + 1.7, 1.6], [x + 1.1, 0.4]], 0.08, 0.02, y); s.paint(BONE).plate([[x + 0.35, 0.6], [x + 0.75, 1.4], [x + 1.05, 1.4], [x + 0.65, 0.6]], 0.08, 0.01, y * 1.03); } });
+    // barrel in an angular jacket, over it the gas tube, now a row of coils
+    s.paint(STEEL).put(tr(0, 0, 2.2)).pipe(9, 25, 0.6, 0.36, 8); s.put(); coils(s, 17, 4, 0.95, 0.72, 3.65, BONE); s.paint(CERAM).plate([[16.8, 1.2], [17.6, 2.9], [22.8, 2.9], [22.8, 1.5], [21.6, 1.2]], 1.6, 0.35); s.paint(CORE).plate([[20.6, 2.6], [20.6, 4.3], [21.3, 4.3], [22.8, 2.6]], 1.3, 0.2);
+    // the front sight: a swept fin, split, with a line of light in it
+    s.paint(CORE).plate([[22.2, 1], [22.4, 3], [24.4, 3], [24.8, 1]], 1.5, 0.3); s.paint(CERAM); both(s, 0.42, y => s.plate([[22.4, 2.8], [23.4, 5.4], [24, 5.4], [24.4, 2.8]], 0.26, 0.08, y)); s.paint(BONE).plate([[23.4, 4], [23.6, 5.2], [23.85, 5.2], [23.9, 4]], 0.16, 0);
+    // the muzzle: slanted, split into an upper and a lower jaw, light between them
+    s.paint(CERAM).plate([[24.6, 2.45], [24.6, 3.3], [25.6, 3.3], [26.7, 2.45]], 1.7, 0.3).plate([[24.6, 1], [24.6, 1.95], [27.1, 1.95], [27.7, 1]], 1.7, 0.3); s.paint(BONE).box(25.2, 0, 2.2, 1, 1.3, 0.3, 0); s.paint(HOLE).put(tr(0, 0, 2.2)).rod(25.6, 26.2, 0.3, 8, 0);
+    s.on(1).put().paint(BRIGHT).put(tr(5.6, 0, 2.5)).plate([[-0.6, -0.3], [-0.3, 0.3], [0.7, 0.3], [0.4, -0.3]], 1.3, 0.12, -1.7).put(); s.box(5, -1.08, 2.5, 2.6, 0.16, 0.42, 0.04);
+    // the curved magazine: bent round a point far in front; a dark window with the charge glowing in it
     const at = (r, a) => [6.2 + 15 - r * Math.cos(a), -r * Math.sin(a)], bow = (r0, r1, a0, a1, n = 7) => { const P = []; for (let i = 0; i <= n; i++) P.push(at(r0, a0 + (a1 - a0) * i / n)); for (let i = n; i >= 0; i--) P.push(at(r1, a0 + (a1 - a0) * i / n)); return P; };
-    s.on(2).put().paint(WOOD).plate(bow(13.5, 16.5, -0.05, 0.6), 1.45, 0.28); s.paint(CORE).plate(bow(13.3, 16.75, 0.57, 0.63, 2), 1.75, 0.15); both(s, 0.73, y => { s.paint(WOOD).plate(bow(13.9, 14.25, 0.06, 0.55), 0.14, 0.04, y).plate(bow(15.75, 16.1, 0.06, 0.55), 0.14, 0.04, y); s.paint(BONE); for (let i = 0; i < 5; i++) s.plate(bow(14.85, 15.15, 0.1 + i * 0.09, 0.16 + i * 0.09, 1), 0.06, 0.01, y); }); flash(s, 27.4, 2.2, 1.15, [1, 0.8, 0.45, 0, 1]);
+    s.on(2).put().paint(CORE).plate(bow(13.7, 16.3, -0.05, 0.6), 1.3, 0.25); s.paint(WOOD).plate(bow(15.5, 16.6, 0.05, 0.58), 1.6, 0.3); s.paint(CERAM).plate(bow(13.4, 14.1, 0.05, 0.58), 1.5, 0.2).plate(bow(13.2, 16.8, 0.55, 0.64, 2), 1.8, 0.2); both(s, 0.66, y => { s.paint(BONE); for (let i = 0; i < 7; i++) s.plate(bow(14.35, 15.25, 0.09 + i * 0.063, 0.125 + i * 0.063, 1), 0.08, 0.01, y); }); flash(s, 27.4, 2.2, 1.15, [1, 0.8, 0.45, 0, 1]);
   },
   saw(s) {         // the power cutter: a dark blade with an edge of running light
     s.paint(CORE).plate([[-5.4, 2.6], [-6, -0.6], [-4.4, -1.7], [4.6, -1.7], [6.2, -0.8], [6.2, 2], [4.4, 3]], 3, 0.5); both(s, 1.7, y => { s.paint(CERAM).plate([[-4.8, 3.2], [-6.4, 1.2], [-5, -0.6], [-1.6, -1.4], [1, 0.2], [5.4, 0.4], [5.8, 1.8], [3.4, 3.4]], 0.9, 0.35, y); s.paint(ORANGE).plate([[-3.6, 0.5], [0, 1.7], [4.4, 1.7], [4.4, 1.4], [0.2, 1.4], [-3.4, 0.2]], 0.08, 0.01, y * 1.28); });
