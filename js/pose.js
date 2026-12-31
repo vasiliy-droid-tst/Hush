@@ -1,6 +1,6 @@
 // How robots stand, walk, hold, reload and fall, and how a weapon's parts move: numbers in, joint matrices out. (No screen needed.)
 import { mul, tr, rx, ry, rz, sc, all, at, sub3, add3, dot3, limb, bend, basis } from './shape.js';
-import { BODY as B, HELD, HINGE, DRUM, WHEEL, gun as gunMesh } from './models.js';
+import { BODY as B, HELD, NEAR, HINGE, DRUM, WHEEL, gun as gunMesh } from './models.js';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => { k = clamp(k); return k * k * (3 - 2 * k); };
 const NONE = sc(0.0001), dirOf = (m, v) => sub3(at(m, ...v), at(m, 0, 0, 0));
 export const STRIDE = { walk: 36, run: 56, crouch: 30 };       // ground covered by one step (sim.js makes the sound of it)
@@ -63,7 +63,7 @@ const WRIST = [-1.6, 0, 0];
 // (v.sprint 0..1: the weapon turned sideways, across the body)
 const GRIP = 0.85;
 export function firstPerson(name, C, v) {
-  const h = HELD[name], u = ease(v.up || 0), sp = ease(v.sprint || 0), low = Math.max(v.lift || 0, name === 'fist' ? sp * 0.42 : 0); const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, hip = [h.hip[0] + far, h.hip[1] * sd, h.hip[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + 1, hip[1] * 0.42, (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u), k = (v.kick || 0) * (h.kick || 0);
+  const h = v.near && NEAR[name]?.turn ? { ...HELD[name], ...NEAR[name] } : HELD[name], u = v.near && name === 'saw' ? 0 : ease(v.up || 0), sp = ease(v.sprint || 0), low = Math.max(v.lift || 0, name === 'fist' ? sp * 0.42 : 0); const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, near = v.near ? NEAR[name] : null, H0 = near ? near.at : h.hip, hip = [H0[0] + far, H0[1] * sd, H0[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + (near ? near.aim ?? 2 : 1), hip[1] * (near ? 0.16 : 0.42), (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u), k = (v.kick || 0) * (h.kick || 0);
   // free aim: the grip goes GRIP of the way with the cross, and the barrel always points straight at the cross (`more`), so a shot leaves along the barrel
   const to = v.to || [0, 0], gs = h.mz ? GRIP : 1; if (to[0] || to[1]) C = all(C, rz(to[0] * gs), ry(to[1] * gs));
   const q = v.q ?? -1, shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
@@ -72,14 +72,16 @@ export function firstPerson(name, C, v) {
   if (name === 'fist') {
     const s = v.s, z = s < 0.12 ? ease(s / 0.12) : clamp(1 - (s - 0.12) / 0.26), R = all(C, tr(p[0] + z * 11, p[1] + z * 4.5, p[2] + z * 5), rz(0.25 + z * 0.2), rx(-0.3 - z * 1.1), ry(-0.35 * (1 - z))), L = all(C, tr(14 - z * 2, 6.5 + v.bx, -8.5 - v.bz - low * 12), rz(-0.3), rx(0.35), ry(-0.35)); return { gun: null, arms: limbs(C, R, L) };
   }
+  if (near && ld) p = add3(p, near.load || [1, 0, -1.4], ld);
   // (as the player has placed it by hand: place.js)
   const o = v.own || [0, 0, 0, 0, 0, 0], z = v.load || [0, 0, 0, 0, 0, 0], [a, b, c, d, e, f] = o.map((n, i) => (i < 3 ? n : n * (1 - ld)) + z[i] * ld); p = add3(p, [a, b * over, c]);
-  const G = all(C, tr(...p), ry(-to[1] * gs), rz(to[0] * (1 - gs)), ry(to[1]), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); const A = limbs(C, r, l, v.full), rest = l && (v.q ?? -1) < 0; if (grasp(name)) A.push(rest ? l : NONE, rest ? NONE : l); return { gun: J, arms: A };
+  const G = all(C, tr(...p), ry(-to[1] * gs), rz(to[0] * (1 - gs)), ry(to[1]), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0) * (1 - u) - k * 0.035 + low * 0.75), rx(near ? near.roll * over * (1 - u) * (1 - ld) : 0)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); const A = limbs(C, r, l, v.full, near), rest = l && (v.q ?? -1) < 0; if (grasp(name)) A.push(rest ? l : NONE, rest ? NONE : l); return { gun: J, arms: A };
 }
 // forearms go steeply down, close under the weapon; the upper arms run from the elbows to shoulders below and behind the eye,
 // so that an arm always leaves the picture and never just ends (joints: forearm, hand, forearm, hand, two upper arms)
-function limbs(C, R, L, full) {
-  const f = dirOf(C, [0, 0, 1]), one = (H, side) => { const w = at(H, ...WRIST), l = at(C, 0, 0, 0), k = d => dot3(sub3(w, l), dirOf(C, d)), e0 = at(C, k([1, 0, 0]) - (full ? 6 : 7), k([0, 1, 0]) + side * (full ? 2.6 : 1.6), k([0, 0, 1]) - 11), d = sub3(e0, w), n = Math.hypot(...d) || 1, e = add3(w, d, (B.fore - 0.6) / n); return [limb(e, w, f), limb(e, at(C, -9, side * 8, -26), f)]; };
+// (held close: the elbows stand further out, so the left forearm comes up from below in plain sight)
+function limbs(C, R, L, full, near) {
+  const f = dirOf(C, [0, 0, 1]), one = (H, side) => { const E = side > 0 && near?.elbow, w = at(H, ...WRIST), l = at(C, 0, 0, 0), k = d => dot3(sub3(w, l), dirOf(C, d)), e0 = at(C, k([1, 0, 0]) - (E ? -E[0] : full ? 6 : 7), k([0, 1, 0]) + side * (E ? E[1] : near ? 3.6 : full ? 2.6 : 1.6), k([0, 0, 1]) + (E ? E[2] : near ? -8 : -11)), d = sub3(e0, w), n = Math.hypot(...d) || 1, e = add3(w, d, (B.fore - 0.6) / n); return [limb(e, w, f), limb(e, at(C, -9, side * 8, -26), f)]; };
   const r = one(R, -1), q = L ? one(L, 1) : [NONE, NONE]; return [r[0], R, q[0], L || NONE, r[1], q[1]];
 }
 

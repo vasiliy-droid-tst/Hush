@@ -30,7 +30,7 @@ Play it: `./play.sh`, then http://localhost:8610. The first Hush stays as it is,
 - **Medkit:** health, or arms and legs. Not both.
 - **Kinds of game** (menu; online the host decides): **duel** (alone: one hunter after another; with friends: two play, the others watch, the winner stays in), **free for all** (up to 8, one life per round, the last one standing wins) and **team deathmatch** (Blue against Red, 2 to 4 each, one life per round; shots do not hurt your own team, mines let it pass, computer players fill the empty places). Free for all and teams can also be played alone against the computer.
 - **With friends:** one makes a game and passes on the 4-letter code, up to 7 others join. Once down you watch the others (in teams: your own). The host's PC runs the game: if it leaves, the game ends. The free PeerJS server only introduces the players, as in Catacombs.
-- **Your weapon on the screen (menu):** on the right, left, in the middle or not at all; small; with or without your hands. Aiming with the right button: hold it, or click on and off.
+- **Your weapon on the screen (menu):** on the right, left, in the middle or not at all; small; with or without your hands. Held close, so that you see both hands at work, or low in the corner. Aiming with the right button: hold it, or click on and off.
 - **Looks:** heavy robots, scouts, or some of each (menu; only for your own screen; both are equally easy to hit).
 - **Robots:** everybody is a humanoid robot, each hunter in its own paint. You see which weapon it really holds, whether it is reloading, and it limps on a damaged leg. A badly damaged one gives off sparks. Visors glow, but dimmer when crouched.
 - **The bell:** after four minutes without a fight it gives away roughly where everybody is.

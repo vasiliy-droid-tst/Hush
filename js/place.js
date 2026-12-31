@@ -1,13 +1,14 @@
 // Placing the weapons by hand: how the player likes to see each one, on top of where it is held from the start (HELD in models.js).
 // For each weapon and each of four moments (reload: on top of walk, while the weapon is turned to be loaded) six numbers: [further, left, up (Doom units), turn, tip, roll (radians)]. Only the
 // picture changes: shots go to the cross as ever. (The first half needs no screen: tests/place.js.)
-export const MOMENTS = ['walk', 'aim', 'run', 'reload'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
+// Held close, a weapon has places of its own (NEAR + the moment), so the two ways of holding never disturb each other.
+export const NEAR = 'n', MOMENTS = ['walk', 'aim', 'run', 'reload', 'nwalk', 'naim', 'nrun', 'nreload'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
 const fit = a => LIMIT.map(([lo, hi], i) => { const v = Math.max(lo, Math.min(hi, +a?.[i])); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0; });
 // whatever was saved or pasted, made safe; null = nothing to use
 export function clean(o, names) { if (!o || typeof o !== 'object') return null; const out = {}; for (const n of names) for (const m of MOMENTS) if (Array.isArray(o[n]?.[m])) { const v = fit(o[n][m]); if (v.some(x => x)) (out[n] ??= {})[m] = v; } return out; }
 // what counts right now: u = how far it is aimed, s = how far it is lowered for running
 // walking and aiming, a barrel points at the cross by itself; turning and tipping come on top of that (the user, 2026-12-31). Shots go to the cross all the same
-export function blend(all, name, u, s) { const w = all[name]; if (!w) return NONE6; const a = w.walk || NONE6, b = w.aim || NONE6, c = w.run || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
+export function blend(all, name, u, s, near) { const w = all[name]; if (!w) return NONE6; const n = near ? NEAR : '', a = w[n + 'walk'] || NONE6, b = w[n + 'aim'] || NONE6, c = w[n + 'run'] || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
 // positions saved before that may hold turns that never showed: without them, so that nothing moves by itself
 export function still(o) { for (const n in o || {}) if (n !== 'saw') for (const m of ['walk', 'aim']) if (o[n][m]) o[n][m][3] = o[n][m][4] = 0; return o; }
 
@@ -25,7 +26,7 @@ export class Placing {
     $('[data-a=w]').onchange = e => { this.w = e.target.value; this.q = -1; this.show(); }; $('[data-a=moment]').onchange = e => { this.moment = e.target.value; this.q = -1; this.show(); };
     for (const r of el.querySelectorAll('input[data-i]')) { let fresh = true; r.oninput = () => { if (fresh) this.keep(); fresh = false; const v = [...this.now()]; v[r.dataset.i] = +r.value * this.way(+r.dataset.i); this.set(v); }; r.onchange = () => { fresh = true; }; }
     $('[data-a=at]').oninput = e => { this.at = +e.target.value; this.q = -1; };
-    const act = { move: () => this.mode(false), turn: () => this.mode(true), shoot: () => look.shoot(), reload: () => { this.q = 0; }, undo: () => { const p = this.past.pop(); if (p) { this.all = JSON.parse(p); this.save(); } }, zero: () => { this.keep(); this.set([...NONE6]); }, same: () => { this.keep(); const v = this.now(); for (const [k] of names) (this.all[k] ??= {})[this.moment] = [...v]; this.save(); }, code: () => this.code(), all: () => this.saveAll(), done: () => this.close() };
+    const act = { move: () => this.mode(false), turn: () => this.mode(true), shoot: () => look.shoot(), reload: () => { this.q = 0; }, undo: () => { const p = this.past.pop(); if (p) { this.all = JSON.parse(p); this.save(); } }, zero: () => { this.keep(); this.set([...NONE6]); }, same: () => { this.keep(); const v = this.now(); for (const [k] of names) (this.all[k] ??= {})[this.slot] = [...v]; this.save(); }, code: () => this.code(), all: () => this.saveAll(), done: () => this.close() };
     for (const b of el.querySelectorAll('button')) b.onclick = () => act[b.dataset.a]();
     // dragging on the picture
     const fingers = new Map(); let gap = 0;
@@ -39,9 +40,11 @@ export class Placing {
   }
   // a slider to the right always means: to the right on the screen, on whichever side the weapon is held
   way(i) { return i === 1 || i === 3 ? -this.look.side() : i === 5 ? this.look.side() : 1; }
-  now() { return this.all[this.w]?.[this.moment] || NONE6; }
+  // where the numbers of this moment are kept, for the way of holding that is chosen now
+  get slot() { return (this.look.near?.() ? NEAR : '') + this.moment; }
+  now() { return this.all[this.w]?.[this.slot] || NONE6; }
   keep() { this.past.push(JSON.stringify(this.all)); if (this.past.length > 60) this.past.shift(); }
-  set(v) { (this.all[this.w] ??= {})[this.moment] = fit(v); this.save(); }
+  set(v) { (this.all[this.w] ??= {})[this.slot] = fit(v); this.save(); }
   get fixed() { return this.w !== 'saw' && (this.moment === 'walk' || this.moment === 'aim'); }
   nudge(d) { this.set(this.now().map((v, i) => v + d[i])); }
   // OPEN: for now everybody finds the placing in the menu (the user, 2026-12-31); false = only the designer again. Saving to the game stays the designer's.

@@ -72,16 +72,17 @@ const MOD_F = HEAD + `varying vec3 vP; varying vec3 vN; varying vec3 vC; varying
 float h(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
 void main() {
-  vec3 N = normalize(vN), V = normalize(uEye - vP), R = reflect(-V, N); float d = distance(vP, uEye), edge = step(1.5, vK.x), g0 = vK.x - 2.0 * edge, own = 1.0 - vK.y; if (dot(N, V) < 0.0) N = normalize(N - 1.02 * dot(N, V) * V);
+  vec3 N = normalize(vN), V = normalize(uEye - vP), R = reflect(-V, N); float d = distance(vP, uEye), cloth = step(3.5, vK.x), edge = step(1.5, vK.x) * (1.0 - cloth), g0 = vK.x - 2.0 * edge - 4.0 * cloth, own = (1.0 - vK.y) * (1.0 - cloth); if (dot(N, V) < 0.0) N = normalize(N - 1.02 * dot(N, V) * V);
   float w = n3(vO * 0.9) * 0.6 + n3(vO * 3.7) * 0.4, fine = n3(vO * 6.0), painted = step(0.29, g0) * step(g0, 0.6);
   float chip = smoothstep(0.62, 0.7, w) * painted, worn = edge * smoothstep(0.3, 0.55, w * 0.6 + fine * 0.4) * step(0.15, g0), scr = smoothstep(0.8, 0.88, n3(vO * vec3(0.5, 7.0, 9.0) + 31.0)) * smoothstep(0.35, 0.6, n3(vO * 0.6 + 9.0)) * painted, bare = max(max(chip * 0.8, worn * 0.85), scr * 0.6) * own;
   float dirt = smoothstep(0.35, 0.8, n3(vO * 0.33 + 5.0) * 0.65 + fine * 0.35) * own;
-  vec3 base = vC * (0.7 + 0.45 * w); base = mix(base, vec3(0.17, 0.16, 0.15) * (0.7 + 0.6 * fine), bare); base = mix(base, base * vec3(0.42, 0.37, 0.32), dirt * 0.85);
+  // cloth and leather: no paint to chip, a fine weave that fades with the distance, soft light along the rims
+  float weave = cloth * smoothstep(60.0, 12.0, d) * (sin(vO.x * 21.0 + vO.y * 9.0) * sin(vO.z * 21.0 + vO.y * 9.0)); vec3 base = vC * mix(0.7 + 0.45 * w, 0.9 + 0.14 * w + 0.13 * weave, cloth); base = mix(base, vec3(0.17, 0.16, 0.15) * (0.7 + 0.6 * fine), bare); base = mix(base, base * vec3(0.42, 0.37, 0.32), dirt * 0.85);
   vec3 e = uLight > 254.5 ? vec3(1.1) : air(vP), D = from(vP); float dl = length(D); D = dl > 0.02 ? D / dl : vec3(0.0, 0.0, 1.0); dl = min(1.0, dl * 1.25);
   vec3 k = bright(e, uNear > 0.0 ? uNear : d) + flashes(vP, N); float gloss = mix(g0 * 0.5, 0.42, bare) * (0.5 + 0.6 * fine) * (1.0 - 0.75 * dirt);
   float side = max(dot(N, D), 0.0), dif = mix(0.34 + 0.5 * max(dot(N, normalize(vec3(0.35, 0.25, 0.85))), 0.0) + 0.24 * (N.z * 0.5 + 0.5), 0.27 + 0.95 * side + 0.12 * (N.z * 0.5 + 0.5), dl * 0.85), rim = pow(1.0 - max(dot(N, V), 0.0), 4.0);
   float env = 0.45 * smoothstep(0.05, 0.9, R.z) + 0.22 * smoothstep(0.55, 0.95, sin(R.x * 5.0 + R.y * 3.0)) * smoothstep(-0.3, 0.5, R.z), hot = pow(max(dot(R, D), 0.0), 26.0) * dl * 1.6;
-  vec3 c = (base * dif * 1.25 + gloss * (env * 0.4 + hot + rim * 0.3) * mix(vec3(0.6), base * 2.0, 0.5)) * k; c = mix(c, vC * (0.85 + 0.3 * w), vK.y * uGlow);
+  vec3 c = (base * dif * 1.25 + gloss * (env * 0.4 + hot + rim * 0.3) * mix(vec3(0.6), base * 2.0, 0.5)) * k; c += cloth * vC * k * pow(1.0 - max(dot(N, V), 0.0), 2.0) * 0.55; c = mix(c, vC * (0.85 + 0.3 * w), vK.y * uGlow);
   gl_FragColor = vec4(uSight > 0.5 && uPink > 0.5 ? vec3(1.0, 0.0, 0.78) * (0.55 + 0.45 * min(1.0, dif)) : done(c), 1.0);
 }`;
 const CAST_V = HEAD + `attribute vec3 position; attribute vec3 aK; uniform mat4 uB[16]; uniform mat4 uS; uniform vec2 uO; varying vec3 vQ;

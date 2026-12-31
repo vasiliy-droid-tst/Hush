@@ -175,6 +175,14 @@ export const HELD = {
   revolver: { hip: [14.6, -4.3, -7], sight: 3.9, eye: 13, neck: [0.34, 0.15, 0.4], fore: [0.6, 0.9, -2.4], cup: true, kick: 2.6, mz: [11.3, 2.52] },
   launcher: { hip: [9.5, -5.6, -8.6], sight: 6.6, eye: 9, fore: [17.7, 0, -2.1], post: true, cell: [9.6, -0.7], drop: [0, 8, -10], kick: 2.4, mz: [25.6, 2.6] },
 };
+// held close (the user, 2026-12-31: as Fortnite does it in first person): near the eye and well to the side, so that you look along its left flank, the back end
+// runs out of the picture and both hands are seen. at: where the grip is, roll: leaning over towards you, load: extra for reloading [further, left, up, tip up, lean]
+export const NEAR = {
+  pistol: { at: [13, -5, -4.8], roll: 0.05 }, revolver: { at: [12.4, -5, -5], roll: 0.05 },
+  shotgun: { at: [7.5, -6, -5.6], roll: 0.1, aim: 5 }, double: { at: [9.5, -6.2, -5.7], roll: 0.1, aim: 3 }, smg: { at: [10, -6.1, -6.6], roll: 0.1, aim: 3 }, rifle: { at: [7.5, -6, -5.8], roll: 0.1, aim: 3.5 }, plasma: { at: [9, -6.4, -6], roll: 0.1, aim: 3 },
+  sniper: { at: [9, -6.6, -7.4], roll: 0.08, aim: 3 }, launcher: { at: [8, -7.2, -7.4], roll: 0.08, aim: 9 }, rocket: { at: [10, -8.2, -8.6], roll: 0.06, aim: 4 }, chain: { at: [10, -7.6, -9.6], roll: 0.06, aim: 3 },
+  saw: { at: [18, -7.5, -9.5], roll: 0.75, turn: 0.2, tip: 0.38, elbow: [-6, 5, -9] },
+};
 // the middle of its drum, and how far out the six chambers lie: the top one stands behind the barrel
 // the revolver's cylinder: the height of its middle, how thick it is, how far out its chambers lie
 export const WHEEL = [1.72, 1.24, 0.8];
@@ -254,7 +262,7 @@ export function scout(accent = [0.1, 0.27, 0.32]) {
 const SLIM = 0.74, slim = v => { for (let i = 0; i < v.length; i += 12) if (v[i + 11] !== 1 && v[i + 11] !== 3) { v[i] *= SLIM; v[i + 1] *= SLIM; } return v; };
 export function scoutArms(accent) { const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.5).concat(0.35); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); thin(s, BODY.fore, P); s.on(j + 1); hand(s, k, Q); s.on(u).paint(STEEL).loft([[0, 0.9, 0.9], [-26, 1.1, 1.1]], 2, 10); s.paint(SHELL).loft([[-2.4, 1.6, 1.5], [-4, 2.2, 2], [-26, 2.3, 2.2]], 5, 16); } return slim(s.done()); }
 // grasp (pose.js): how the left thumb lies on this weapon. Joint 6 is that thumb, 7 the ordinary one, for reloading
-export function arms(accent, kind, grasp) { if (kind) { const s = new Shape(), g = accent.reduce((a, b) => a + b) / 3, P = [...accent.map(v => (v * 0.55 + g * 0.45) * 0.85), 0.27]; for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); const n0 = s.v.length; FORE[kind](s, BODY.fore, P); for (let i = n0; i < s.v.length; i += 12) { s.v[i] *= 0.84; s.v[i + 1] *= 0.84; } s.on(j + 1); if (j === 2 && grasp) { HAND[kind](s, k, P, { only: 'hand' }); s.on(6); HAND[kind](s, k, P, { only: 'thumb', ...grasp }); s.on(7); HAND[kind](s, k, P, { only: 'thumb' }); } else HAND[kind](s, k, P); s.on(u).paint(DARK).loft([[0, 2, 2], [-3, 2.6, 2.5], [-26, 3, 2.9]], 2.3, 18); } return s.done(); }
+export function arms(accent, kind, grasp, trigger) { if (kind) { const s = new Shape(), g = accent.reduce((a, b) => a + b) / 3, P = [...accent.map(v => (v * 0.55 + g * 0.45) * 0.85), 0.27]; for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); const n0 = s.v.length; FORE[kind](s, BODY.fore, P); for (let i = n0; i < s.v.length; i += 12) { s.v[i] *= 0.84; s.v[i + 1] *= 0.84; } s.on(j + 1); if (j === 2 && grasp) { HAND[kind](s, k, P, { only: 'hand' }); s.on(6); HAND[kind](s, k, P, { only: 'thumb', ...grasp }); s.on(7); HAND[kind](s, k, P, { only: 'thumb' }); } else HAND[kind](s, k, P, { trigger: trigger && j === 0 }); s.on(u); if (kind === 'tactical') { s.cloth = true; s.paint([0.062, 0.064, 0.068, 0.05]).loft([[0, 1.7, 1.7], [-3, 2.2, 2.1], [-26, 2.7, 2.6]], 2.2, 22); s.cloth = false; } else s.paint(DARK).loft([[0, 2, 2], [-3, 2.6, 2.5], [-26, 3, 2.9]], 2.3, 18); } return s.done(); }
   const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.55).concat(0.35); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); fore(s, BODY.fore, P); s.on(j + 1); hand(s, k, Q); s.on(u).paint(DARK).loft([[0, 1.3, 1.3], [-26, 1.8, 1.8]], 2.2, 14); s.paint(P).loft([[-2, 1.7, 1.6], [-2.6, 2.1, 2], [-6, 2.3, 2.2], [-26, 2.4, 2.3]], 2.6); } return slim(s.done()); }
 export function gun(name) { const s = new Shape(); s.on(0); CERAM = COAT[name]; GUNS[name](s); return s.done(); }
 export const GUNNAMES = Object.keys(GUNS);
