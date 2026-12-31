@@ -53,6 +53,6 @@ export async function ownMaps() { try { const r = await fetch('data/private/maps
 export const mapOf = id => MAPS.find(m => m.id === id) || MAPS[0];
 export async function fetchMap(id) {
   const m = mapOf(id), P = m.private ? 'data/private/' : 'data/', r = await fetch(`data/${m.of || m.id}.wad`, { cache: 'no-cache' }); if (!r.ok) throw new Error('The map could not be loaded.');
-  const wad = new Wad(await r.arrayBuffer()), level = m.private ? new Level3(await (await fetch(`${P}${m.id}.json`, { cache: 'no-cache' })).json()) : new Level(wad.level(m.lump), EXTRA[m.id]); const l = await fetch(`${P}${m.id}.light`, { cache: 'no-cache' }).catch(() => null);
+  const wad = new Wad(await r.arrayBuffer()), level = m.private ? new Level3(await (await fetch(`${P}${m.id}.json`, { cache: 'no-cache' })).json()) : new Level(wad.level(m.lump), EXTRA[m.id]); if (level.data?.net) level.net = await (await fetch(`${P}${m.id}.net.json`, { cache: 'no-cache' })).json(); const l = await fetch(`${P}${m.id}.light`, { cache: 'no-cache' }).catch(() => null);
   if (l?.ok) { level.light = Air.read(await l.arrayBuffer()); level.lm = `${P}${m.id}.lm.png?${level.light.w}x${level.light.h}-${l.headers.get('last-modified') || ''}`; } return { id: m.id, wad, level, nav: m.private ? new Nav3(level) : new Nav(level) };
 }
