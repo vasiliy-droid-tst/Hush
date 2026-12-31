@@ -26,7 +26,7 @@ export class Sim {
   get acid() { if (this.pits) return this.pits; const N = this.nav, L = this.level, on = new Set(); for (const i of N.places) if (i < N.N) on.add(L.sectorAt(...N.at(i))); return this.pits = new Set(L.sectors.filter(s => R.ACID.kinds.includes(s.sp & 31) && !on.has(s))); }
   burn(f, dt) {
     if (this.guest || f.dead) return; if (this.level.three) { if ((f.pitT = (f.pitT || 0) - dt) <= 0) { f.pitT = 0.5; f.pit = f.vz || !this.nav.lost(f.x, f.y, f.z) ? 0 : (f.pit || 0) + 0.5; } if (!this.level.hot(f.x, f.y, f.z) && !(f.pit > 8)) { /* (after eight seconds in a pit without a way out it burns too, or the round would never end) */ f.burnT = 0.1; return; } } else { if (!this.acid.size) return; const s = this.level.sectorAt(f.x, f.y, f.z); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; } }
-    if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', R.ACID.dmg, { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
+    if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', this.level.mission === 'acid' ? R.ACID.mild : R.ACID.dmg, { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
   }
   on(fn) { this.listeners.push(fn); }
   tell(e) { if (this.silent || (this.guest && e.t !== 'noise' && e.t !== 'fire')) return; for (const f of this.listeners) f(e); }

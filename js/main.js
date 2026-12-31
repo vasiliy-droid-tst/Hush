@@ -141,7 +141,7 @@ function chooseExtras() {
 // the weapons for this life: a side arm, a main gun, a specialty gun
 function choose() {
   chooseKind(); const later = (armed || (online() && sim && me.id)) && !over; for (const p of R.PLACES) { const el = $('set-' + p); el.innerHTML = ''; for (const k of R.SET[p]) { const b = document.createElement('button'); b.textContent = R.WEAPONS[k].name; b.className = k === choice[p] ? 'on' : ''; b.onclick = () => { choice[p] = k; localStorage.setItem('hush.set', JSON.stringify(choice)); tellPick(); choose(); }; el.append(b); } $('about-' + p).textContent = R.WEAPONS[choice[p]].about; }
-  $('setNow').textContent = later ? `You carry: ${R.guns(me).slice(1).map(k => R.WEAPONS[k].name).join(', ')}. Your choice counts from the next ${online() ? 'round' : 'life'}.` : ''; const kit = !later && inMission() && !online() && brought(); if (kit) { const f = R.newFighter(0, ''); if (unpack(f, kit)) { $('setNow').textContent = `You bring from the mission before: ${R.guns(f).slice(1).map(k => R.WEAPONS[k].name).join(', ')}. `; const b = document.createElement('button'); b.textContent = 'Begin with the set chosen above instead'; b.onclick = () => { localStorage.removeItem('hush.kit'); choose(); }; $('setNow').append(b); } } chooseExtras();
+  $('setNow').textContent = later ? `You carry: ${R.guns(me).slice(1).map(k => R.WEAPONS[k].name).join(', ')}. Your choice counts from the next ${online() ? 'round' : 'life'}.` : ''; const kit = !later && inMission() && !online() && brought(); if (kit) { const f = R.newFighter(0, ''); if (unpack(f, kit)) { $('setNow').textContent = `You bring from the mission before: ${R.guns(f).slice(1).map(k => R.WEAPONS[k].name).join(', ')}. `; const b = document.createElement('button'); b.textContent = 'Begin with the set chosen above instead'; b.onclick = () => { localStorage.removeItem('hush.kit.' + mapId); localStorage.removeItem('hush.kit'); choose(); }; $('setNow').append(b); } } chooseExtras();
 }
 
 function begin() {
@@ -194,9 +194,9 @@ function round(S, f) {
 }
 const tally = () => { const M = mission, t = Math.round(M.t); return `Time ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}. Guards down: ${M.down} of ${M.bots.length}; ${M.seen ? `noticed by ${M.seen}` : 'nobody noticed you'}. Secrets: ${M.found.size} of ${M.secrets}.`; };
 // what was carried out of one mission comes along into the next one, on this device; who falls there begins with it again
-const brought = () => { try { const k = JSON.parse(localStorage.getItem('hush.kit')); return k?.to === mapId ? k.kit : null; } catch { return null; } };
+const brought = () => { try { const k = JSON.parse(localStorage.getItem('hush.kit.' + mapId)); if (k) return k; const old = JSON.parse(localStorage.getItem('hush.kit')); return old?.to === mapId ? old.kit : null; } catch { return null; } };
 function finished() {
-  over = true; const t = tally(), next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit', JSON.stringify({ to: next.id, kit: pack(me) }));
+  over = true; const t = tally(), next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me)));
   setTimeout(async () => { if (!mission?.done) return; pause(`You are out. ${t}${next ? '' : ' That was the last mission so far.'}`); if (next && !online()) { await travel(next.id); $('go').textContent = 'On to ' + next.name; } }, 600);
 }
 function ended(m) {

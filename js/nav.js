@@ -13,7 +13,7 @@ export class Nav {
     for (let i = 0; i < N; i++) {
       const [x, y] = this.at(i); if (!this.inside(x, y)) continue;
       this.air[i] = 1; const s = this.sec[i] = L.sectorAt(x, y); if ((!s.door && s.ceil - (s.sink ? s.downTo : s.floor) < TALL) || (s.door && !s.byHand && !s.barred)) continue;
-      this.ok[i] = this.fits(x, y) && this.free(x, y, s.floor) ? 1 : 0;
+      this.ok[i] = !s.acid && this.fits(x, y) && this.free(x, y, s.floor) ? 1 : 0;
     }
     for (let i = 0; i < N; i++) if (this.air[i]) for (let d = 0; d < 8; d++) {
       const [x, y] = this.at(i), X = i % this.w + DIRS[d][0], Y = (i / this.w | 0) + DIRS[d][1]; if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) continue;
@@ -71,15 +71,15 @@ export class Nav {
       const den = dx * l.dy - dy * l.dx; if (Math.abs(den) < 1e-9) continue;
       const t = ((l.x1 - x) * l.dy - (l.y1 - y) * l.dx) / den, u = ((l.x1 - x) * dy - (l.y1 - y) * dx) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue; hit.push([t, l, den < 0]);
     }
-    hit.sort((a, b) => a[0] - b[0]); let foot = true, door = null; const S = L.sectorAt(x, y), D = L.sectorAt(tx, ty); const low = s => s.sink ? s.downTo : s.floor, shut = s => s.door || s.sink; if (shut(S)) door = S; if (shut(D)) door = D;
+    hit.sort((a, b) => a[0] - b[0]); let foot = true, open = true, door = null; const S = L.sectorAt(x, y), D = L.sectorAt(tx, ty); const low = s => s.sink ? s.downTo : s.rise && s.barred0 ? s.upTo : s.floor, shut = s => s.door || s.sink || (s.rise && s.barred0); if (shut(S)) door = S; if (shut(D)) door = D;
     for (const [, l, front] of hit) {
       if (!l.back) return { open: false }; const a = front ? l.front : l.back, b = front ? l.back : l.front; if (shut(b)) door = b; else if (shut(a)) door = a;
-      const c = Math.min(a.door ? a.openTo : a.ceil, b.door ? b.openTo : b.ceil), f = Math.max(low(a), low(b)); if (c - f < 8) return { open: false };
-      const up = (b.lift ? b.downTo : b.floor) - (a.lift && !a.sink ? a.floor0 : low(a));       // (a lift: on at the bottom, off at the top)
+      const c = Math.min(a.door ? a.openTo : a.ceil, b.door ? b.openTo : b.ceil), f = Math.max(low(a), low(b)); const stop = (q, o) => q.lift && !q.sink ? Math.max(q.downTo, Math.min(q.floor0, low(o))) : low(q), g = L.mission ? Math.max(stop(a, b), stop(b, a)) : f; if (c - f < 8) { if (c - g < TALL) return { open: false }; open = false; }
+      const up = (b.lift ? b.downTo : low(b)) - (a.lift && !a.sink ? a.floor0 : low(a));       // (a lift: on at the bottom, off at the top)
       // (missions: a lift may rise past the ceiling of the room below: what counts is where it stands when one steps on or off)
-      const stop = (q, o) => q.lift && !q.sink ? Math.max(q.downTo, Math.min(q.floor0, low(o))) : low(q), g = L.mission ? Math.max(stop(a, b), stop(b, a)) : f; if (l.flags & 1 || up > STEP || c - g < TALL) foot = false;
+      if (l.flags & 1 || up > STEP || c - g < TALL) foot = false;
     }
-    return { open: true, foot, door };
+    return { open, foot, door };
   }
   // spreads from a point; net: walk or wind; until: stops there. Leaves this.dist and this.from
   spread(start, net, { until = -1, far = 1e9, doors = 40 } = {}) {
