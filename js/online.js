@@ -28,10 +28,10 @@ const foreseen = e => e.t === 'fire' ? e.f : e.t === 'noise' && e.by && !LATER.h
 export function resetLevel(level) { for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true; }
 
 export class Host {
-  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.extras = false; this.special = true; this.style = null; this.led = false; this.small = false; this.newBot = null; this.round = 0; this.sim = null; this.bots = []; this.onRound = this.onOver = this.onWho = () => {}; this.seat(0, name); this.players.get(0).special = special; }
+  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.extras = false; this.special = true; this.shoves = false; this.style = null; this.led = false; this.small = false; this.newBot = null; this.round = 0; this.sim = null; this.bots = []; this.onRound = this.onOver = this.onWho = () => {}; this.seat(0, name); this.players.get(0).special = special; }
   seat(id, name) { const base = String(name || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest'; let n = base, k = 2; while ([...this.players.values()].some(p => p.name === n)) n = `${base} ${k++}`; this.players.set(id, { id, name: n, special: 'double', fit: null, wins: 0, f: null, q: [], ack: 0, idle: 0 }); }
   who() { return [...this.players.values()].map(p => ({ name: p.name, wins: p.wins, alive: !!p.f && !p.f.dead })); }
-  tellWho() { const list = this.who(); this.net.send({ t: 'who', list, x: this.extras, v: this.special }); this.onWho(list); }
+  tellWho() { const list = this.who(); this.net.send({ t: 'who', list, x: this.extras, v: this.special, u: this.shoves }); this.onWho(list); }
   join(id, name) { this.seat(id, name); this.net.sendTo(id, { t: 'welcome', name: this.players.get(id).name }); if (this.sim) this.net.sendTo(id, this.roundFor(this.players.get(id))); this.tellWho(); if (this.sim && this.waiting) this.end = 2; }
   leave(id) { const p = this.players.get(id); if (!p) return; this.players.delete(id); if (p.f && !p.f.dead && this.sim) { R.strike(p.f, 'body', 1e4, { blast: true }); p.f.deadT = 0; p.f.busy = null; this.sim.tell({ t: 'dead', f: p.f, by: null, w: 'left', zone: 'body' }); } this.tellWho(); }
   message(id, m) {
@@ -40,7 +40,7 @@ export class Host {
   }
   roundFor(p) { return { t: 'round', n: this.round, who: this.sim.fighters.map(f => [f.id, f.name, f.color]), you: p.f ? p.f.id : 0, list: this.who(), sec: this.level.sectors.filter(s => s.floor !== s.floor0 || s.ceil !== s.ceil0).map(s => [s.i, r2(s.floor), r2(s.ceil)]) }; }
   start() {
-    resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.special = this.special; S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); let color = 0;
+    resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.special = this.special; S.shoves = this.shoves; S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); let color = 0;
     for (const p of this.players.values()) { p.f = R.arm(S.add(p.name, S.farStart()), p.special); if (this.extras) R.outfit(p.f, p.fit); p.f.color = color++; p.q = []; p.ack = 0; p.idle = 0; }
     for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const led = this.led && i === 1, n = led ? this.kit?.() : null, st = n ? n.style : pickStyle(this.style), f = R.arm(S.add((led ? 'Qwen' : this.small ? 'Small eyes' : 'Hunter') + (st ? ` the ${STYLES[st].name} ${i}` : ' ' + i), S.farStart()), n ? n.kit.weapon : gunFor(st)); f.color = color++; if (this.extras) R.outfit(f, n ? n.kit.fit : st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1, style: st, led, small: this.small && !led })); if (n) this.bots.at(-1).scheme = n.kit.plan; }
     this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.onRound(S, this.players.get(0).f, this.round); this.onWho(this.who());
@@ -68,7 +68,7 @@ export class Host {
 export class Guest {
   constructor(level, nav, net) { this.level = level; this.nav = nav; this.net = net; this.sim = null; this.me = null; this.round = 0; this.onRound = this.onOver = this.onWho = this.onGoods = () => {}; this.off = [0, 0, 0]; this.slip = 0; }
   message(m) {
-    if (m.t === 'who') { this.extras = !!m.x; this.special = m.v !== false; if (this.sim) this.sim.special = this.special; this.onWho(m.list); } if (m.t === 'over') { this.onOver(m); this.onWho(m.list); } if (m.t === 'round') this.begin(m); if (m.t === 's' && this.sim && m.r === this.round) this.news(m);
+    if (m.t === 'who') { this.extras = !!m.x; this.special = m.v !== false; this.shoves = !!m.u; if (this.sim) this.sim.special = this.special; this.onWho(m.list); } if (m.t === 'over') { this.onOver(m); this.onWho(m.list); } if (m.t === 'round') this.begin(m); if (m.t === 's' && this.sim && m.r === this.round) this.news(m);
   }
   begin(m) {
     resetLevel(this.level); this.round = m.n; const S = this.sim = new Sim(this.level, this.nav); S.guest = true; S.special = this.special !== false; this.level.on = null; this.by = new Map(); for (const [id, name, color] of m.who) { const f = R.newFighter(id, name); f.color = color; f.special = 'double'; f.vx = f.vy = 0; S.fighters.push(f); this.by.set(id, f); }
@@ -87,7 +87,7 @@ export class Guest {
   // the host's word on me, then everything I did since then once more on top of it; a small difference is smoothed away
   correct(m) {
     const me = this.me, S = this.sim, x = me.x, y = me.y, z = me.z, s = m.me; if (s.busy) s.busy.body = this.by.get(s.busy.body); s.looting = this.by.get(s.looting) || null; Object.assign(me, s); this.pending = this.pending.filter(c => c.n > m.n); if (!me.dead) { S.silent = true; for (const c of this.pending) S.move(me, c, STEP); S.silent = false; } if (!this.ready) return;
-    const d = [x - me.x, y - me.y, z - me.z], l = Math.hypot(d[0], d[1]); this.slip = l; if (l < 60 && Math.abs(d[2]) < 40) for (let i = 0; i < 2; i++) this.off[i] = Math.max(-40, Math.min(40, this.off[i] + d[i])); else this.off = [0, 0, 0];
+    const d = [x - me.x, y - me.y, z - me.z], l = Math.hypot(d[0], d[1]); this.slip = l; if (l < 110 && Math.abs(d[2]) < 40) for (let i = 0; i < 2; i++) this.off[i] = Math.max(-110, Math.min(110, this.off[i] + d[i])); else this.off = [0, 0, 0];
   }
   tick(c) {
     const S = this.sim, me = this.me; if (!S || !this.ready) return; S.t += STEP; this.quiet += STEP; for (const [i, [a, b]] of this.goal) { const s = this.level.sectors[i], n = (v, t) => Math.abs(t - v) < 0.4 ? t : v + (t - v) * 0.35; s.floor = n(s.floor, a); s.ceil = n(s.ceil, b); this.level.changed = true; if (s.floor === a && s.ceil === b) this.goal.delete(i); }

@@ -57,6 +57,7 @@ async function look(b) {
 const thought = b => b?.led && b.thought ? `Qwen the ${STYLES[b.style].name} thought: “${b.thought}”` : '';
 // attachments: switched on or off before the game (online: by the host), and what you take along
 let extras = localStorage.getItem('hush.extras') === '1', fit = R.goodFit(JSON.parse(localStorage.getItem('hush.fit') || 'null')); if (!localStorage.getItem('hush.fit')) fit = { gun: 'silencer', self: 'goggles' };
+let shoves = localStorage.getItem('hush.shove') !== '0';       // (heavy hits push)
 let special = localStorage.getItem('hush.sight') !== '0'; const specialOn = () => host ? host.special : guest ? guest.special !== false : special;
 const extrasOn = () => host ? host.extras : guest ? guest.extras : extras;                         // seconds until another hunter comes in
 let wad, level, nav, view, sound, input, sim, me, bots = [], play = false, over = false, nextIn = 0, panel = null, order = {}, fx = [], camZ = 0, red = 0, last = 0, left = 0, peekL = false, peekR = false, peekT = 0, shotT = 9, bellShow = 0, bellDir = 0, lift = 0; let traces = []; const FIRE = [1.15, 0.95, 0.7], BLUE = [0.45, 0.6, 1.5]; let shake = 0, crossNow = 20; const smooth = new Smooth();
@@ -83,6 +84,7 @@ const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('bes
 function tellPick() { if (host) Object.assign(host.players.get(0), { special: choice, fit: { ...fit } }); if (guest) net.send({ t: 'pick', special: choice, fit }); }
 function chooseExtras() {
   { const on = specialOn(), b = $('oSight'); b.checked = on; b.disabled = !!guest; $('sightSays').textContent = on ? 'on, for everybody' : 'off, for everybody'; b.onchange = () => { special = b.checked; localStorage.setItem('hush.sight', special ? '1' : '0'); if (host) { host.special = special; if (host.sim) host.sim.special = special; host.tellWho(); } else if (sim) sim.special = special; chooseExtras(); }; }
+  { const on = host ? host.shoves : guest ? !!guest.shoves : shoves, b = $('oShove'); b.checked = on; b.disabled = !!guest; $('shoveSays').textContent = guest ? (on ? 'on: the host has chosen so' : 'off: the host has chosen so') : on ? 'on, for everybody' : 'off'; b.onchange = () => { shoves = b.checked; localStorage.setItem('hush.shove', shoves ? '1' : '0'); if (host) { host.shoves = shoves; if (host.sim) host.sim.shoves = shoves; host.tellWho(); } else if (sim) sim.shoves = shoves; chooseExtras(); }; }
   const on = extrasOn(), box = $('oExtras'); box.checked = on; box.disabled = !!guest; $('extraSays').textContent = guest ? (on ? 'on: the host has chosen so' : 'off: the host has chosen so') : on ? 'on, for everybody' : 'off'; $('extras').hidden = !on; box.onchange = () => { extras = box.checked; localStorage.setItem('hush.extras', extras ? '1' : '0'); if (host) { host.extras = extras; host.tellWho(); } chooseExtras(); };
   for (const [slot, id, about] of [['gun', 'fitGun', 'aboutGun'], ['self', 'fitSelf', 'aboutSelf']]) {
     $(id).innerHTML = ''; for (const k of [...R.SLOTS[slot], null]) { const b = document.createElement('button'); b.textContent = k ? R.EXTRAS[k].name : 'Nothing'; b.className = fit[slot] === k ? 'on' : ''; b.onclick = () => { fit[slot] = k; localStorage.setItem('hush.fit', JSON.stringify(fit)); tellPick(); chooseExtras(); }; $(id).append(b); }
@@ -94,7 +96,7 @@ function choose() { if (!R.SPECIALS.includes(choice)) choice = 'double'; const e
 
 function begin() {
   resetLevel(level);
-  sim = new Sim(level, nav); sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); fresh(); hunter();
+  sim = new Sim(level, nav); sim.shoves = shoves; sim.on(event); const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); fresh(); hunter();
 }
 function fresh() { input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; watched = null; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; armed = false; glows = []; bits = []; traces = []; for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = 'none'; $('board').style.display = 'none'; }
 // each hunter that comes sees and shoots a little better than the last
@@ -108,7 +110,7 @@ function fullscreen() {
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { input.ctrl = false; navigator.keyboard?.unlock?.(); } });
 function go() {
-  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; if (!armed) { armed = true; for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); R.arm(me, choice); if (extras) { R.outfit(me, fit); } } }
+  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; sim.shoves = shoves; if (!armed) { armed = true; for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); R.arm(me, choice); if (extras) { R.outfit(me, fit); } } }
   sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) { $('c').requestPointerLock?.(); fullscreen(); } else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
 function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over && !online() ? 'Hunt again' : 'Go on'; if (online() && !text) $('sub').textContent = 'The game goes on without you: stay hidden.'; document.exitPointerLock?.(); best(); choose(); }
 
@@ -125,7 +127,7 @@ function lobby() {
   const ended = m => { const el = $('board'); el.innerHTML = ''; const h = document.createElement('h3'); h.textContent = !m.name ? 'Nobody is left' : m.id && m.id === me.id ? 'You won the round' : `${m.name} won the round`; el.append(h); for (const p of [...m.list].sort((a, b) => b.wins - a.wins)) { const r = document.createElement('p'); r.textContent = `${p.name}: ${p.wins}`; el.append(r); } el.style.display = 'block'; b0 = 6.5; };
   $('make').onclick = async () => {
     busy(true); net = new Net(); net.onStatus = note; const free = () => { for (let i = 1; i < 6; i++) if (!host.players.has(i)) return i; return null; };
-    try { const n = mine(), h = new Host(level, nav, net, n, choice); h.hunters = +$('hunters').value; h.extras = extras; h.special = special; h.onWho = whole;  h.onRound = round; h.onOver = ended; net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); host = h; h.kit = () => mind.take(STYLES[style] ? style : null); minds.tell(); tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); $('hunters').onchange = () => { h.hunters = +$('hunters').value; }; }
+    try { const n = mine(), h = new Host(level, nav, net, n, choice); h.hunters = +$('hunters').value; h.extras = extras; h.special = special; h.shoves = shoves; h.onWho = whole;  h.onRound = round; h.onOver = ended; net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); host = h; h.kit = () => mind.take(STYLES[style] ? style : null); minds.tell(); tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); $('hunters').onchange = () => { h.hunters = +$('hunters').value; }; }
     catch (e) { host = null; net.close(); net = null; if (!sim) begin(); busy(false); }
   };
   $('join').onclick = async () => {

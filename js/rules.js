@@ -77,7 +77,7 @@ export const BELL = { after: 240, every: 15 };      // nobody found the other fo
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
   weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, grenades: 0, mines: 0, night: false, sight: false, power: SIGHT.max, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
-  cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
+  cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, pushX: 0, pushY: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;
 export const hurtLegs = f => (f.wounds.legL >= WOUND ? 1 : 0) + (f.wounds.legR >= WOUND ? 1 : 0);
@@ -96,6 +96,8 @@ export function recoil(f, name = f.weapon, dice = Math.random) {
   return [((dice() * 2 - 1) * w.recoil[0] + (w.lean || 0)) * k, w.recoil[1] * (0.85 + 0.3 * dice()) * k];
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
+// how far a heavy hit moves whoever it hits, when switched on (32 = 1 metre): shot weapons with every pellet home, blasts right beside it
+export const SHOVE = { rifle: 3, shotgun: 18, double: 34, blast: 64, most: 72, low: 0.5, fade: 6 };
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
 export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
 // one blow: takes health and armour, leaves wounds. Returns what it did
