@@ -23,7 +23,7 @@ export class Wad {
       segs: this.recs(m.SEGS, 12, o => ({ a: w(o), b: w(o + 2), line: w(o + 6), side: w(o + 8) })),
       subs: this.recs(m.SSECTORS, 4, o => ({ n: w(o), at: w(o + 2) })),
       nodes: this.recs(m.NODES, 28, o => ({ x: h(o), y: h(o + 2), dx: h(o + 4), dy: h(o + 6), kids: [w(o + 24), w(o + 26)] })),
-      things: this.recs(m.THINGS, 10, o => ({ x: h(o), y: h(o + 2), a: h(o + 4), type: h(o + 6) })),
+      things: this.recs(m.THINGS, 10, o => ({ x: h(o), y: h(o + 2), a: h(o + 4), type: h(o + 6), flags: w(o + 8) })),
     };
   }
 

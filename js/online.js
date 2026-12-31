@@ -25,7 +25,7 @@ const WHO = ['f', 'by', 'from', 'body'];
 function packE(e) { const o = {}; for (const k in e) { const v = e[k]; if (k === 'sec' || k === 'l' || v === undefined) continue; o[k] = WHO.includes(k) ? (v ? v.id : 0) : typeof v === 'number' ? r2(v) : v; } if (e.t === 'dead') o.inv = goods(e.f); if (e.t === 'searched') o.inv = goods(e.body); return o; }
 const LATER = new Set(['pain', 'die', 'thump', 'take']);      // noises of your own that you cannot foresee
 const foreseen = e => e.t === 'fire' ? e.f : e.t === 'noise' && e.by && !LATER.has(e.kind) ? e.by : null;
-export function resetLevel(level) { for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true; }
+export function resetLevel(level) { for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; s.barred = s.barred0; } level.keys?.clear(); level.changed = true; }
 
 // somebody who only watches this round
 const idle = () => Object.assign(R.newFighter(0, ''), { dead: true, deadT: 99, late: true });

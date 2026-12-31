@@ -12,7 +12,7 @@ export class Nav {
     this.walk = new Int32Array(M * 8).fill(-1); this.wind = new Int32Array(N * 8).fill(-1); this.gate = new Map();       // (gate: the door a step leads through)
     for (let i = 0; i < N; i++) {
       const [x, y] = this.at(i); if (!this.inside(x, y)) continue;
-      this.air[i] = 1; const s = this.sec[i] = L.sectorAt(x, y); if ((!s.door && s.ceil - s.floor < TALL) || (s.door && !s.byHand)) continue;
+      this.air[i] = 1; const s = this.sec[i] = L.sectorAt(x, y); if ((!s.door && s.ceil - (s.sink ? s.downTo : s.floor) < TALL) || (s.door && !s.byHand && !s.barred)) continue;
       this.ok[i] = this.fits(x, y) && this.free(x, y, s.floor) ? 1 : 0;
     }
     for (let i = 0; i < N; i++) if (this.air[i]) for (let d = 0; d < 8; d++) {
@@ -71,11 +71,11 @@ export class Nav {
       const den = dx * l.dy - dy * l.dx; if (Math.abs(den) < 1e-9) continue;
       const t = ((l.x1 - x) * l.dy - (l.y1 - y) * l.dx) / den, u = ((l.x1 - x) * dy - (l.y1 - y) * dx) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue; hit.push([t, l, den < 0]);
     }
-    hit.sort((a, b) => a[0] - b[0]); let foot = true, door = null; const S = L.sectorAt(x, y), D = L.sectorAt(tx, ty); if (S.door) door = S; if (D.door) door = D;
+    hit.sort((a, b) => a[0] - b[0]); let foot = true, door = null; const S = L.sectorAt(x, y), D = L.sectorAt(tx, ty); const low = s => s.sink ? s.downTo : s.floor, shut = s => s.door || s.sink; if (shut(S)) door = S; if (shut(D)) door = D;
     for (const [, l, front] of hit) {
-      if (!l.back) return { open: false }; const a = front ? l.front : l.back, b = front ? l.back : l.front; if (b.door) door = b; else if (a.door) door = a;
-      const c = Math.min(a.door ? a.openTo : a.ceil, b.door ? b.openTo : b.ceil), f = Math.max(a.floor, b.floor); if (c - f < 8) return { open: false };
-      const up = (b.lift ? b.downTo : b.floor) - (a.lift ? a.floor0 : a.floor);       // (a lift: on at the bottom, off at the top)
+      if (!l.back) return { open: false }; const a = front ? l.front : l.back, b = front ? l.back : l.front; if (shut(b)) door = b; else if (shut(a)) door = a;
+      const c = Math.min(a.door ? a.openTo : a.ceil, b.door ? b.openTo : b.ceil), f = Math.max(low(a), low(b)); if (c - f < 8) return { open: false };
+      const up = (b.lift ? b.downTo : b.floor) - (a.lift && !a.sink ? a.floor0 : low(a));       // (a lift: on at the bottom, off at the top)
       if (l.flags & 1 || up > STEP || c - f < TALL) foot = false;
     }
     return { open: true, foot, door };
@@ -85,7 +85,7 @@ export class Nav {
     const D = this.dist.fill(1e9), F = this.from.fill(-1), heap = [[0, start]]; D[start] = 0;
     while (heap.length) {
       const [d, i] = pop(heap); if (d > D[i]) continue; if (i === until || d > far) break;
-      for (let k = 0; k < 8; k++) { const j = net[i * 8 + k]; if (j < 0) continue; const g = this.gate.get(i * 8 + k), n = d + CELL * (k > 3 ? 1.414 : 1) + (g && g.ceil - g.floor < 20 ? doors : 0); if (n < D[j]) { D[j] = n; F[j] = i; push(heap, [n, j]); } }
+      for (let k = 0; k < 8; k++) { const j = net[i * 8 + k]; if (j < 0) continue; const g = this.gate.get(i * 8 + k); if (net === this.walk && ((g && g.barred) || this.sec?.[j]?.barred)) continue; const n = d + CELL * (k > 3 ? 1.414 : 1) + (g && g.ceil - g.floor < 20 ? doors : 0); if (n < D[j]) { D[j] = n; F[j] = i; push(heap, [n, j]); } }
     }
     return D;
   }

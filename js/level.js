@@ -5,11 +5,13 @@ export const STEP = 24, RADIUS = 14, TALL = 56, LOW = 34;
 const DOOR = { 1: 'use', 26: 'use', 27: 'use', 28: 'use', 31: 'stay', 32: 'stay', 33: 'stay', 34: 'stay', 117: 'use', 118: 'stay' };      // (locks are ignored: there are no keys here)
 const SWITCH = { 103: 'open', 133: 'open', 135: 'open', 137: 'open', 62: 'lift', 123: 'lift' };
 const WALK = { 88: 'lift', 120: 'lift' };
+// missions (mission.js) only: doors that need a key, doors opened by walking past, floors that sink for good, the way out
+const LOCK = { 26: 'blue', 32: 'blue', 27: 'yellow', 34: 'yellow', 28: 'red', 33: 'red' }, PRESS = { ...SWITCH, 23: 'sink', 11: 'exit' }, PASS = { ...WALK, 2: 'open' };
 export const NOT = 0xffff;
 
 export class Level {
-  constructor(raw, solids = []) {
-    Object.assign(this, raw); this.light = null;
+  constructor(raw, solids = [], mission = false) {
+    Object.assign(this, raw); this.mission = mission; this.keys = new Set(); this.SWITCH = mission ? PRESS : SWITCH; this.WALK = mission ? PASS : WALK; this.light = null;
     const V = this.verts;
     this.sectors.forEach((s, i) => { s.i = i; s.lines = []; s.sky = s.cpic === 'F_SKY1'; s.floor0 = s.floor; s.ceil0 = s.ceil; s.mover = null; s.light0 = s.light; });
     this.lines.forEach((l, i) => {
@@ -32,12 +34,13 @@ export class Level {
     this.doors = new Set(); this.lifts = new Set();
     for (const l of this.lines) {
       if (DOOR[l.sp] && l.back) { this.doors.add(l.back); l.back.stay = DOOR[l.sp] === 'stay'; }
-      const k = SWITCH[l.sp] || WALK[l.sp]; if (k) for (const s of this.sectors) if (s.tag === l.tag && l.tag) (k === 'lift' ? this.lifts : this.doors).add(s);
+      const k = this.SWITCH[l.sp] || this.WALK[l.sp]; if (k) for (const s of this.sectors) if (s.tag === l.tag && l.tag) { (k === 'lift' || k === 'sink' ? this.lifts : this.doors).add(s); if (k === 'sink') s.sink = s.barred = true; } if (mission && LOCK[l.sp] && l.back) l.back.barred = true;
     }
     for (const s of this.doors) { s.door = true; s.openTo = Math.min(...this.around(s).map(q => q.ceil)) - 4; s.byHand = this.lines.some(l => DOOR[l.sp] && l.back === s); }
     // what only a hidden switch would open stands open from the start: the level becomes a round, and nobody is locked in
-    for (const s of [...this.doors]) if (!s.byHand) { s.ceil = s.openTo; s.door = false; this.doors.delete(s); }
+    for (const s of [...this.doors]) if (!s.byHand && mission) s.barred = true; else if (!s.byHand) { s.ceil = s.openTo; s.door = false; this.doors.delete(s); }
     for (const s of this.lifts) { s.lift = true; s.downTo = Math.min(s.floor, ...this.around(s).map(q => q.floor)); }
+    for (const s of this.sectors) s.barred0 = !!s.barred;       // (barred: nobody gets through yet; the way net knows it, nav.js)
     this.on = null; this.changed = true;
   }
   gx(x) { return Math.max(0, Math.min(this.gw - 1, Math.floor((x - this.x0) / 128))); }
@@ -160,14 +163,15 @@ export class Level {
       const den = c * far * l.dy - s * far * l.dx; if (Math.abs(den) < 1e-9) continue;
       const t = ((l.x1 - o.x) * l.dy - (l.y1 - o.y) * l.dx) / den, u = ((l.x1 - o.x) * s - (l.y1 - o.y) * c) * far / den; if (t < 0 || t > bt || u < 0 || u > 1) continue;
       const solid = !l.back || l.back.ceil - l.back.floor < 40 || l.front.ceil - l.front.floor < 40 || Math.abs(l.back.floor - o.z) > 40;
-      if ((DOOR[l.sp] && l.back) || SWITCH[l.sp]) { best = l; bt = t; } else if (solid) { best = null; bt = t; }
+      if ((DOOR[l.sp] && l.back) || this.SWITCH[l.sp]) { best = l; bt = t; } else if (solid) { best = null; bt = t; }
     }
     return best;
   }
   use(l, quiet = false) {
-    if (DOOR[l.sp]) return this.moveDoor(l.back, quiet) ? 'door' : null;
-    const k = SWITCH[l.sp]; if (!k) return null; let any = false;
-    for (const s of this.sectors) if (s.tag === l.tag) any = (k === 'lift' ? this.callLift(s) : s.ceil < s.openTo - 1 && this.moveDoor(s, quiet, true)) || any;
+    if (this.mission && LOCK[l.sp] && !this.keys.has(LOCK[l.sp])) return 'locked ' + LOCK[l.sp];
+    if (DOOR[l.sp]) { l.back.barred = false; return this.moveDoor(l.back, quiet) ? 'door' : null; }
+    const k = this.SWITCH[l.sp]; if (!k) return null; if (k === 'exit') return 'exit'; let any = false;
+    for (const s of this.sectors) if (s.tag === l.tag) any = (k === 'sink' ? this.sinks(s) : k === 'lift' ? this.callLift(s) : s.ceil < s.openTo - 1 && this.moveDoor(s, quiet, true)) || any;
     return any ? 'switch' : null;
   }
   moveDoor(s, quiet = false, stay = s.stay) {
@@ -180,10 +184,12 @@ export class Level {
     this.on?.({ t: s.mover.dir > 0 ? 'open' : 'close', sec: s, quiet }); return true;
   }
   callLift(s) { if (s.mover) return false; s.mover = { lift: true, dir: -1, speed: 110, wait: 0 }; this.on?.({ t: 'lift', sec: s }); return true; }
+  sinks(s) { if (s.mover || s.floor <= s.downTo) return false; s.mover = { sink: true, dir: -1, speed: 40, wait: 0 }; this.on?.({ t: 'lift', sec: s }); return true; }
   crossed(o, px, py) {      // somebody walked from (px, py) to where they are: lifts that notice feet
-    for (const l of this.near(o.x, o.y)) if (WALK[l.sp]) {
+    for (const l of this.near(o.x, o.y)) if (this.WALK[l.sp]) {
       const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (o.x - l.x1) * l.dy - (o.y - l.y1) * l.dx; if (a > 0 === b > 0) continue;
-      const q = ((o.x - l.x1) * l.dx + (o.y - l.y1) * l.dy) / (l.len * l.len); if (q >= 0 && q <= 1) for (const s of this.sectors) if (s.tag === l.tag) { if (this.callLift(s)) s.by = o; }
+      const q = ((o.x - l.x1) * l.dx + (o.y - l.y1) * l.dy) / (l.len * l.len); if (q < 0 || q > 1) continue; if (this.WALK[l.sp] === 'open') { if (!o.guard) for (const s of this.sectors) if (s.tag === l.tag && s.barred) { s.barred = false; this.moveDoor(s, false, true); } continue; }       // (guards do not open what is hidden)
+      for (const s of this.sectors) if (s.tag === l.tag) { if (this.callLift(s)) s.by = o; }
     }
   }
   centre(s) { return s.mid ||= { x: s.lines.reduce((a, l) => a + l.x1 + l.x2, 0) / s.lines.length / 2, y: s.lines.reduce((a, l) => a + l.y1 + l.y2, 0) / s.lines.length / 2 }; }
@@ -201,7 +207,8 @@ export class Level {
         }
       } else {
         const was = s.floor; s.floor += m.dir * m.speed * dt;
-        if (m.dir < 0 && s.floor <= s.downTo) { s.floor = s.downTo; m.dir = 0; m.wait = 3; }
+        if (m.sink && s.floor <= s.downTo) { s.floor = s.downTo; s.mover = null; s.barred = false; this.on?.({ t: 'liftstop', sec: s }); }
+        else if (m.dir < 0 && s.floor <= s.downTo) { s.floor = s.downTo; m.dir = 0; m.wait = 3; }
         if (m.dir > 0 && s.floor >= s.floor0) { s.floor = s.floor0; s.mover = null; this.on?.({ t: 'liftstop', sec: s }); }
         for (const b of bodies) if ((Math.abs(b.z - was) < 2 || b.z < s.floor) && this.sectorAt(b.x, b.y) === s) b.z = s.floor;
       }

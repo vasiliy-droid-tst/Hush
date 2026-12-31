@@ -298,3 +298,13 @@ export function cages(limbs) {
     ring(z0, 1); ring(z1, 1); for (const a of [0, 1, 2, 3]) { const c = Math.cos(a * Math.PI / 2) * rx, n = Math.sin(a * Math.PI / 2) * ry, L = []; for (let i = 0; i <= 4; i++) { const b = i / 8 * Math.PI; L.push([x + c * Math.sin(b), y + n * Math.sin(b), z0 - rz * Math.cos(b)]); } for (let i = 4; i >= 0; i--) { const b = i / 8 * Math.PI; L.push([x + c * Math.sin(b), y + n * Math.sin(b), z1 + rz * Math.cos(b)]); } for (let i = 1; i < L.length; i++) rod(L[i - 1], L[i]); }
   } s.put(); return s.done();
 }
+
+// what lies about in a mission (mission.js), standing on its joint: a key card upright, a repair kit, a box of ammunition, a breastplate
+export function item(what, key) {
+  const s = new Shape(), K = { blue: [0.12, 0.32, 1], yellow: [0.9, 0.62, 0.08], red: [0.9, 0.1, 0.07] }[key] || [1, 1, 1], OLIVE = [0.13, 0.15, 0.1, 0.3], BRASS = [0.45, 0.32, 0.1, 0.6]; s.on(0).put();
+  if (what === 'key') { s.paint([...K, 0.4]).box(0, 0, 0, 0.9, 7, 10, 0.3); s.paint(BLACK).box(0, 0, 3.1, 1.1, 7.05, 1.6, 0.1); s.paint([...K, 0.3, 1]).box(0, 0, -1.4, 1.2, 4, 3.4, 0.15); s.paint(BRIGHT).box(0, -2, -4.1, 1.15, 1.6, 1, 0.1); }
+  if (what === 'kit') { s.paint([0.2, 0.2, 0.2, 0.35]).box(0, 0, 4, 9, 15, 8, 0.9); s.paint(BLACK).box(0, 0, 5.2, 9.3, 15.3, 0.6, 0.1).box(0, 0, 9, 1.4, 5, 0.9, 0.3).box(0, 2.4, 8.4, 1.4, 0.8, 1.6, 0.2).box(0, -2.4, 8.4, 1.4, 0.8, 1.6, 0.2); s.paint([0.72, 0.25, 0.04, 0.3, 1]).box(0, 0, 2.7, 9.25, 9, 0.8, 0).box(0, 0, 8.1, 5, 0.8, 0.2, 0); }
+  if (what === 'ammo') { s.paint(OLIVE).box(0, 0, 3.4, 8, 13, 6.8, 0.6); s.paint(BLACK).box(0, 0, 6.9, 6.6, 11.6, 0.5, 0.1); for (let i = 0; i < 4; i++) for (let j = 0; j < 7; j++) s.paint(BRASS).put(tr(-2.3 + i * 1.55, -4.6 + j * 1.55, 6.8)).turn([[0, 0.55], [1.7, 0.55], [2.6, 0.12]], 8); s.put(); }
+  if (what === 'armour') { s.put(ry(-0.25)).paint([0.09, 0.14, 0.11, 0.45]).loft([[0.4, 3, 5.4], [3, 3.6, 6.4], [9, 4.2, 7.6], [13, 3.6, 7.2], [14.4, 2.4, 4.6]], 2.7, 20); s.paint(BLACK).loft([[2.4, 3.8, 6.4], [3.4, 3.95, 6.7]], 2.7, 20).loft([[13.9, 2.7, 4.4], [15, 2, 3.2]], 2.6, 16); s.paint(STEEL).box(4.1, 0, 9.6, 0.5, 3.4, 2.2, 0.2); s.put(); }
+  return s.done();
+}
