@@ -1,5 +1,5 @@
 // Hush: the page itself: loads the level, runs the hunt, shows it.
-import { MAPS, fetchMap, mapOf, ownMaps } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { Mission, startOf } from './mission.js'; import { Chart } from './chart.js'; import { mood as moodOf, stride, stand, LIMBS } from './limbs.js'; import { grasp, firstPerson, gunJoints } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
+import { MAPS, fetchMap, mapOf, ownMaps } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { Mission, startOf, keysOf, pack, unpack } from './mission.js'; import { Chart } from './chart.js'; import { mood as moodOf, stride, stand, LIMBS } from './limbs.js'; import { grasp, firstPerson, gunJoints } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', rounds: 'Revolver rounds', cells: 'Arc cells', medkits: 'Repair kit', lures: 'Noise maker', armour: 'Armour' };
 const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
 let choice = R.goodSet((() => { try { return JSON.parse(localStorage.getItem('hush.set')); } catch (e) { return null; } })() || { [R.placeOf(localStorage.getItem('hush.special')) || 'x']: localStorage.getItem('hush.special') }), armed = false, glows = [];
@@ -89,11 +89,12 @@ let mapId = null, moving = 0;
 function land(m) { if (m.id === mapId && m.level === level) return; ({ id: mapId, wad, level, nav } = m); view.land(wad, level); sound.wad = wad; sound.nav = nav; chooseMap(); }
 function chooseMap() {
   const el = $('oMap'); if (!el.options.length) for (const m of MAPS) el.append(new Option(m.name, m.id)); for (const o of el.options) o.disabled = online() && !alone() && !!mapOf(o.value).mission; const now = host?.land?.id || mapId; el.value = now; el.disabled = !!guest; $('aboutMap').textContent = (host?.land && host.sim ? 'From the next round. ' : guest ? 'The host has chosen it. ' : '') + mapOf(now).about;
-  el.onchange = async () => {
-    const id = el.value, n = ++moving; localStorage.setItem('hush.map', id); $('go').disabled = true; $('aboutMap').textContent = 'Loading …';
+  el.onchange = () => travel(el.value);
+}
+async function travel(id) {
+    const n = ++moving; localStorage.setItem('hush.map', id); $('go').disabled = true; $('aboutMap').textContent = 'Loading …';
     try { const m = await fetchMap(id); if (n !== moving || guest) return; if (alone()) drop(); if (host && mapOf(id).mission) return; if (host) host.land = m; else { land(m); begin(); $('go').textContent = 'Start the hunt'; choose(); } } catch (e) { $('netSays').textContent = e.message; }
     if (n === moving) { $('go').disabled = false; chooseMap(); }
-  };
 }
 
 async function load() {
@@ -118,7 +119,7 @@ const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('bes
 // host and guests: what you have chosen
 function tellPick() { if (host) Object.assign(host.players.get(0), { set: { ...choice }, fit: { ...fit }, side: side === '' ? null : +side }); if (guest) net.send({ t: 'pick', set: choice, fit, side: side === '' ? null : +side }); }
 function chooseKind() {
-  const solo = inMission() && !online(); $('kinds').style.display = solo ? 'none' : ''; if (solo) { $('aboutKind').textContent = 'A mission: get the blue key, then find the way out. One life. Guards who see or hear you come after you; a shot is heard far away. Supplies and secrets lie about.'; $('foesRow').hidden = $('sizeRow').hidden = $('sideRow').hidden = true; return; }
+  const solo = inMission() && !online(); $('kinds').style.display = solo ? 'none' : ''; if (solo) { $('aboutKind').textContent = 'A mission: find every key, then the way out. Key Tab shows the map. One life. Guards who see or hear you come after you; a shot is heard far away. Supplies and secrets lie about.'; $('foesRow').hidden = $('sizeRow').hidden = $('sideRow').hidden = true; return; }
   const now = host ? host.type : guest ? guest.type || 'all' : kind, room = online() && !alone(), el = $('kinds'); el.innerHTML = '';
   for (const k in R.TYPES) { const b = document.createElement('button'); b.textContent = R.TYPES[k]; b.className = k === now ? 'on' : ''; b.disabled = !!guest; b.onclick = () => { if (k === now) return; kind = k; localStorage.setItem('hush.type', k); if (alone()) drop(); if (host) host.setType(k); if (!online()) $('go').textContent = armed && !over && k === 'duel' ? 'Go on' : 'Start the hunt'; choose(); }; el.append(b); }
   $('aboutKind').textContent = (guest ? 'The host has chosen it. ' : room && sim ? 'A change counts from the next round. ' : '') + (now === 'duel' ? (room ? 'Two play, one life each, the others watch. The winner stays in. With nobody else here, a computer player comes in.' : 'You and one hunter. When it falls, another one comes after 20 seconds.') : now === 'all' ? 'Everybody against everybody, up to 8, one life each round. The last one standing wins.' : 'Blue against Red, one life each round. Your shots do not hurt your team. Computer players fill the empty places.');
@@ -140,12 +141,12 @@ function chooseExtras() {
 // the weapons for this life: a side arm, a main gun, a specialty gun
 function choose() {
   chooseKind(); const later = (armed || (online() && sim && me.id)) && !over; for (const p of R.PLACES) { const el = $('set-' + p); el.innerHTML = ''; for (const k of R.SET[p]) { const b = document.createElement('button'); b.textContent = R.WEAPONS[k].name; b.className = k === choice[p] ? 'on' : ''; b.onclick = () => { choice[p] = k; localStorage.setItem('hush.set', JSON.stringify(choice)); tellPick(); choose(); }; el.append(b); } $('about-' + p).textContent = R.WEAPONS[choice[p]].about; }
-  $('setNow').textContent = later ? `You carry: ${R.guns(me).slice(1).map(k => R.WEAPONS[k].name).join(', ')}. Your choice counts from the next ${online() ? 'round' : 'life'}.` : ''; chooseExtras();
+  $('setNow').textContent = later ? `You carry: ${R.guns(me).slice(1).map(k => R.WEAPONS[k].name).join(', ')}. Your choice counts from the next ${online() ? 'round' : 'life'}.` : ''; const kit = !later && inMission() && !online() && brought(); if (kit) { const f = R.newFighter(0, ''); if (unpack(f, kit)) { $('setNow').textContent = `You bring from the mission before: ${R.guns(f).slice(1).map(k => R.WEAPONS[k].name).join(', ')}. `; const b = document.createElement('button'); b.textContent = 'Begin with the set chosen above instead'; b.onclick = () => { localStorage.removeItem('hush.kit'); choose(); }; $('setNow').append(b); } } chooseExtras();
 }
 
 function begin() {
   resetLevel(level);
-  sim = new Sim(level, nav); sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; sim.on(event); if (inMission()) { me = sim.add('You', startOf(level)); fresh(); mission = new Mission(sim, me); bots = mission.bots; chart = new Chart(level, mission.items); return; } const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); fresh(); hunter();
+  sim = new Sim(level, nav); sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; sim.on(event); if (inMission()) { me = sim.add('You', startOf(level)); fresh(); mission = new Mission(sim, me, mapOf(mapId).guards); bots = mission.bots; chart = new Chart(level, mission.items); return; } const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); fresh(); hunter();
 }
 // one player against guards on a level of its own rules (mission.js)
 let mission = null, chart = null; const inMission = () => !!mapOf(mapId).mission;
@@ -163,7 +164,7 @@ function fullscreen() {
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) navigator.keyboard?.unlock?.(); });
 function go() {
   if (!online() && kind !== 'duel' && !inMission()) { host = newHost({ send() {}, sendTo() {} }, 'You'); sim = null; tellPick(); }
-  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; if (!armed) { armed = true; if (mission) say('Get the blue key. Then find the way out.'); else { for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); } R.equip(me, choice); if (extras) { R.outfit(me, fit); } } }
+  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; if (!armed) { armed = true; if (mission) say(`Find ${keysOf(mission.keys)}. Then the way out.`); else { for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); } if (!(mission && unpack(me, brought()))) { R.equip(me, choice); if (extras) R.outfit(me, fit); } } }
   sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) { $('c').requestPointerLock?.(); fullscreen(); } else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
 function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over && !online() ? (mission ? 'Try again' : 'Hunt again') : 'Go on'; if (online() && !alone() && !text) $('sub').textContent = 'The game goes on without you: stay hidden.'; document.exitPointerLock?.(); best(); choose(); }
 
@@ -192,7 +193,12 @@ function round(S, f) {
   say(me.late ? (S.kind === 'duel' ? `${o.map(q => q.name).join(' against ')}. You watch; the winner stays in.` : 'A round is on. You are in the next one.') : `Round ${(host || guest).round}. ` + (S.kind === 'duel' ? `You against ${o[0]?.name}.` : S.kind === 'team' ? `You are ${R.TEAMS[me.team]}, with ${m.join(', ')}.` : `${S.fighters.length} fighters, one life each.`));
 }
 const tally = () => { const M = mission, t = Math.round(M.t); return `Time ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}. Guards down: ${M.down} of ${M.bots.length}; ${M.seen ? `noticed by ${M.seen}` : 'nobody noticed you'}. Secrets: ${M.found.size} of ${M.secrets}.`; };
-function finished() { over = true; const t = tally(); setTimeout(() => { if (mission?.done) pause('You are out. ' + t); }, 600); }
+// what was carried out of one mission comes along into the next one, on this device; who falls there begins with it again
+const brought = () => { try { const k = JSON.parse(localStorage.getItem('hush.kit')); return k?.to === mapId ? k.kit : null; } catch { return null; } };
+function finished() {
+  over = true; const t = tally(), next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit', JSON.stringify({ to: next.id, kit: pack(me) }));
+  setTimeout(async () => { if (!mission?.done) return; pause(`You are out. ${t}${next ? '' : ' That was the last mission so far.'}`); if (next && !online()) { await travel(next.id); $('go').textContent = 'On to ' + next.name; } }, 600);
+}
 function ended(m) {
   const el = $('board'), T = m.team !== undefined, add = (tag, t, c) => { const e = document.createElement(tag); e.textContent = t; if (c) e.className = c; el.append(e); }; el.innerHTML = '';
   add('h3', !m.name ? 'Nobody has won the round' : T ? (m.team === me.team ? 'Your team won the round' : `${m.name} won the round`) : m.id && m.id === me.id ? 'You won the round' : `${m.name} won the round`);
@@ -236,7 +242,7 @@ function event(e) {
   if (e.t === 'healed' && e.f === me) say(e.what === 'limbs' ? 'Arms and legs repaired.' : 'Hull repaired.');
   // Qwen: something heard or a hit is a reason to think at once; how a hunt ends is remembered
   if (led && !guest && !mission) { const l = host ? host.bots : bots, b = l.find(b => b.f === e.f); if (e.t === 'hit' && b) mind.hurry(0.05, b); if (e.t === 'dead') { if (b) { const t = thought(b); if (t) say(t); const o = e.by; if (e.w !== 'left' && o !== b.f && human(o)) { const v = Math.abs(Math.atan2(Math.sin(Math.atan2(o.y - b.f.y, o.x - b.f.x) - b.f.yaw), Math.cos(Math.atan2(o.y - b.f.y, o.x - b.f.x) - b.f.yaw))); mind.ended(b, false, `with the ${R.called(e.w).toLowerCase()} from ${Math.round(Math.hypot(o.x - b.f.x, o.y - b.f.y) / 32)} m ${v > 1.6 ? 'behind you' : 'in front of you'}${o.low > 0.5 ? ', the player was crouched' : ''}`); if (!host) mind.prepare(styleNow()); } } const k = l.find(b => b.f === e.by); if (k && k !== b && human(e.f)) { mind.ended(k, true, `with the ${R.called(e.w).toLowerCase()} from ${Math.round(Math.hypot(e.f.x - k.f.x, e.f.y - k.f.y) / 32)} m`); mind.prepare(styleNow()); if (e.f === me && thought(k)) say(thought(k)); } } }
-  if (e.t === 'locked' && e.f === me) say(`Locked. It needs the ${e.key} key.`); if (e.t === 'got') { say(`You have ${e.said}.${e.what === 'key' ? ' Now find the way out.' : ''}`); if (e.what === 'key') sound.bell(); } if (e.t === 'secret') say(`A secret place. ${e.n} of ${e.of} found.`); if (e.t === 'notyet' && e.f === me) say(`Not without the ${e.key} key.`); if (e.t === 'finished') finished();
+  if (e.t === 'locked' && e.f === me) say(`Locked. It needs the ${e.key} key.`); if (e.t === 'got') { say(`You have ${e.said}.${e.what === 'key' ? (mission.left.length ? ` Still missing: ${keysOf(mission.left)}.` : ' Now find the way out.') : ''}`); if (e.what === 'key') sound.bell(); } if (e.t === 'secret') say(`A secret place. ${e.n} of ${e.of} found.`); if (e.t === 'notyet' && e.f === me) say(`Not without the ${e.key} key.`); if (e.t === 'finished') finished();
   if (e.t === 'searched' && e.f === me) loot(e.body);
   if (e.t === 'bell') { sound.bell(); const o = e.who.filter(w => w.id !== me.id && !R.mates(me, sim.fighters.find(o => o.id === w.id))).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]; if (o && !me.dead) { bellShow = 6; bellDir = Math.atan2(o.y - me.y, o.x - me.x); } }
   // what brought you down stays on the screen
@@ -407,7 +413,7 @@ function hud(dt) {
   const s = R.shown(me, sim.lightAt(me)); $('seen').style.transform = `scaleX(${s.toFixed(2)})`; $('heard').style.transform = `scaleX(${Math.min(1, Math.sqrt(me.noise / 2300)).toFixed(2)})`;
   const b = me.busy; $('bar').style.opacity = b && b.k !== 'swap' ? 1 : 0; if (b && b.k !== 'swap') { $('bar').firstChild.style.transform = `scaleX(${(1 - b.t / b.all).toFixed(3)})`; $('bar').lastChild.textContent = { reload: 'Reloading', heal: 'Repairing', search: 'Searching', fit: 'Fitting' }[b.k]; }
   showTags(dt); if (online()) { text('score', scores()); const o = eyes(); if (me.dead) text('hint', o === me ? '' : `Watching ${o.name}. ${isTouch() ? 'Fire' : 'Click'}: somebody else`); if (b0 > 0 && (b0 -= dt) <= 0) $('board').style.display = 'none'; }
-  else if (mission) text('score', [mission.left.length ? `Find: the ${mission.left[0]} key` : 'You have the key. Find the way out', `Guards down: ${mission.down} of ${mission.bots.length}`, `Secrets: ${mission.found.size} of ${mission.secrets}`].join('\n'));
+  else if (mission) text('score', [mission.left.length ? `Find: ${keysOf(mission.left)}` : 'You have every key. Find the way out', `Guards down: ${mission.down} of ${mission.bots.length}`, `Secrets: ${mission.found.size} of ${mission.secrets}`].join('\n'));
   else text('score', `Hunters down: ${me.kills}` + (nextIn > 0 ? `\nThe next one in ${Math.ceil(nextIn)} s` : '')); $('score').style.whiteSpace = 'pre-line';
   // what is at hand
   if ((peekT -= dt) <= 0) { peekT = 0.15; const free = !me.busy && !me.dead; peekL = free && !!sim.corner(me, -1); peekR = free && !!sim.corner(me, 1); const body = sim.bodyNear(me), door = level.reach(me, me.yaw), t = isTouch(); hud.use = me.dead ? '' : body && !me.looting ? 'Search' : door ? 'Open' : ''; if (!online() || !me.dead) text('hint', t || me.busy || panel || me.dead ? '' : [body ? (door ? 'Hold F: search the wreck     Tap F: open' : 'Hold F: search the wreck') : door ? (me.low > 0.5 ? 'F: open quietly' : 'F: open') : '', needs(me) ? 'R: reload' : '', peekL && !me.lean ? 'Q: lean left' : '', peekR && !me.lean ? 'E: lean right' : ''].filter(Boolean).join('     ')); if (t) { const keep = input.lean; $('bPeekL').style.display = peekL || keep < 0 ? 'block' : 'none'; $('bPeekR').style.display = peekR || keep > 0 ? 'block' : 'none'; $('bUse').style.display = hud.use || input.useHeld ? 'block' : 'none'; if (hud.use) text('bUse', hud.use); } }

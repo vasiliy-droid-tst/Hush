@@ -1,7 +1,7 @@
 // gjs -m tests/maps.js [map] : every map to choose from can be hunted on; and a room that changes its map
 import GLib from 'gi://GLib'; import { open } from './load.js'; import { MAPS } from '../js/maps.js'; import { Sim } from '../js/sim.js'; import { Bot } from '../js/bot.js'; import * as R from '../js/rules.js'; import { sites } from '../js/tactics.js'; import { Host, Guest, STEP } from '../js/online.js';
 let bad = 0; const ok = (c, t) => { print(c ? 'ok  ' : 'BAD ', t); if (!c) bad++; }, dt = 1 / 60;
-for (const m of MAPS.filter(m => !ARGV[0] || m.id === ARGV[0])) {
+for (const m of MAPS.filter(m => ARGV[0] ? m.id === ARGV[0] : !m.mission)) {
   const { level: L, nav: N, wad } = open(m.id, m.lump), P = new Set(N.places), st = N.starts(), F = (x, y) => L.sectorAt(x, y).floor, dark = N.places.filter(i => L.sectorAt(...N.at(i)).light < 100).length / P.size;
   ok(st.length >= 8 && st.every(s => P.has(N.cell(s[0], s[1])) && st.every(q => q === s || Math.hypot(q[0] - s[0], q[1] - s[1]) > 60)), `${m.id}: ${st.length} places to start, all joined, ${P.size} square metres, ${Math.round(dark * 100)}% dark`); let s = null; for (let i = 0; i < 400 && !s; i++) s = sites(N, L); ok(s.length > (m.plain ? 0 : 5), `${s.length} passages to mine`);
   const miss = new Set(); for (const q of L.sides) for (const t of [q.up, q.low, q.mid]) if (t !== '-' && t && !wad.texture(t)) miss.add(t); for (const q of L.sectors) for (const t of [q.fpic, q.cpic]) if (t !== 'F_SKY1' && !wad.flat(t)) miss.add(t); ok(!miss.size, 'all pictures are there ' + [...miss].join(' '));

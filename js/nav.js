@@ -76,7 +76,8 @@ export class Nav {
       if (!l.back) return { open: false }; const a = front ? l.front : l.back, b = front ? l.back : l.front; if (shut(b)) door = b; else if (shut(a)) door = a;
       const c = Math.min(a.door ? a.openTo : a.ceil, b.door ? b.openTo : b.ceil), f = Math.max(low(a), low(b)); if (c - f < 8) return { open: false };
       const up = (b.lift ? b.downTo : b.floor) - (a.lift && !a.sink ? a.floor0 : low(a));       // (a lift: on at the bottom, off at the top)
-      if (l.flags & 1 || up > STEP || c - f < TALL) foot = false;
+      // (missions: a lift may rise past the ceiling of the room below: what counts is where it stands when one steps on or off)
+      const stop = (q, o) => q.lift && !q.sink ? Math.max(q.downTo, Math.min(q.floor0, low(o))) : low(q), g = L.mission ? Math.max(stop(a, b), stop(b, a)) : f; if (l.flags & 1 || up > STEP || c - g < TALL) foot = false;
     }
     return { open: true, foot, door };
   }

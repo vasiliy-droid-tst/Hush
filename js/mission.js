@@ -7,16 +7,27 @@ const ARMS = ['smg', 'shotgun', null, 'rifle', 'smg', null, 'shotgun', 'smg', 'r
 const MONSTERS = new Set([3004, 9, 3001, 3002, 58, 3005, 3003, 3006]), KEY = { 5: 'blue', 40: 'blue', 6: 'yellow', 39: 'yellow', 13: 'red', 38: 'red' }, GOODS = { 2012: 'kit', 2048: 'ammo', 2049: 'ammo', 17: 'ammo', 2046: 'ammo', 2018: 'armour', 2019: 'armour' };
 export const here = t => (t.flags & 2) && !(t.flags & 16);       // (as in the original's middle difficulty, one player)
 export const startOf = level => { const t = level.things.find(t => t.type === 1); return [t.x, t.y, t.a * Math.PI / 180]; };
+// "the blue key", "the blue and the red key"
+export const keysOf = l => l.length < 2 ? `the ${l[0]} key` : `the ${l.slice(0, -1).join(', the ')} and the ${l.at(-1)} key`;
+// what somebody brings along to the next mission: weapons, shots, kits, armour, health (never less than half)
+const KIT = ['weapon', 'sidearm', 'main', 'special', 'extra', 'mag', 'fit', 'battery', 'mines', 'bullets', 'shells', 'rounds', 'cells', 'medkits', 'lures', 'armour', 'hp', ...R.OWN];
+export const pack = f => JSON.parse(JSON.stringify(Object.fromEntries(KIT.map(k => [k, f[k]]))));
+export function unpack(f, k) {       // (it comes out of the browser's store: nothing in it is taken on trust)
+  const n = (v, top) => Math.max(0, Math.min(top, Math.floor(+v || 0))); if (!k || !R.PLACES.some(p => R.SET[p].includes(k[p]))) return false; f.mag = {}; for (const p of R.PLACES) f[p] = R.SET[p].includes(k[p]) ? k[p] : null; const have = [f.sidearm, f.main, f.special]; f.extra = [...new Set(Array.isArray(k.extra) ? k.extra : [])].filter(g => R.placeOf(g) && !have.includes(g)); f.fit = R.goodFit(k.fit);
+  for (const g of R.guns(f)) if (g !== 'fist') f.mag[g] = n(k.mag?.[g], R.magOf(f, g)); for (const q of R.OWN) f[q] = n(k[q], 2 * R.WEAPONS[q.slice(4)].spare); for (const q in R.MOST) f[q] = n(k[q], R.MOST[q]); f.battery = n(k.battery, R.BATTERY); f.mines = n(k.mines, R.MINE.count); f.hp = Math.max(50, n(k.hp, 100)); f.weapon = R.guns(f).includes(k.weapon) ? k.weapon : R.guns(f)[1]; return true;
+}
 // room enough for a round? (not in a closet)
 const round = (N, c) => { const D = N.spread(c, N.walk, { far: 500 }); let n = 0; for (const i of N.places) if (D[i] < 450) n++; return n > 50; };
 export class Mission {
-  constructor(sim, me) {
+  constructor(sim, me, most = GUARD.most) {
     const L = sim.level, N = sim.nav, S = startOf(L); this.sim = sim; this.me = me; me.team = 0; sim.mission = this; this.done = false; this.down = 0; this.seen = 0; this.t = 0; this.found = new Set(); this.secrets = L.sectors.filter(s => (s.sp & 31) === 9).length; this.bots = []; this.alarmed = new Set();
-    this.items = L.things.filter(t => here(t) && (KEY[t.type] || GOODS[t.type])).map((t, i) => ({ i, what: KEY[t.type] ? 'key' : GOODS[t.type], key: KEY[t.type], x: t.x, y: t.y, z: L.sectorAt(t.x, t.y).floor })); this.keys = [...new Set(this.items.filter(o => o.key).map(o => o.key))];
+    // (at least four repair kits: if the level has fewer, some of its small medicine packs become kits, well apart)
+    const goods = L.things.filter(t => here(t) && (KEY[t.type] || GOODS[t.type])), kits = goods.filter(t => GOODS[t.type] === 'kit'), packs = L.things.filter(t => here(t) && t.type === 2011); while (kits.length < 4 && packs.length) { const far = t => Math.min(1e6, ...kits.map(q => Math.hypot(q.x - t.x, q.y - t.y))), t = packs.reduce((a, b) => far(b) > far(a) ? b : a); if (far(t) < 400) break; packs.splice(packs.indexOf(t), 1); kits.push(t); goods.push(t); }
+    this.items = goods.map((t, i) => ({ i, what: KEY[t.type] ? 'key' : GOODS[t.type] || 'kit', key: KEY[t.type], x: t.x, y: t.y, sec: L.sectorAt(t.x, t.y), get z() { return this.sec.floor; } }));       // (some lie on floors that sink)
+    this.keys = [...new Set(this.items.filter(o => o.key).map(o => o.key))];
     // the posts: some of the original's places for monsters, well apart, none near the way in
-    const all = L.things.filter(t => here(t) && MONSTERS.has(t.type)).map(t => ({ x: t.x, y: t.y, a: t.a * Math.PI / 180, z: L.sectorAt(t.x, t.y).floor })).filter(p => { const c = N.cell(p.x, p.y); return c >= 0 && N.home[c] && !L.sectorAt(p.x, p.y).sink && Math.hypot(p.x - S[0], p.y - S[1]) > GUARD.start && round(N, c); }), posts = []; const key = this.items.find(o => o.key);
-    if (key) posts.push(all.reduce((a, b) => Math.hypot(a.x - key.x, a.y - key.y) < Math.hypot(b.x - key.x, b.y - key.y) ? a : b));       // (somebody always watches the key)
-    while (posts.length < GUARD.most) { let best = null, far = GUARD.apart; for (const p of all) { const d = Math.min(...posts.map(q => Math.hypot(q.x - p.x, q.y - p.y))); if (d > far) { far = d; best = p; } } if (!best) break; posts.push(best); }
+    const all = L.things.filter(t => here(t) && MONSTERS.has(t.type)).map(t => ({ x: t.x, y: t.y, a: t.a * Math.PI / 180, z: L.sectorAt(t.x, t.y).floor })).filter(p => { const c = N.cell(p.x, p.y); return c >= 0 && N.home[c] && !L.sectorAt(p.x, p.y).sink && Math.hypot(p.x - S[0], p.y - S[1]) > GUARD.start && round(N, c); }), posts = []; const near = q => all.reduce((a, b) => Math.hypot(a.x - q.x, a.y - q.y) < Math.hypot(b.x - q.x, b.y - q.y) ? a : b); for (const key of this.items) if (key.key && all.length) { const p = near(key); if (!posts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < GUARD.apart)) posts.push(p); }       // (somebody always watches a key)
+    while (posts.length < most) { let best = null, far = GUARD.apart; for (const p of all) { const d = Math.min(...posts.map(q => Math.hypot(q.x - p.x, q.y - p.y))); if (d > far) { far = d; best = p; } } if (!best) break; posts.push(best); }
     posts.forEach((p, i) => { const f = sim.add('Guard', [p.x, p.y, p.a]); f.team = 1; f.guard = true; f.force = GUARD.force; f.hp = GUARD.hp; f.color = 1 + i % 7; if (ARMS[i % ARMS.length]) { R.arm(f, ARMS[i % ARMS.length]); f.weapon = f.main; } else { f.main = null; f.weapon = 'pistol'; } const b = new Bot(sim, f, { react: GUARD.react, aim: GUARD.aim, eyes: GUARD.eyes, ears: GUARD.ears }); b.post = { ...p, far: GUARD.far }; this.bots.push(b); });
     sim.on(e => { if (e.t === 'dead' && e.f.guard) this.down++; });
   }
@@ -24,7 +35,8 @@ export class Mission {
   tick(dt) {
     const S = this.sim, me = this.me; if (this.done || me.dead) return; this.t += dt;
     for (const b of this.bots) if (b.state === 'fight' && !this.alarmed.has(b)) { this.alarmed.add(b); this.seen++; }
-    for (const o of this.items) if (!o.gone && Math.hypot(o.x - me.x, o.y - me.y) < 30 && Math.abs(o.z - me.z) < 40) this.pick(o, me);
+    // (as far as in the original: some lie in niches one can only reach into)
+    for (const o of this.items) if (!o.gone && Math.max(Math.abs(o.x - me.x), Math.abs(o.y - me.y)) < 36 && Math.abs(o.z - me.z) < 45) this.pick(o, me);
     const s = S.level.sectorAt(me.x, me.y, me.z); if ((s.sp & 31) === 9 && !this.found.has(s) && me.z < s.floor + 2) { this.found.add(s); S.tell({ t: 'secret', f: me, n: this.found.size, of: this.secrets }); }
   }
   pick(o, f) {

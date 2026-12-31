@@ -12,7 +12,7 @@ export function faces(L, dims, lamps = []) {
   const gw = Math.ceil((L.x1 - L.x0) / CELL) + 3, gh = Math.ceil((L.y1 - L.y0) / CELL) + 3; let sx = 0, sy = 0, row = 0;
   const place = (w, h) => { if (sx + w > WIDE) { sx = 0; sy += row; row = 0; } const p = [sx, sy]; sx += w; row = Math.max(row, h); return p; };
   const flats = (up) => { const [x, y] = place(gw, gh); charts.push({ x, y, w: gw, h: gh, flat: up, n: [0, 0, up ? 1 : -1], at: (i, j) => { const X = L.x0 + (i - 1) * CELL, Y = L.y0 + (j - 1) * CELL, s = L.sectorAt(X, Y); return [X, Y, up ? s.floor0 : s.ceil0]; } }); return [x + 1.5 - L.x0 / CELL, y + 1.5 - L.y0 / CELL]; };
-  const lf = flats(true), lc = flats(false), moves = s => s && (s.door || s.lift);
+  const lf = flats(true), lc = flats(false), moves = s => s && (s.door || s.lift || s.rise);
   const wall = (key, l, back, u0, top, bot, anchor, off, sec, still) => {
     const [x1, y1, x2, y2] = back ? [l.x2, l.y2, l.x1, l.y1] : [l.x1, l.y1, l.x2, l.y2], n = [(y2 - y1) / l.len, -(x2 - x1) / l.len, 0]; let lu = -1, lv = -1, lz = 0, du = 0;
     if (still) { const [z0, z1] = still; if (z1 - z0 < 0.5) return; const w = Math.max(2, Math.round(l.len / CELL) + 1), h = Math.max(2, Math.ceil((z1 - z0) / CELL) + 1), [x, y] = place(w, h); du = w - 1; lu = x + 0.5; lv = y + 0.5; lz = z0; charts.push({ x, y, w, h, n, at: (i, j) => [x1 + (x2 - x1) * i / du, y1 + (y2 - y1) * i / du, Math.min(z1, z0 + j * CELL)] }); }

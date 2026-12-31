@@ -2,7 +2,8 @@
 // plain: nothing added to it. v2: with the bridges and crates of extra3d.js; its original (id …-org) uses the same file (of).
 import { EXTRA } from './extra3d.js'; import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Level3 } from './level3.js'; import { Nav3 } from './nav3.js'; import { Air } from './geo.js';
 export const MAPS = [
-  { id: 'e1m1', lump: 'E1M1', plain: true, mission: true, name: 'Mission 1: the outer works', about: 'For one player: get in, find the blue key and the way out. Guards walk their rounds. Stay in the dark, or fight.' },
+  { id: 'e1m1', lump: 'E1M1', plain: true, mission: true, next: 'e1m2', guards: 7, name: 'Mission 1: the outer works', about: 'For one player: get in, find the blue key and the way out. Guards walk their rounds. Stay in the dark, or fight.' },
+  { id: 'e1m2', lump: 'E1M2', plain: true, mission: true, guards: 7, name: 'Mission 2: the depot', about: 'For one player: three keys, a teleporter, floors that sink, and more guards. What you carried out of Mission 1 comes along.' },
   { id: 'map02-org', of: 'map02', lump: 'MAP02', plain: true, name: 'The old works', about: 'Halls, stairs and water. Middle-sized: 2 to 6.' },
   { id: 'map02', lump: 'MAP02', name: 'The old works v2', about: 'Halls, stairs and water, with bridges over both great halls and a high walk in the yard. Middle-sized: 2 to 6.' },
   { id: 'e2m5', lump: 'E2M5', plain: true, name: 'The vaults', about: 'Dark halls behind bars and doors. Very large: long, quiet hunts. The best one for 8.' },

@@ -18,7 +18,7 @@ export class Chart {
   style(l) {
     if (l.flags & 128) return null; const wall = ['#cdbfa6', 1.7]; if (l.sp === 11) return ['#7fc48c', 4]; if (!l.back || this.hidden(l)) return wall;
     if (KEYS[l.sp]) return [COLOUR[KEYS[l.sp]], 4]; const d = l.front.door && l.front.byHand ? l.front : l.back.door && l.back.byHand ? l.back : null; if (d) { const k = d.lines.map(q => KEYS[q.sp]).find(Boolean); return k ? [COLOUR[k], 3] : ['#b98a45', 2.4]; }
-    if (l.back.ceil <= l.back.floor || l.front.ceil <= l.front.floor) return wall; if (this.level.gated?.(l)) return ['#b18ad0', 3]; return Math.abs(l.front.floor0 - l.back.floor0) > 24 ? ['#8d806a', 1.2] : Math.abs(l.front.floor0 - l.back.floor0) >= 8 ? ['#8d806a77', 1] : null;
+    if (l.back.ceil <= l.back.floor || l.front.ceil <= l.front.floor) return wall; if (l.sp === 97) return ['#b18ad0', 3]; const h = s => s.lift && !s.sink ? s.floor0 : s.floor, step = Math.abs(h(l.front) - h(l.back)); return step > 24 ? ['#8d806a', 1.2] : step >= 8 ? ['#8d806a77', 1] : null;
   }
   draw(cv, me, yaw) {
     const k = Math.min(devicePixelRatio || 1, 2), W = Math.round(cv.clientWidth * k), H = Math.round(cv.clientHeight * k); if (!W) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'), z = Math.min(W, H) / LOOK.across * this.zoom, X = x => W / 2 + (x - me.x) * z, Y = y => H / 2 - (y - me.y) * z;
