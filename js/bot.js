@@ -73,7 +73,7 @@ export class Bot {
     for (const o of S.fighters) {
       if (o === f || o.dead || R.mates(f, o)) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
       const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
-      if (field && d < 1800) { const mid = S.level.sees(me, { ...bent(o, 0.6), z: o.z + t * 0.6 }); sees = mid || S.level.sees(me, { ...bent(o, 0.92), z: o.z + t * 0.92 }); if (sees) this.part = mid ? 0.62 : 0.92; }
+      if (field && d < 1800) { const mid = S.level.sees(me, S.mark(o, 'body', 0.6)); sees = mid || S.level.sees(me, S.mark(o, 'head', 0.92)); if (sees) this.part = mid ? 0.62 : 0.92; }
       // the small eyes: what the picture has shown fades within a second, nothing else counts
       if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0)) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6);
@@ -88,7 +88,7 @@ export class Bot {
     for (const o of S.fighters) if (o.dead && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
   }
 
-  think(dt) {
+  think(dt) { this.f.calm = this.state === 'patrol';
     const S = this.sim, f = this.f, c = { fwd: 0, side: 0 }; if (f.dead) return c; this.t += dt; if (this.eyed && this.sightWish && S.special !== false && S.t > (this.blinkT || 0)) {
       // its special sight, as Qwen wants it: off, on, or whenever something stirs near by
       const n = this.log.at(-1), stir = Math.max(this.stirT ?? -99, n && Math.hypot(n.x - f.x, n.y - f.y) < 900 ? n.t : -99, this.foe ? S.t : -99), want = this.sightWish === 'on' || (this.sightWish === 'alert' && S.t - stir < 4.5); if (want !== f.sight && (!want || f.power > 2)) { c.sight = true; this.blinkT = S.t + 0.6; if (want) this.wake = true; }
@@ -156,10 +156,10 @@ export class Bot {
     // out of sight: a grenade after them, a little further the way they went
     if (!o) { const gone = S.t - this.last.t, L = this.last; if (this.job) return; if (gone > 0.3) { const k = S.level.sees({ x: L.x, y: L.y, z: eyeOf(f) }, { x: L.x + (L.vx || 0) * 0.6, y: L.y + (L.vy || 0) * 0.6, z: eyeOf(f) }) ? 0.6 : 0; if (this.bomb({ x: L.x + (L.vx || 0) * k, y: L.y + (L.vy || 0) * k }, 0.85, 4)) return; }
       if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y, z: L.z }; this.go('search'); } return; }
-    const E = eyeAt(f), at = bent(o, this.part || 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
+    const E = eyeAt(f), head = this.part > 0.9, at = S.mark(o, head ? 'head' : 'body', head ? 0.92 : 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 1.3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
-    const lobs = f.weapon === 'launcher', fly = lobs ? R.GRENADE.fly : R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, part = f.weapon === 'rocket' && this.part < 0.9 ? 0.12 : this.part || 0.62;       // (rockets go to the feet; what flies is aimed ahead)
-    this.look = Math.atan2(dy + (o.vy || 0) * lead, dx + (o.vx || 0) * lead) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * part), d) + this.err[1] * sharp * 0.6; if (lobs) this.pitch = arc(Math.max(60, d), o.z + tallOf(o) * 0.45 - eyeOf(f) + 6) + this.err[1] * sharp * 0.6;
+    const lobs = f.weapon === 'launcher', fly = lobs ? R.GRENADE.fly : R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, high = f.weapon === 'rocket' && !head ? o.z + tallOf(o) * 0.12 : at.z;       // (rockets go to the feet; what flies is aimed ahead)
+    this.look = Math.atan2(dy + (o.vy || 0) * lead, dx + (o.vx || 0) * lead) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - high, d) + this.err[1] * sharp * 0.6; if (lobs) this.pitch = arc(Math.max(60, d), o.z + tallOf(o) * 0.45 - eyeOf(f) + 6) + this.err[1] * sharp * 0.6;
     const g = this.gunWish, want = this.eyed && this.led && g !== 'any' && R.guns(f).includes(g) && R.rounds(f, g) > 0 && (g === f.weapon || d > 200) ? g : this.gun(d), w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
     // holding its fire: it lies low and keeps the gun on them, until they are close, or it has been hit, or too long
     if (this.holding) { if (d < 260 || S.t - this.heldAt > 14) { this.holding = false; this.stance = null; } else { c.crouch = true; c.aim = d > 170 && !f.busy; return; } }

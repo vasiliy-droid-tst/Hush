@@ -1,6 +1,6 @@
 // The robots and what they carry, built from simple hard-edged pieces (see shape.js). Every weapon points along x with its
 // grip at 0; joints: 0 the weapon itself, 1 and 2 its moving parts, 3 the flash at the muzzle. (No screen needed.)
-import { Shape, tr, rx, ry, rz, sc } from './shape.js';
+import { Shape, tr, rx, ry, rz, sc, limb } from './shape.js';
 import { HAND, FORE } from './hands.js';
 const T = Math.PI / 2, STEEL = [0.2, 0.205, 0.215, 0.65], DARK = [0.095, 0.1, 0.11, 0.45], BLACK = [0.05, 0.05, 0.06, 0.25], RUBBER = [0.075, 0.075, 0.08, 0.12], BRIGHT = [0.32, 0.32, 0.33, 0.7], RED = [0.55, 0.07, 0.05, 0.4], YELLOW = [0.72, 0.46, 0.05, 0.35], CYAN = [0.25, 0.6, 1, 0.5, 1], HOLE = [0.01, 0.01, 0.012, 0];
 
@@ -288,3 +288,13 @@ export function extra(name) {
 }
 // where they sit on each gun: [x, z] of the laser and of the longer magazine (and how it leans)
 export const FITS = { mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4], revolver: [1.7, 1.9] }, laser: { revolver: [8.6, 0.5], pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.6, -6.6, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.9, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };
+
+// the shapes of limbs.js as thin cages on the joints of the robot: hoops round them and staves along them, a hair outside
+export function cages(limbs) {
+  const s = new Shape(), C = { head: [1, 0.12, 0.08], body: [1, 0.62, 0.05], arm: [0.12, 0.42, 1], leg: [0.15, 0.8, 0.14] }, w = 0.32, N = 16;
+  for (const [j, zone, x, y, z0, z1, rx, ry, rz] of limbs) {
+    s.on(j).paint([...C[zone] || C[zone.slice(0, 3)], 0.1]); const rod = (p, q) => { const m = [0, 1, 2].map(i => (p[i] + q[i]) / 2), d = [0, 1, 2].map(i => q[i] - p[i]), l = Math.hypot(...d); s.put(limb(m, p, Math.abs(d[2]) > l * 0.9 ? [1, 0, 0] : [0, 0, 1])).box(0, 0, 0, w, w, l + w * 0.5); };
+    const ring = (z, k) => { const P = Array.from({ length: N }, (_, i) => [x + Math.cos(i / N * 2 * Math.PI) * rx * k, y + Math.sin(i / N * 2 * Math.PI) * ry * k, z]); P.forEach((p, i) => rod(p, P[(i + 1) % N])); };
+    ring(z0, 1); ring(z1, 1); for (const a of [0, 1, 2, 3]) { const c = Math.cos(a * Math.PI / 2) * rx, n = Math.sin(a * Math.PI / 2) * ry, L = []; for (let i = 0; i <= 4; i++) { const b = i / 8 * Math.PI; L.push([x + c * Math.sin(b), y + n * Math.sin(b), z0 - rz * Math.cos(b)]); } for (let i = 4; i >= 0; i--) { const b = i / 8 * Math.PI; L.push([x + c * Math.sin(b), y + n * Math.sin(b), z1 + rz * Math.cos(b)]); } for (let i = 1; i < L.length; i++) rod(L[i - 1], L[i]); }
+  } s.put(); return s.done();
+}

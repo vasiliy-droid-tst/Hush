@@ -50,7 +50,7 @@ body.touch #mags{margin:3px 0 2px}@media(max-height:440px){body.touch #ammo{righ
 /* who thinks for the hunters (mind.js) */
 #aboutStyle,#mindSays{color:var(--dim);font-size:14px;margin:4px 0}#aboutStyle{min-height:20px}#mindSays{color:var(--gold)}#mindSays:empty{display:none}#mindRow[hidden]{display:none}
 #memory{font-size:14px;margin:6px 0 12px}#memory ul{margin:4px 0 8px;padding-left:20px;color:var(--dim)}#memory button{padding:6px 11px;font-size:13px}
-#touch #bSight{right:calc(254px + var(--sr));top:calc(64px + var(--st));width:52px;height:52px}#sightRow,#shoveRow{margin:14px 0 2px}#sightSays,#shoveSays{color:var(--dim);font-size:13px;flex:1;padding-left:10px}
+#touch #bSight{right:calc(254px + var(--sr));top:calc(64px + var(--st));width:52px;height:52px}#sightRow,#shoveRow,#limbsRow{margin:14px 0 2px}#sightSays,#shoveSays{color:var(--dim);font-size:13px;flex:1;padding-left:10px}
 /* a blow to the head: only the middle of the picture stays clear */
 #edge{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none;-webkit-mask-image:radial-gradient(ellipse farthest-corner at center,transparent 28%,#000 58%);mask-image:radial-gradient(ellipse farthest-corner at center,transparent 28%,#000 58%)}
 #touch #bMine{display:none;right:calc(254px + var(--sr));width:58px;height:52px}#touch #bMine{top:calc(124px + var(--st))}

@@ -1,6 +1,6 @@
 // gjs -m tests/zones.js: the frames that show the hit zones are where shots are judged: thousands of straight lines at a robot, from all sides, standing, crouching and leaning
 import { open } from './load.js'; import * as R from '../js/rules.js'; import { Sim, tallOf, bent } from '../js/sim.js'; import { zones } from '../js/models.js';
-let bad = 0; const ok = (c, t) => { print((c ? 'ok   ' : 'BAD  ') + t); if (!c) bad++; }, { level: L, nav: N } = open(), S = new Sim(L, N), me = S.add('A', [0, 0, 0]), o = S.add('B', [0, 0, 0]); let n = 0, wrong = 0, seen = new Set(), first = '';
+let bad = 0; const ok = (c, t) => { print((c ? 'ok   ' : 'BAD  ') + t); if (!c) bad++; }, { level: L, nav: N } = open(), S = new Sim(L, N), me = (S.limbs = false, S.add('A', [0, 0, 0])), o = S.add('B', [0, 0, 0]); let n = 0, wrong = 0, seen = new Set(), first = '';
 for (const [low, lean] of [[0, 0], [1, 0], [0, 1], [0.5, 0]]) for (let k = 0; k < 6000; k++) {
   Object.assign(o, { x: 100, y: -40, z: 8, yaw: k * 0.7, low, lean, lx: lean ? 14 : 0, ly: lean ? -9 : 0, dead: false }); const a = k * 1.31, d = 60 + k % 700, x = o.x - Math.cos(a) * d, y = o.y - Math.sin(a) * d, z = o.z + 40, u = (Math.random() - 0.5) * 40, h = Math.random() * 1.1 - 0.04, T = tallOf(o);
   // through the point u to the left of the middle and h up, on the board that stands across the line of sight
