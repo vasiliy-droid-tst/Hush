@@ -24,7 +24,7 @@ export function gunJoints(name, G, st) {
 // hands on the weapon. Returns [right hand, left hand] in the world; q as above
 const RIGHT = all(ry(0.28), tr(-1.25, -0.85, -1.5)), REAR = tr(-1.25, -0.85, 0);
 function hands(name, G, J, st) {
-  const h = HELD[name], q = st.q ?? -1, right = h.grip ? all(G, tr(...h.grip), rx(-Math.PI / 2), REAR) : mul(G, RIGHT); if (!h.fore) return [right, null]; let f = h.fore, M = G;
+  const h = HELD[name], q = st.q ?? -1, right = h.grip ? all(G, tr(...h.grip), rx(-Math.PI / 2), REAR) : h.neck ? all(G, tr(h.neck[1], 0, h.neck[2]), ry(h.neck[0]), tr(-1.25, -0.85, -2)) : mul(G, RIGHT); if (!h.fore) return [right, null]; let f = h.fore, M = G;
   if (name === 'shotgun') M = J[1]; if (name === 'double') M = J[1];
   // while reloading the left hand goes down for more and comes back to where it belongs
   const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4], smg: [5.6, 0.4, -4.4], rifle: [6.6, 0.4, -4.4], plasma: [4.8, 0.4, -2.4], chain: [0.4, 5, 1.4], saw: [-0.4, 0.4, -4], rocket: [15, 0, 1.2] }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
