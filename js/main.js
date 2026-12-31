@@ -367,7 +367,7 @@ function hud(dt) {
   // the special sight, at the top: running out while it is on, filling up again while it is off
   { const P = $('power'), on = me.sight, all = R.SIGHT.max; P.className = me.dead || sim.special === false || (!on && me.power > all - 0.5) ? '' : 'on' + (!on ? ' rest' : me.power < 5 ? ' low' : ''); P.children[1].firstChild.style.width = me.power / all * 100 + '%'; const t = on ? Math.ceil(me.power) + ' s' : ''; if (P.lastChild.textContent !== t) P.lastChild.textContent = t; const n = on ? 'Special sight' : 'Sight charging'; if (P.firstChild.textContent !== n) P.firstChild.textContent = n; }
   for (const e of $('man').children) { const z = e.dataset.z, h = z === 'head' ? me.daze > 0 : z === 'body' ? me.hp < 35 : me.wounds[z] >= R.WOUND; e.setAttribute('class', h ? 'hurt' : ''); }
-  $('ringV').style.strokeDasharray = `${me.stamina} 100`; $('ring').setAttribute('class', me.winded || me.stamina < 20 ? 'low' : ''); $('ring').style.opacity = me.stamina > 99 ? 0 : 1; $('dot').className = me.dead || (R.WEAPONS[me.weapon].scope && me.aim > 0.8) ? 'off' : '';
+  $('breath').style.transform = `scaleX(${(Math.max(0, me.stamina) / 100).toFixed(2)})`; $('breath').className = me.winded || me.stamina < 20 ? 'low' : ''; $('dot').className = me.dead || (R.WEAPONS[me.weapon].scope && me.aim > 0.8) ? 'off' : '';
   // the cross stands where the gun points: free aim moves it round the middle
   { const f = input.free, [x, y] = f.x || f.y ? view.spot(input.yaw, input.pitch) : [0, 0], t = x || y ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)` : ''; for (const id of ['cross', 'dot']) $(id).style.transform = t; }
   // it opens and closes with how far a shot may stray
