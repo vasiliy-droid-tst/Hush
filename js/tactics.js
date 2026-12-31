@@ -10,19 +10,19 @@ export function trial(S, f, kind, yaw, pitch) {
   for (let t = 0; t < (K.fuse || 3); t += dt) {
     const c = glide(L, o, dt); if (!c) continue;
     if (kind === 'mine') { const s = c.what === 'wall' ? [c.line.front, c.line.back] : [c.sec]; return c.what === 'sky' || c.what === 'ceil' || s.some(s => s && (s.door || s.lift)) ? null : { x: c.x, y: c.y, z: c.z }; }
-    bounce(o, c); if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = L.sectorAt(o.x, o.y).floor; break; }
+    bounce(o, c); if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = c.z; break; }
   }
   return kind === 'mine' ? null : { x: o.x, y: o.y, z: o.z };
 }
 
 // from where a place can be mined: far enough away, in sight of it
-const stands = (nav, L, p) => nav.places.map(i => nav.at(i)).filter(([x, y]) => { const d = Math.hypot(x - p.x, y - p.y), s = L.sectorAt(x, y); return d > 210 && d < 430 && !s.door && !s.lift && L.sees({ x, y, z: s.floor + 40 }, { x: p.x, y: p.y, z: p.z + 6 }); }).map(([x, y]) => ({ x, y, light: L.sectorAt(x, y).light }));
+const stands = (nav, L, p) => nav.places.map(i => nav.at(i)).filter(([x, y, h]) => { const d = Math.hypot(x - p.x, y - p.y), s = L.sectorAt(x, y); return d > 210 && d < 430 && !s.door && !s.lift && L.sees({ x, y, z: h + 40 }, { x: p.x, y: p.y, z: p.z + 6 }); }).map(([x, y]) => ({ x, y, light: L.lightAt(x, y) }));
 
 // the narrow places of a level where many ways lead through; worked out a little at a time
 export function sites(nav, level) {
   const W = nav.traffic ||= { n: 0, count: new Map() }; if (W.list) { const p = W.list.find(p => !p.from); if (p) p.from = stands(nav, level, p); return p ? null : W.list; }
-  if (W.n++ < 90) { const a = nav.at(rand(nav.places)), b = nav.at(rand(nav.places)); for (const [x, y] of nav.path(...a, ...b) || []) { const i = nav.cellAt(x, y); W.count.set(i, (W.count.get(i) || 0) + 1); } return null; }
-  const wide = (i, d) => { let n = 1; for (const k of [d, -d]) for (let j = i + k; nav.ok[j] && n < 9; j += k) n++; return n; }, all = [];
+  if (W.n++ < 90) { const a = nav.at(rand(nav.places)), b = nav.at(rand(nav.places)); for (const [x, y, z] of nav.path(a[0], a[1], b[0], b[1], a[2], b[2]) || []) { if (z > level.sectorAt(x, y).floor + 20) continue; const i = nav.cellAt(x, y); W.count.set(i, (W.count.get(i) || 0) + 1); } return null; }
+  const wide = (i, d) => { let n = 1; for (const k of [d, -d]) for (let j = i + k; j < nav.N && nav.ok[j] && n < 9; j += k) n++; return n; }, all = [];
   for (const [i, n] of W.count) { const [x, y] = nav.at(i), s = level.sectorAt(x, y); if (s.door || s.lift || Math.min(wide(i, 1), wide(i, nav.w)) > 4) continue; all.push({ x, y, z: s.floor, n }); }
   all.sort((a, b) => b.n - a.n); const out = []; for (const p of all) if (out.length < 24 && out.every(o => far2(o, p) > 170)) out.push(p); for (const p of out) p.n /= out[0].n; W.list = out; return null;
 }

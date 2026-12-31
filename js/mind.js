@@ -46,7 +46,7 @@ export function read(text, places, guns = ['any'], also = ['none']) {
 // a dozen places spread over the level, always the same
 export function spots(level, nav) {
   if (nav.spots) return nav.spots; const P = nav.places.map(p => nav.at(p)), out = [P[0]]; while (out.length < 12 && out.length < P.length) { let best = null, bd = -1; for (const p of P) { const d = Math.min(...out.map(o => Math.hypot(o[0] - p[0], o[1] - p[1]))); if (d > bd) { bd = d; best = p; } } out.push(best); }
-  return nav.spots = out.map(([x, y], i) => ({ id: 'P' + (i + 1), x, y, light: level.sectorAt(x, y).light }));
+  return nav.spots = out.map(([x, y], i) => ({ id: 'P' + (i + 1), x, y, light: level.lightAt(x, y) }));
 }
 const WAY = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'], metres = d => Math.max(1, Math.round(d / 32));
 const where = (f, x, y) => { const d = Math.hypot(x - f.x, y - f.y); return d < 60 ? 'right here' : `${metres(d)} m ${WAY[Math.round(Math.atan2(y - f.y, x - f.x) / Math.PI * 4 + 8) % 8]}`; }, lit = l => l < 100 ? 'dark' : l < 165 ? 'dim' : 'bright';

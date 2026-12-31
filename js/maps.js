@@ -1,5 +1,5 @@
 // The levels to choose from: Freedoom's and FreeDM's, packed with tools/pack.py. In what is sent online a map goes by its id.
-import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js';
+import { EXTRA } from './extra3d.js'; import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js';
 export const MAPS = [
   { id: 'map02', lump: 'MAP02', name: 'The old works', about: 'Halls, stairs and water. The first map. Middle-sized: 2 to 6.' },
   { id: 'e2m5', lump: 'E2M5', name: 'The vaults', about: 'Dark halls behind bars and doors. The largest map: long, quiet hunts. The best one for 8.' },
@@ -11,5 +11,5 @@ export const MAPS = [
 export const mapOf = id => MAPS.find(m => m.id === id) || MAPS[0];
 export async function fetchMap(id) {
   const m = mapOf(id), r = await fetch(`data/${m.id}.wad`, { cache: 'no-cache' }); if (!r.ok) throw new Error('The map could not be loaded.');
-  const wad = new Wad(await r.arrayBuffer()), level = new Level(wad.level(m.lump)); return { id: m.id, wad, level, nav: new Nav(level) };
+  const wad = new Wad(await r.arrayBuffer()), level = new Level(wad.level(m.lump), EXTRA[m.id]); return { id: m.id, wad, level, nav: new Nav(level) };
 }

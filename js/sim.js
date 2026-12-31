@@ -25,7 +25,7 @@ export class Sim {
   tell(e) { if (this.silent || (this.guest && e.t !== 'noise' && e.t !== 'fire')) return; for (const f of this.listeners) f(e); }
   noise(x, y, z, loud, kind, by, from = by) { if (by) by.noise = Math.max(by.noise, loud); this.tell({ t: 'noise', x, y, z, loud, kind, by, from }); }
   add(name, [x, y, a]) { const f = R.newFighter(this.next++, name); Object.assign(f, { x, y, yaw: a, z: this.level.ground(x, y, this.level.sectorAt(x, y).floor) }); this.fighters.push(f); return f; }
-  lightAt(f) { return this.level.sectorAt(f.x, f.y).light; }
+  lightAt(f) { return this.level.lightAt(f.x, f.y, f.z + tallOf(f) * 0.6); }
   // a starting place out of everybody's sight, and as far off as can be
   farStart() {
     let best = null, bs = -1; for (const s of this.nav.starts()) { const z = this.level.sectorAt(s[0], s[1]).floor + 40; let d = 1e9; for (const f of this.fighters) if (!f.dead) { d = Math.min(d, Math.hypot(f.x - s[0], f.y - s[1])); if (this.level.sees({ x: f.x, y: f.y, z: eyeOf(f) }, { x: s[0], y: s[1], z })) d *= 0.1; } d *= 0.8 + Math.random() * 0.4; if (d > bs) { bs = d; best = s; } } return best;
@@ -62,7 +62,7 @@ export class Sim {
     if (c.night && f.fit.self === 'goggles') f.night = !f.night && f.battery > 0; if (f.night) { f.battery = Math.max(0, f.battery - dt); if (!f.battery) f.night = false; if ((f.humT = (f.humT || 0) - dt) <= 0) { f.humT = 0.8; this.noise(f.x, f.y, f.z + 45, 130, 'hum', f); } }
     // leaning round a corner: the feet stay, so no walking; it can shoot from there, but others see and hit what is out (bent)
     const peek = c.lean && !f.busy ? this.lean(f, c.lean) : null; if (peek) { f.lx = peek.x - f.x; f.ly = peek.y - f.y; } f.peek = peek; f.lean += ((peek ? 1 : 0) - f.lean) * Math.min(1, dt * 9); if (peek) f.peekAt = peek; const still = !!peek, swing = peek ? f.lean < 0.6 : f.lean > 0.4;       // (swing: on its way out or back, the gun is not free yet)
-    let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt / R.DUCK, 0, 1); if (Math.abs(want - f.low) < 0.03) f.low = want;
+    let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y, f.z) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt / R.DUCK, 0, 1); if (Math.abs(want - f.low) < 0.03) f.low = want;
     // walking, running, stamina
     let fx = clamp(c.fwd || 0, -1, 1), sx = clamp(c.side || 0, -1, 1), n = Math.hypot(fx, sx); if (n > 1) { fx /= n; sx /= n; n = 1; } if (still || n < 0.08) { fx = sx = n = 0; }
     // sprinting wins over everything: no aiming and no shooting until it is over
@@ -179,14 +179,14 @@ export class Sim {
   stick(o, c) {
     const moves = s => s && (s.door || s.lift); if (c.what === 'sky') { o.vz = -20; return; }
     if (c.what === 'wall') { const l = c.line; let nx = l.dy / l.len, ny = -l.dx / l.len; const k = o.vx * nx + o.vy * ny; if (k > 0) { nx = -nx; ny = -ny; } if (moves(l.front) || moves(l.back)) { o.vx = nx * 60; o.vy = ny * 60; return; } o.x = c.x + nx * 0.3; o.y = c.y + ny * 0.3; o.z = c.z; o.n = [nx, ny, 0]; }
-    else if (c.what === 'ceil') { if (moves(c.sec)) { o.vz = -20; return; } o.x = c.x; o.y = c.y; o.z = c.z - 0.2; o.n = [0, 0, -1]; } else { o.x = c.x; o.y = c.y; o.z = c.sec.floor; o.n = [0, 0, 1]; }
-    o.rest = true; o.t = 0; this.noise(o.x, o.y, o.z, 250, 'tink', null, o.by); this.tell({ t: 'laid', f: o.by, high: o.n[2] < 1 && o.z - this.level.sectorAt(o.x + o.n[0] * 20, o.y + o.n[1] * 20).floor - tallOf({ low: 0 }) > (o.n[2] < 0 ? R.MINE.high : 40) });
+    else if (c.what === 'ceil') { if (moves(c.sec)) { o.vz = -20; return; } o.x = c.x; o.y = c.y; o.z = c.z - 0.2; o.n = [0, 0, -1]; } else { o.x = c.x; o.y = c.y; o.z = c.z; o.n = [0, 0, 1]; }
+    o.rest = true; o.t = 0; this.noise(o.x, o.y, o.z, 250, 'tink', null, o.by); this.tell({ t: 'laid', f: o.by, high: o.n[2] < 1 && o.z - this.level.under(o.x + o.n[0] * 20, o.y + o.n[1] * 20, o.z - 30) - tallOf({ low: 0 }) > (o.n[2] < 0 ? R.MINE.high : 40) });
   }
   // a shot that passes a mine sets it off
   shotAt(f, z, dx, dy, dz, upto) { const l2 = dx * dx + dy * dy + dz * dz; for (const o of this.lures) if (o.kind === 'mine' && !o.trip) { const [a, b, c] = o.n, X = o.x + a * 2, Y = o.y + b * 2, Z = o.z + c * 2, k = clamp(((X - f.x) * dx + (Y - f.y) * dy + (Z - z) * dz) / l2, 0, upto + 0.004); if (Math.hypot(f.x + dx * k - X, f.y + dy * k - Y, z + dz * k - Z) < 7) o.trip = 0.02; } }
   // a mine on the floor, a wall or the ceiling: who comes near, and when it bursts
   mine(o, dt) {
-    if (o.n[2] > 0) o.z = this.level.sectorAt(o.x, o.y).floor; o.t += dt; const M = R.MINE; if (o.trip) { if ((o.trip -= dt) <= 0) { o.gone = true; this.boom(o.x + o.n[0] * 6, o.y + o.n[1] * 6, o.z + o.n[2] * 6, o.n[2] < 0 ? { ...M, radius: M.above } : M, { by: o.lit || o.by, kind: 'mine' }); } return; } if (o.t < M.arm) return;
+    if (o.n[2] > 0) o.z = this.level.under(o.x, o.y, o.z - 20); o.t += dt; const M = R.MINE; if (o.trip) { if ((o.trip -= dt) <= 0) { o.gone = true; this.boom(o.x + o.n[0] * 6, o.y + o.n[1] * 6, o.z + o.n[2] * 6, o.n[2] < 0 ? { ...M, radius: M.above } : M, { by: o.lit || o.by, kind: 'mine' }); } return; } if (o.t < M.arm) return;
     for (const f of this.fighters) { if (f === o.by || f.dead || R.mates(f, o.by)) continue; const gap = Math.max(0, o.z - f.z - tallOf(f), f.z - o.z); if (gap > (o.n[2] < 0 ? M.high : 40)) continue; const d = Math.hypot(f.x - o.x, f.y - o.y); if ((d < M.under && gap < 12) || (d < M.near && ((f.speed > 8 && f.gait !== 'crouch') || Math.hypot(f.pushX, f.pushY) > 40) && this.level.sees({ x: o.x + o.n[0] * 6, y: o.y + o.n[1] * 6, z: o.z + (o.n[2] > 0 ? 12 : o.n[2] * 6) }, { x: f.x, y: f.y, z: f.z + 20 }))) { o.trip = M.wait; this.noise(o.x, o.y, o.z, 420, 'click', null, o.by); return; } }
   }
   // far: how far it should move, in the direction dx, dy. Who crouches stands firmer
@@ -211,7 +211,7 @@ export class Sim {
     }
     return best;
   }
-  bleed(x, y, z, r) { if (this.guest) return; z = this.level.sectorAt(x, y).floor; this.stain(x, y, z, r); this.tell({ t: 'blood', x, y, z, r }); }
+  bleed(x, y, z, r) { if (this.guest) return; z = this.level.under(x, y, z - 10); this.stain(x, y, z, r); this.tell({ t: 'blood', x, y, z, r }); }
   stain(x, y, z, r) { this.blood.push({ x, y, z, r }); if (this.blood.length > 150) this.blood.shift(); }
 
   // ---- rockets and plasma
@@ -243,7 +243,7 @@ export class Sim {
       const c = glide(this.level, o, dt); if (!c) continue; if (o.kind === 'mine') { this.stick(o, c); continue; }
       bounce(o, c);
       this.noise(o.x, o.y, o.z, 250, 'tink', null, o.by);
-      if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = this.level.sectorAt(o.x, o.y).floor; o.rest = true; if (!o.kind) o.t = 0; o.rattles = 0; }
+      if (c.what === 'floor' && Math.abs(o.vz) < 60) { o.z = c.z; o.rest = true; if (!o.kind) o.t = 0; o.rattles = 0; }
     }
     this.lures = this.lures.filter(o => !o.gone && (o.kind || !(o.rest && o.t > 20)));
   }

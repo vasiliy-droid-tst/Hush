@@ -1,5 +1,6 @@
 // A level you can walk in: floors, walls, doors and lifts, what you see and what a shot hits. (No screen needed.)
 // Sizes are Doom's: a player is 56 high and 32 wide, a step is at most 24. x = east, y = north, z = up.
+import { Solid } from './solid.js';
 export const STEP = 24, RADIUS = 14, TALL = 56, LOW = 34;
 const DOOR = { 1: 'use', 26: 'use', 27: 'use', 28: 'use', 31: 'stay', 32: 'stay', 33: 'stay', 34: 'stay', 117: 'use', 118: 'stay' };      // (locks are ignored: there are no keys here)
 const SWITCH = { 103: 'open', 133: 'open', 135: 'open', 137: 'open', 62: 'lift', 123: 'lift' };
@@ -7,8 +8,8 @@ const WALK = { 88: 'lift', 120: 'lift' };
 export const NOT = 0xffff;
 
 export class Level {
-  constructor(raw) {
-    Object.assign(this, raw);
+  constructor(raw, solids = []) {
+    Object.assign(this, raw); this.light = null;
     const V = this.verts;
     this.sectors.forEach((s, i) => { s.i = i; s.lines = []; s.sky = s.cpic === 'F_SKY1'; s.floor0 = s.floor; s.ceil0 = s.ceil; s.mover = null; s.light0 = s.light; });
     this.lines.forEach((l, i) => {
@@ -21,6 +22,12 @@ export class Level {
     // lines by squares of 128, so that walking only looks at the near ones
     this.gw = Math.ceil((this.x1 - this.x0) / 128) + 1; this.gh = Math.ceil((this.y1 - this.y0) / 128) + 1; this.grid = Array.from({ length: this.gw * this.gh }, () => []);
     for (const l of this.lines) for (let y = this.gy(l.by0 - 64); y <= this.gy(l.by1 + 64); y++) for (let x = this.gx(l.bx0 - 64); x <= this.gx(l.bx1 + 64); x++) this.grid[y * this.gw + x].push(l);
+    // the same without a margin, for lines of sight; and the solid things (solid.js)
+    this.rays = Array.from({ length: this.gw * this.gh }, () => []); this.stamp = new Int32Array(this.lines.length); this.now = 0;
+    for (const l of this.lines) for (let y = this.gy(l.by0 - 1); y <= this.gy(l.by1 + 1); y++) for (let x = this.gx(l.bx0 - 1); x <= this.gx(l.bx1 + 1); x++) this.rays[y * this.gw + x].push(l);
+    // (posts and crates stand on the floor, wherever that is)
+    this.solids = solids.map((s, i) => new Solid({ ...s, i, under: s.look === 'deck' ? s.under : [Math.min(...s.pts.map(p => this.sectorAt(...p).floor)), 0, 0] })); this.solidGrid = Array.from({ length: this.gw * this.gh }, () => []);
+    for (const s of this.solids) for (let y = this.gy(s.y0 - 48); y <= this.gy(s.y1 + 48); y++) for (let x = this.gx(s.x0 - 48); x <= this.gx(s.x1 + 48); x++) this.solidGrid[y * this.gw + x].push(s);
     // doors: the sector behind a door line, or the one a switch opens
     this.doors = new Set(); this.lifts = new Set();
     for (const l of this.lines) {
@@ -36,6 +43,14 @@ export class Level {
   gx(x) { return Math.max(0, Math.min(this.gw - 1, Math.floor((x - this.x0) / 128))); }
   gy(y) { return Math.max(0, Math.min(this.gh - 1, Math.floor((y - this.y0) / 128))); }
   near(x, y) { return this.grid[this.gy(y) * this.gw + this.gx(x)]; }
+  solidsNear(x, y) { return this.solidGrid[this.gy(y) * this.gw + this.gx(x)]; }
+  // the lines a straight way may meet: those of the squares it passes through
+  along(x, y, tx, ty) {
+    const out = [], S = this.stamp, now = ++this.now, dx = tx - x, dy = ty - y; let X = Math.floor((x - this.x0) / 128), Y = Math.floor((y - this.y0) / 128); const X1 = Math.floor((tx - this.x0) / 128), Y1 = Math.floor((ty - this.y0) / 128), sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+    let ax = dx ? (this.x0 + (X + (sx > 0 ? 1 : 0)) * 128 - x) / dx : 1e9, ay = dy ? (this.y0 + (Y + (sy > 0 ? 1 : 0)) * 128 - y) / dy : 1e9; const ux = dx ? 128 / Math.abs(dx) : 1e9, uy = dy ? 128 / Math.abs(dy) : 1e9;
+    for (let n = Math.abs(X1 - X) + Math.abs(Y1 - Y); n >= 0; n--) { if (X >= 0 && Y >= 0 && X < this.gw && Y < this.gh) for (const l of this.rays[Y * this.gw + X]) if (S[l.i] !== now) { S[l.i] = now; out.push(l); } if (ax < ay) { ax += ux; X += sx; } else { ay += uy; Y += sy; } }
+    return out;
+  }
   around(s) { const out = []; for (const l of s.lines) { const o = l.front === s ? l.back : l.front; if (o && o !== s && !out.includes(o)) out.push(o); } return out; }
   sectorAt(x, y) {
     let n = this.nodes.length - 1;
@@ -45,8 +60,13 @@ export class Level {
 
   // ---- sight and shots: the first thing a straight line meets. Returns { t: 0..1, x, y, z, what: 'wall'|'floor'|'ceil'|'sky'|null, line, sec }
   cast(x, y, z, tx, ty, tz) {
+    const c = this.castRoom(x, y, z, tx, ty, tz); if (!this.solids.length) return c; const dx = tx - x, dy = ty - y, dz = tz - z, x0 = Math.min(x, c.x), x1 = Math.max(x, c.x), y0 = Math.min(y, c.y), y1 = Math.max(y, c.y), z0 = Math.min(z, c.z), z1 = Math.max(z, c.z); let best = null;
+    for (const s of this.solids) { if (s.x0 > x1 || s.x1 < x0 || s.y0 > y1 || s.y1 < y0 || s.z0 > z1 || s.z1 < z0) continue; const h = s.cut(x, y, z, dx, dy, dz); if (h && h.t < (best ? best.t : c.t)) best = { ...h, solid: s }; }
+    if (!best) return c; const t = best.t, X = x + dx * t, Y = y + dy * t; return { ...best, x: X, y: Y, z: z + dz * t, sec: this.sectorAt(X, Y) };
+  }
+  castRoom(x, y, z, tx, ty, tz) {
     const dx = tx - x, dy = ty - y, dz = tz - z, hits = [], bx0 = Math.min(x, tx), bx1 = Math.max(x, tx), by0 = Math.min(y, ty), by1 = Math.max(y, ty);
-    for (const l of this.lines) {
+    for (const l of this.along(x, y, tx, ty)) {
       if (l.bx1 < bx0 || l.bx0 > bx1 || l.by1 < by0 || l.by0 > by1) continue;
       const den = dx * l.dy - dy * l.dx; if (Math.abs(den) < 1e-9) continue;
       const u = ((l.x1 - x) * dy - (l.y1 - y) * dx) / den; if (u < -1e-6 || u > 1 + 1e-6) continue;       // (a hair more, so nothing slips between two walls)
@@ -91,6 +111,12 @@ export class Level {
           const q = Math.max(0, Math.min(1, ((x - l.x1) * l.dx + (y - l.y1) * l.dy) / (l.len * l.len))), px = x - l.x1 - l.dx * q, py = y - l.y1 - l.dy * q, d = Math.hypot(px, py);
           if (r - d > deep && this.blocks(l, o.z, tall)) { deep = r - d; push = d > 1e-6 ? [px / d, py / d] : [-dx / (Math.hypot(dx, dy) || 1), -dy / (Math.hypot(dx, dy) || 1)]; }
         }
+        for (const s of this.solidsNear(x, y)) {
+          if (s.x1 < x - r || s.x0 > x + r || s.y1 < y - r || s.y0 > y + r || s.z1 - o.z <= STEP || s.z0 >= o.z + tall) continue;
+          const q = s.near(x, y); if (r - q.d <= deep) continue; const top = s.topAt(q.px, q.py), un = s.underAt(q.px, q.py); if (top - o.z <= STEP || un >= o.z + tall) continue;
+          if (q.d > 1e-6) { deep = r - q.d; push = [(x - q.px) / q.d, (y - q.py) / q.d]; }
+          else { const g = Math.hypot(s.under[1], s.under[2]); if (g > 0.01 && !(s.underAt(o.x, o.y) < o.z + tall - 1)) { const k = Math.min(8, (o.z + tall - un) / g); if (k > deep) { deep = k; push = [s.under[1] / g, s.under[2] / g]; } } else if (r - q.d < 40) { deep = r - q.d; push = [q.e.nx, q.e.ny]; } }      // (under a ramp, where it comes down to the head)
+        }
         if (!push) break;
         hit = true; x += push[0] * deep; y += push[1] * deep; if (k === 3) { x = o.x; y = o.y; }
       }
@@ -101,6 +127,7 @@ export class Level {
     return hit;
   }
   crosses(x, y, tx, ty, z, tall) {
+    if (this.solids.length) for (const s of this.solidsNear(x, y)) for (const k of [0.5, 1]) { const X = x + (tx - x) * k, Y = y + (ty - y) * k; if (s.z1 - z > STEP && s.z0 < z + tall && s.near(X, Y).d < 0 && s.topAt(X, Y) - z > STEP && s.underAt(X, Y) < z + tall && !(s.near(x, y).d < 0)) return true; }
     for (const l of this.near(x, y)) {
       const a = (x - l.x1) * l.dy - (y - l.y1) * l.dx, b = (tx - l.x1) * l.dy - (ty - l.y1) * l.dx; if (a > 0 === b > 0) continue;
       const mx = tx - x, my = ty - y, c = (l.x1 - x) * my - (l.y1 - y) * mx, d = (l.x2 - x) * my - (l.y2 - y) * mx; if (c > 0 === d > 0) continue;
@@ -116,9 +143,14 @@ export class Level {
       const q = Math.max(0, Math.min(1, ((x - l.x1) * l.dx + (y - l.y1) * l.dy) / (l.len * l.len))); if (Math.hypot(x - l.x1 - l.dx * q, y - l.y1 - l.dy * q) >= r) continue;
       const f = Math.max(l.front.floor, l.back.floor); if (f > g && f - z <= STEP) g = f;
     }
+    for (const s of this.solidsNear(x, y)) { if (s.x1 < x - r || s.x0 > x + r || s.y1 < y - r || s.y0 > y + r) continue; const q = s.near(x, y); if (q.d >= (s.level ? r : Math.min(r, 4))) continue; const f = s.topAt(q.px, q.py); if (f > g && f - z <= STEP) g = f; }
     return g;
   }
-  roof(x, y) { return this.sectorAt(x, y).ceil; }
+  roof(x, y, z = -1e9) { let c = this.sectorAt(x, y).ceil; for (const s of this.solidsNear(x, y)) if (s.near(x, y).d < 8) { const u = s.underAt(x, y); if (u > z + 20 && u < c) c = u; } return c; }
+  // what lies straight under a point (a lamp's light, oil, mines): the floor, or the top of something solid
+  under(x, y, z) { let g = this.sectorAt(x, y).floor; for (const s of this.solidsNear(x, y)) if (s.near(x, y).d <= 0) { const f = s.topAt(x, y); if (f > g && f - z <= STEP) g = f; } return g; }
+  // how bright it is somewhere, 0 to 255: the light the picture shows (tools/bake.js); without it, that of the room
+  lightAt(x, y, z = this.sectorAt(x, y).floor + 40) { return this.light ? this.light.at(x, y, z) : this.sectorAt(x, y).light; }
 
   // ---- doors, switches and lifts. by: who does it; quiet: slowly, by a crouching hand
   // the door or switch in front of somebody's hand: a line, or null

@@ -1,0 +1,5 @@
+// gjs -m tools/pictures.js <folder>: the wall and floor pictures of all maps as raw files (name w h, then RGBA)
+import GLib from 'gi://GLib'; import { open } from '../tests/load.js'; import { MAPS } from '../js/maps.js'; const done = new Set();
+for (const m of MAPS) { const { wad, level: L } = open(m.id, m.lump), T = new Set(['SKY1']), F = new Set(); for (const s of L.sides) for (const k of ['up', 'low', 'mid']) if (s[k] !== '-') T.add(s[k]); for (const s of L.sectors) { F.add(s.fpic); F.add(s.cpic); } for (const l of wad.lumps) if (/^(FWATER|NUKAGE|BLOOD|LAVA)\d$/.test(l.name)) F.add(l.name);
+  for (const [k, S] of [['w', T], ['f', F]]) for (const n of S) { const key = k + '_' + n; if (done.has(key) || n === 'F_SKY1') continue; const p = k === 'f' ? (wad.has(n) ? wad.flat(n) : null) : wad.texture(n); if (!p) { print('missing', key); continue; } done.add(key); const h = new TextEncoder().encode(`${p.w} ${p.h}\n`), b = new Uint8Array(h.length + p.data.length); b.set(h); b.set(p.data, h.length); GLib.file_set_contents(`${ARGV[0]}/${key}.raw`, b); } }
+print(done.size, 'pictures');

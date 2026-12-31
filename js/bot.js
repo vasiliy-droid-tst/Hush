@@ -16,7 +16,7 @@ export class Bot {
   hears(e) {
     const f = this.f, S = this.sim; if (f.dead) return;
     if (e.t === 'bell') { const o = e.who.filter(w => w.id !== f.id && !R.mates(f, S.fighters.find(o => o.id === w.id))).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
-    if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; this.spotted.add(e.by); if (this.led) this.aware.set(e.by, 1.4); /* (the flash gives them away) */ this.holding = false; this.stance = this.stance === 'wait' ? null : this.stance; this.fresh = true; this.stirT = S.t; this.note(`hit ${Math.abs(wrap(Math.atan2(e.by.y - f.y, e.by.x - f.x) - f.yaw)) > 1.6 ? 'from behind' : 'from the front'} with the ${R.called(e.w).toLowerCase()}, ${Math.round(Math.hypot(e.by.x - f.x, e.by.y - f.y) / 32)} m away`); if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
+    if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, z: e.by.z, t: S.t }; this.spotted.add(e.by); if (this.led) this.aware.set(e.by, 1.4); /* (the flash gives them away) */ this.holding = false; this.stance = this.stance === 'wait' ? null : this.stance; this.fresh = true; this.stirT = S.t; this.note(`hit ${Math.abs(wrap(Math.atan2(e.by.y - f.y, e.by.x - f.x) - f.yaw)) > 1.6 ? 'from behind' : 'from the front'} with the ${R.called(e.w).toLowerCase()}, ${Math.round(Math.hypot(e.by.x - f.x, e.by.y - f.y) / 32)} m away`); if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
     if (e.t !== 'noise' || e.from === f) return;
     // its own team: steps and doors mean nothing, but a shot or a cry does: it comes to help
     if ((R.mates(f, e.from) || R.mates(f, e.by)) && e.loud < 1500 && !['pain', 'die'].includes(e.kind)) return;
@@ -33,9 +33,9 @@ export class Bot {
     if (h.d < 260) this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.2 };
     // (not every kind of hunter runs after every noise; one with orders follows them unless it is close)
     if (this.way && Math.random() > (this.order ? (h.d < 350 ? 0.7 : 0.15) : this.way.chase)) return;
-    this.check(e.x + rnd() * err, e.y + rnd() * err, keen);
+    this.check(e.x + rnd() * err, e.y + rnd() * err, keen, e.z);
   }
-  check(x, y, keen) { this.keen = keen; this.heardAt = this.sim.t; this.goal = { x, y }; if (this.state !== 'check') { this.go('check'); this.wait = 0.35 + Math.random() * 0.5; } else this.path = null; }
+  check(x, y, keen, z) { this.keen = keen; this.heardAt = this.sim.t; this.goal = { x, y, z }; if (this.state !== 'check') { this.go('check'); this.wait = 0.35 + Math.random() * 0.5; } else this.path = null; }
   recall(x, y) { const m = this.memo.at(-1); if (m && this.sim.t - m.t < 2) return; this.memo.push({ x, y, t: this.sim.t }); if (this.memo.length > 14) this.memo.shift(); }
   note(t) { this.diary.push(`${Math.round(this.sim.t)} s: ${t}`); if (this.diary.length > 60) this.diary.shift(); }
   // what Qwen has seen in the picture: a: { robot, x, fight }; pic: who really stood where in it; t: when it was taken
@@ -79,9 +79,9 @@ export class Bot {
       this.aware.set(o, v); if (sees && v >= 1 && (!best || d < best.d)) best = { o, d }; if (sees && v > 0.45 && v < 1 && this.state !== 'fight') this.glance = { a: Math.atan2(dy, dx), t: 0.8 };
     }
     if (best) { if (this.foe !== best.o) { this.foe = best.o; const gone = this.last?.o === best.o ? S.t - this.last.t : 99; if (gone > 0.5) this.locked = gone < 4 ? this.k.react * 0.6 : 0; }       // (a flicker at the edge of a ledge does not start the aiming anew)
-      this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o, vx: best.o.vx || 0, vy: best.o.vy || 0 }; this.recall(best.o.x, best.o.y); this.lurk = false; if (this.stance === 'wait' && !this.holding && this.state !== 'fight') { this.holding = true; this.heldAt = S.t; } /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else { this.foe = null; this.holding = false; }
+      this.last = { x: best.o.x, y: best.o.y, z: best.o.z, t: S.t, o: best.o, vx: best.o.vx || 0, vy: best.o.vy || 0 }; this.recall(best.o.x, best.o.y); this.lurk = false; if (this.stance === 'wait' && !this.holding && this.state !== 'fight') { this.holding = true; this.heldAt = S.t; } /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else { this.foe = null; this.holding = false; }
     // a mine: noticed sooner in the light and near by
-    for (const o of S.lures) if (o.kind === 'mine' && o.by !== f && !R.mates(f, o.by) && !this.wary?.has(o.id)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < 300 && Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw)) < 0.7 && Math.random() < 0.09 * (1 - d / 330) * (0.3 + S.level.sectorAt(o.x, o.y).light / 200) && S.level.sees(me, { x: o.x + o.n[0] * 5, y: o.y + o.n[1] * 5, z: o.z + o.n[2] * 5 })) (this.wary ||= new Set()).add(o.id); }
+    for (const o of S.lures) if (o.kind === 'mine' && o.by !== f && !R.mates(f, o.by) && !this.wary?.has(o.id)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < 300 && Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw)) < 0.7 && Math.random() < 0.09 * (1 - d / 330) * (0.3 + S.level.lightAt(o.x, o.y, o.z + 10) / 200) && S.level.sees(me, { x: o.x + o.n[0] * 5, y: o.y + o.n[1] * 5, z: o.z + o.n[2] * 5 })) (this.wary ||= new Set()).add(o.id); }
     for (const o of S.fighters) if (o.dead && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
   }
 
@@ -98,13 +98,13 @@ export class Bot {
         // short of shots: the fallen have some
         const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.has(b, 'bullets') + R.has(b, 'shells') > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
         this.trap = null; const W = this.way, O = this.order && !this.order.done ? this.order : null; this.lurk = false;
-        if (b && !O) { this.goal = { x: b.x, y: b.y, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y, body: O.body }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1] };
+        if (b && !O) { this.goal = { x: b.x, y: b.y, z: b.z, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y, body: O.body }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1], z: g[2] };
           // a mine to spare: to a place from where it can mine a doorway or passage
           if (f.mines > 0 && !this.led && S.t > (this.mineT ?? 0)) { const a = ambush(this); if (a) { this.goal = { x: a.x, y: a.y }; this.trap = a.site; this.mineT = S.t + (W?.hold > 10 ? 6 : 20); } } }
-        this.plan(this.goal.x, this.goal.y); this.creep = O ? !['run', 'walk'].includes(O.do) : Math.random() < (W ? W.creep : 0.3); this.dash = O ? O.do === 'run' : !!W?.run && !this.creep; this.rest = O ? (['hide', 'lure'].includes(O.do) ? 22 : 3) : W ? W.hold * (0.6 + Math.random() * 0.8) : 0; if (W?.tricks && !this.led && f.lures > 0 && S.t > 12 && Math.random() < 0.35) this.toss = true;
+        this.plan(this.goal.x, this.goal.y, this.goal.z); this.creep = O ? !['run', 'walk'].includes(O.do) : Math.random() < (W ? W.creep : 0.3); this.dash = O ? O.do === 'run' : !!W?.run && !this.creep; this.rest = O ? (['hide', 'lure'].includes(O.do) ? 22 : 3) : W ? W.hold * (0.6 + Math.random() * 0.8) : 0; if (W?.tricks && !this.led && f.lures > 0 && S.t > 12 && Math.random() < 0.35) this.toss = true;
       }
-      if (this.state === 'check' && !this.path && this.wait <= 0 && !this.sweep) { if (!this.plan(this.goal.x, this.goal.y)) this.go('patrol'); }
-      if (this.state === 'search' && !this.path && !this.sweep) { if (this.t < (this.hold ??= 0.4 + Math.random() * 2)) { c.crouch = true; } else if (!this.last || !this.plan(this.last.x, this.last.y)) this.go('patrol'); }
+      if (this.state === 'check' && !this.path && this.wait <= 0 && !this.sweep) { if (!this.plan(this.goal.x, this.goal.y, this.goal.z)) this.go('patrol'); }
+      if (this.state === 'search' && !this.path && !this.sweep) { if (this.t < (this.hold ??= 0.4 + Math.random() * 2)) { c.crouch = true; } else if (!this.last || !this.plan(this.last.x, this.last.y, this.last.z)) this.go('patrol'); }
       const far = this.goal ? Math.hypot(this.goal.x - f.x, this.goal.y - f.y) : 999;
       if (this.path && this.wait <= 0) {
         const done = this.follow(c, dt); c.crouch = this.state === 'patrol' ? this.creep : far < 260 || this.state === 'search'; c.run = (this.state === 'check' && this.keen >= 2 && far > 900 && f.stamina > 45) || (this.state === 'patrol' && (this.dash || S.t < this.flee) && far > 200 && f.stamina > (S.t < this.flee ? 5 : 45));
@@ -156,7 +156,7 @@ export class Bot {
     const S = this.sim, f = this.f, o = this.foe;
     // out of sight: a grenade after them, a little further the way they went
     if (!o) { const gone = S.t - this.last.t, L = this.last; if (this.job) return; if (gone > 0.3) { const k = S.level.sees({ x: L.x, y: L.y, z: eyeOf(f) }, { x: L.x + (L.vx || 0) * 0.6, y: L.y + (L.vy || 0) * 0.6, z: eyeOf(f) }) ? 0.6 : 0; if (this.bomb({ x: L.x + (L.vx || 0) * k, y: L.y + (L.vy || 0) * k }, 0.85, 4)) return; }
-      if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y }; this.go('search'); } return; }
+      if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y, z: L.z }; this.go('search'); } return; }
     const E = eyeAt(f), at = bent(o, this.part || 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy), sh = R.has(f, 'shells'), bu = R.has(f, 'bullets'); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 1.3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
     const lobs = f.weapon === 'launcher', fly = lobs ? R.GRENADE.fly : R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, part = f.weapon === 'rocket' && this.part < 0.9 ? 0.12 : this.part || 0.62;       // (rockets go to the feet; what flies is aimed ahead)
@@ -181,23 +181,24 @@ export class Bot {
     // (rooted to one spot for long: then it moves, even if that costs it the sight of the other)
     if (!this.spot || Math.hypot(f.x - this.spot[0], f.y - this.spot[1]) > 40 || S.t - this.spot[3] > 3) this.spot = [f.x, f.y, S.t, S.t]; this.spot[3] = S.t; const rooted = S.t - this.spot[2] > 5; if (rooted && !this.sideK) this.sideK = Math.random() < 0.5 ? 1 : -1;
     const a = Math.atan2(dy, dx), near = ({ shotgun: 140, double: 100, plasma: 300, rocket: 450, smg: 170, sniper: 640 }[f.weapon] || 380) * (this.stance === 'close' ? 0.55 : this.stance === 'range' ? 1.4 : this.way ? this.way.near : 1), go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
-    if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; const blind = !rooted && f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
+    if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.under(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34, f.z); const blind = !rooted && f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
   }
 
   // straight at somebody, or round whatever ledge or wall is between
   close(c, dt, o, d) {
-    const S = this.sim, f = this.f, look = this.look; if (d < 60 || S.nav.straight(f, o.x, o.y)) { this.path = null; this.dir = Math.atan2(o.y - f.y, o.x - f.x); this.gas = 1; return; }
-    if (!this.path || S.t - (this.planT || 0) > 2) { this.planT = S.t; this.plan(o.x, o.y); } if (this.path && this.follow(c, dt)) this.path = null; if (d < 300) this.look = look;
+    const S = this.sim, f = this.f, look = this.look; if (d < 60 || S.nav.straight(f, o.x, o.y, o.z)) { this.path = null; this.dir = Math.atan2(o.y - f.y, o.x - f.x); this.gas = 1; return; }
+    if (!this.path || S.t - (this.planT || 0) > 2) { this.planT = S.t; this.plan(o.x, o.y, o.z); } if (this.path && this.follow(c, dt)) this.path = null; if (d < 300) this.look = look;
   }
 
   // ---- walking a planned way
-  plan(x, y) { const p = this.sim.nav.path(this.f.x, this.f.y, x, y); this.path = p; this.at = 0; this.stuck = 0; this.mark = [this.f.x, this.f.y]; return !!p; }
+  plan(x, y, z) { const p = this.sim.nav.path(this.f.x, this.f.y, x, y, this.f.z, z); this.path = p; this.at = 0; this.stuck = 0; this.mark = [this.f.x, this.f.y]; return !!p; }
   follow(c, dt) {
     const S = this.sim, f = this.f, L = S.level, P = this.path;
-    while (this.at < P.length && Math.hypot(P[this.at][0] - f.x, P[this.at][1] - f.y) < 15) this.at++;
+    const high = p => p[2] !== undefined && f.z - p[2] > 30;       // (still above it: over the edge first)
+    while (this.at < P.length && Math.hypot(P[this.at][0] - f.x, P[this.at][1] - f.y) < 15 && !high(P[this.at])) this.at++;
     if (this.at >= P.length) return true;
     if ((this.cut = (this.cut || 0) - dt) <= 0) { this.cut = 0.25; for (let i = Math.min(P.length - 1, this.at + 9); i > this.at; i--) if (S.nav.straight(f, ...P[i])) { this.at = i; break; } }
-    const [x, y] = P[this.at]; this.dir = Math.atan2(y - f.y, x - f.x); this.gas = 1;
+    const [x, y] = P[this.at]; if (Math.hypot(x - f.x, y - f.y) > 8 || this.wayWas === undefined) this.wayWas = Math.atan2(y - f.y, x - f.x); this.dir = this.wayWas; this.gas = 1;
     // looks where it goes, a little ahead, and now and then to the side
     const q = P[Math.min(P.length - 1, this.at + 2)]; this.look = Math.atan2(q[1] - f.y, q[0] - f.x) + (this.state === 'patrol' ? Math.sin(S.t * 0.9 + f.id) * 0.45 : 0);
     if ((this.stuck += dt) > 1.2) { const m = Math.hypot(f.x - this.mark[0], f.y - this.mark[1]); this.mark = [f.x, f.y]; this.stuck = 0; if (m < 14 && !this.held) { this.jam = (this.jam || 0) + 1; if (this.jam > 5) { this.jam = 0; this.path = null; this.go('patrol'); return false; } const g = P[P.length - 1]; if (!this.plan(...g)) { this.path = null; return true; } this.shove = { a: Math.random() * 7, t: 0.35 }; } else if (!this.held) this.jam = 0; } this.held = false;

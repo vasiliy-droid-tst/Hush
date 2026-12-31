@@ -12,4 +12,4 @@ for (const s of S) for (const t of S.filter(s => N.home[N.cell(s[0], s[1])])) { 
 // a body thrown about for a long time never leaves the level
 let out = 0; for (let k = 0; k < 60; k++) { const s = S[k % S.length], o = { x: s[0], y: s[1], z: L.sectorAt(s[0], s[1]).floor }; let a = Math.random() * 7; for (let i = 0; i < 1500; i++) { if (L.move(o, Math.cos(a) * 9, Math.sin(a) * 9, 56) && Math.random() < 0.3) a = Math.random() * 7; o.z = L.ground(o.x, o.y, o.z); if (!N.inside(o.x, o.y)) { out++; break; } if (i % 100 === 0) for (const d of L.doors) if (Math.random() < 0.2) L.moveDoor(d); L.tick(0.05, [{ ...o, tall: 56 }]); } }
 ok(out === 0, 'nobody walked out of the level (' + out + ' of 60)');
-print('doors', L.doors.size, 'lifts', L.lifts.size, 'rooms reached', new Set(N.places.map(i => N.sec[i].i)).size, 'of', L.sectors.length); print(bad ? bad + ' BAD' : 'ALL GOOD', Date.now() - t0, 'ms');
+print('doors', L.doors.size, 'lifts', L.lifts.size, 'rooms reached', new Set(N.places.map(i => N.sec[i]?.i)).size, 'of', L.sectors.length); print(bad ? bad + ' BAD' : 'ALL GOOD', Date.now() - t0, 'ms');

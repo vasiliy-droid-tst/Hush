@@ -1,0 +1,5 @@
+#!/bin/sh
+# tools/bake.sh [map id …]: works out the light of the maps (after any change in extra3d.js, geo.js or bake.js)
+cd "$(dirname "$0")/.."; T=$(mktemp -d); for m in ${*:-dm23 map02 e2m2 e2m5 map08 map06}; do ( gjs -m tools/bake.js $m $T/$m.raw && ~/Studio/comfyui/venv/bin/python -c "
+import sys; from PIL import Image
+b=open('$T/$m.raw','rb').read(); i=b.index(b'\n'); w,h=map(int,b[:i].split()); Image.frombytes('RGB',(w,h),b[i+1:]).save('data/$m.lm.png',optimize=True)" ) & done; wait; rm -rf "$T"
