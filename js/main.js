@@ -210,7 +210,7 @@ function event(e) {
   if (e.t === 'noise') { sound.noise(e); cue(e); return; }
   if (e.t === 'puff') { puff('PUFF', 'ABCD', e); sparks(e.x, e.y, e.z, 2, 80); } if (e.t === 'splash') { puff('PLSE', 'ABCDE', e, { bright: true }); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.18, all: 0.18, k: 0.7, c: BLUE }); }
   if (e.t === 'laid' && e.f === me) say(e.high ? 'The mine sticks, but too high up to notice anybody below. A shot still sets it off.' : 'The mine sticks. Live in 1.5 seconds; it does not react to you.');
-  if (e.t === 'boom') { puff('MISL', 'BCD', e, { each: 0.12, size: 1.7, bright: true }); glows.push({ x: e.x, y: e.y, z: e.z + 20, t: 0.45, all: 0.45, k: 2.2, c: FIRE }); shake = Math.max(shake, 1 - Math.hypot(e.x - me.x, e.y - me.y) / 700); }
+  if (e.t === 'boom') { puff('MISL', 'BCD', e, { each: 0.2, size: 1.7, bright: true }); glows.push({ x: e.x, y: e.y, z: e.z + 20, t: 0.45, all: 0.45, k: 2.2, c: FIRE }); shake = Math.max(shake, 1 - Math.hypot(e.x - me.x, e.y - me.y) / 700); }
   if (e.t === 'hit') { sparks(e.x, e.y, e.z, 6 + Math.min(14, e.dmg / 4)); glows.push({ x: e.x, y: e.y, z: e.z, t: 0.08, all: 0.08, k: 0.5, c: FIRE }); if (e.f === me) { red = Math.min(1, red + e.dmg / 45); if (e.wounded) say(`Your ${PART[e.zone]} is damaged.`); } else if (e.by === me && !e.killed) say(e.wounded ? `You damaged their ${PART[e.zone]}.` : `Hit: ${PART[e.zone]}.`); }
   if (e.t === 'trace') trace(e);
   if (e.t === 'fire') { const m = mood(e.f); m.s = 0; m.kick = 1; }

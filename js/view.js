@@ -99,7 +99,7 @@ void main() {
   else if (k == 1) { float f = fbm(vQ * 2.2 + vW.z + vec2(0.0, -t)), d = smoothstep(1.0, 0.15, r + (f - 0.5) * 0.9); c = vec4(vec3(0.42, 0.39, 0.36) * (lit + 0.05), d * (1.0 - t) * 0.55); }
   else if (k == 2) { float g = smoothstep(1.0, 0.0, r); c = vec4(mix(vec3(1.0, 0.45, 0.08), vec3(1.0, 0.9, 0.6), g) * 1.3, g * (1.0 - t)); }
   else if (k == 3) { float g = pow(max(0.0, 1.0 - r), 1.6), f = 0.8 + 0.4 * sin(a * 6.0 + uFlash[0].x + vW.z * 9.0); c = vec4(mix(vec3(0.1, 0.4, 1.0), vec3(0.85, 0.95, 1.0), g) * 1.3, min(1.0, g * 2.2 * f)); }
-  else if (k == 4) { float f = fbm(vQ * 2.6 + vW.z * 3.0 + t * 0.8), d = smoothstep(1.0, 0.2, r / (0.45 + 0.6 * sqrt(t)) + (f - 0.5) * 1.1), hot = clamp((1.0 - t * 1.5) * (0.6 + f), 0.0, 1.0); c = vec4(mix(vec3(0.1, 0.09, 0.08) * (lit + 0.2), mix(vec3(0.95, 0.28, 0.03), vec3(1.0, 0.85, 0.45), hot) * 1.4, smoothstep(0.12, 0.5, hot)), d * (1.0 - t * t)); }
+  else if (k == 4) { float f = fbm(vQ * 2.6 + vW.z * 3.0 + t * 0.8), d = 1.0 - smoothstep(0.45, 1.0, r / (0.5 + 0.5 * sqrt(t)) + (f - 0.5) * 1.0), hot = clamp((1.15 - t * 1.7) * (0.45 + f) * (1.25 - 0.5 * r), 0.0, 1.0); c = vec4(mix(vec3(0.1, 0.09, 0.08) * (lit + 0.2), mix(vec3(0.95, 0.28, 0.03), vec3(1.0, 0.85, 0.45), hot) * 1.4, smoothstep(0.1, 0.45, hot)), d * (1.0 - t * t * t)); }
   else if (k == 5) { float g = pow(max(0.0, 1.0 - r), 1.4) * (1.0 - t); c = vec4(vec3(0.35, 0.65, 1.0) * 1.3, g); }
   else { float g = pow(max(0.0, 1.0 - r), 2.4); c = vec4(e / max(lum(e), 0.05) * 0.8, g * 0.2 * (1.0 - uSight)); }
   if (c.a < 0.004) discard; gl_FragColor = vec4(uSight > 0.5 ? seen(c.rgb) : pow(c.rgb, vec3(uGamma)), c.a);
