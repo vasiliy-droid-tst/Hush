@@ -13,7 +13,7 @@ export function blend(all, name, u, s, near) { const w = all[name]; if (!w) retu
 export function still(o) { for (const n in o || {}) if (n !== 'saw') for (const m of ['walk', 'aim']) if (o[n][m]) o[n][m][3] = o[n][m][4] = 0; return o; }
 
 const ROWS = ['Closer / further', 'Left / right', 'Down / up', 'Turn left / right', 'Tip down / up', 'Lean left / right'];
-export const OPEN = true;
+export const OPEN = !/\.github\.io$/.test(globalThis.location?.hostname || '');       // (at home for everybody, on the public page only for the designer)
 export class Placing {
   // names: [[key, shown name], …]; look: { scale(depth) → units per pixel [across, up], depth(name) , side() , shoot(), done() }
   constructor(el, canvas, names, look) {
