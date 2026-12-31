@@ -17,6 +17,9 @@ export class Nav {
       const j = Y * this.w + X; if (!this.air[j]) continue; const r = this.between(x, y, ...this.at(j));
       if (r.open) this.wind[i * 8 + d] = j; if (r.foot && this.ok[i] && this.ok[j]) this.walk[i * 8 + d] = j; if (r.door) this.gate.set(i * 8 + d, r.door);
     }
+    // the same net backwards, for sounds: from where one gets here (k ^ 2 is the opposite of direction k)
+    this.back = new Int32Array(N * 8).fill(-1); for (let i = 0; i < N * 8; i++) if (this.wind[i] >= 0) this.back[this.wind[i] * 8 + ((i & 7) ^ 2)] = i >> 3;
+    this.doors = [...new Set(this.gate.values())]; this.shut = new Int8Array(this.doors.length).fill(-1); this.sndD = new Float64Array(N); this.sndF = new Int32Array(N); this.sndAt = -1; this.sndFar = 0;
     // the part of the net that hangs together: the largest one that starting places lie in (some levels have closed waiting rooms)
     const flood = (from, step) => { const q = [from], seen = new Uint8Array(N); seen[q[0]] = 1; for (let k = 0; k < q.length; k++) for (const j of step(q[k])) if (j >= 0 && !seen[j]) { seen[j] = 1; q.push(j); } return [q, seen]; };
     const rev = Array.from({ length: N }, () => []); for (let i = 0; i < N * 8; i++) if (this.walk[i] >= 0) rev[this.walk[i]].push(i >> 3);
@@ -78,12 +81,23 @@ export class Nav {
     for (const k of [0, 1, -1]) { let x = o.x + nx * k, y = o.y + ny * k, z = L.ground(o.x, o.y, o.z); for (let i = 0; i < n; i++) { const X = x + dx / n, Y = y + dy / n; if (L.crosses(x, y, X, Y, z, TALL) || L.sectorAt(X, Y).lift) return false; x = X; y = Y; const g = L.sectorAt(x, y).floor; if (z - g > 40) return false; z = g; } }
     return true;
   }
+  // How a sound spreads from its square, against the arrows of the net (so the way is the one from an ear to the sound).
+  // Worked out once for each sound; everybody who listens reads from it. Kept until another sound, or a door, changes it.
+  sound(b, far) {
+    let same = this.sndAt === b && this.sndFar >= far; for (let i = 0; i < this.doors.length; i++) { const s = this.doors[i], v = s.ceil - s.floor < 20 ? 1 : 0; if (this.shut[i] !== v) { this.shut[i] = v; same = false; } } if (same) return;
+    this.sndAt = b; this.sndFar = far; const D = this.sndD.fill(1e9), F = this.sndF.fill(-1), heap = [[0, b]]; D[b] = 0;
+    while (heap.length) {
+      const [d, j] = pop(heap); if (d > D[j]) continue; if (d > far) break;
+      for (let k = 0; k < 8; k++) { const i = this.back[j * 8 + k]; if (i < 0) continue; const g = this.gate.get(i * 8 + (k ^ 2)), n = d + CELL * (k > 3 ? 1.414 : 1) + (g && g.ceil - g.floor < 20 ? SHUT : 0); if (n < D[i]) { D[i] = n; F[i] = j; push(heap, [n, i]); } }
+    }
+  }
+  // how far a noise can matter: the same for everybody who listens, so that `sound` need not be done again
+  static far(loud) { return Math.max(600, loud * 1.1); }
   // how a sound at s reaches ears at e: { d: the way it travels, x, y: where it seems to come from }
   hear(sx, sy, ex, ey, far = 3500) {
-    const a = this.cell(ex, ey, this.air), b = this.cell(sx, sy, this.air); if (a < 0 || b < 0) return null;
-    if (this.earAt !== a || this.earT !== this.stamp) { this.spread(a, this.wind, { far, doors: SHUT }); this.earAt = a; this.earT = this.stamp; this.earD = this.dist.slice(); this.earF = this.from.slice(); }
-    const d = this.earD[b]; if (d > 1e8) return null;
-    const chain = [b]; for (let i = this.earF[b]; i >= 0; i = this.earF[i]) chain.push(i);
+    const a = this.cell(ex, ey, this.air), b = this.cell(sx, sy, this.air); if (a < 0 || b < 0) return null; this.sound(b, far);
+    const d = this.sndD[a]; if (d > 1e8) return null;
+    const chain = []; for (let i = a; i >= 0; i = this.sndF[i]) chain.push(i); chain.reverse();
     let p = [sx, sy]; if (!this.clear(ex, ey, sx, sy)) for (let k = 1; k < chain.length; k += 2) { const q = this.at(chain[k]); if (this.clear(ex, ey, ...q)) { p = q; break; } p = q; }
     return { d: Math.max(d, Math.hypot(sx - ex, sy - ey)), x: p[0], y: p[1], open: p[0] === sx && p[1] === sy };
   }

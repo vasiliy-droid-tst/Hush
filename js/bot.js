@@ -1,6 +1,6 @@
 // A hunter played by the computer. It knows only what it sees and hears: light, noise and walls count for it as for you.
 import * as R from './rules.js';
-import { TALL } from './level.js';
+import { TALL } from './level.js'; import { Nav } from './nav.js';
 import { bent, eyeAt, eyeOf, tallOf, wrap } from './sim.js';
 import { Recoil } from './recoil.js'; import { STYLES } from './mind.js'; import { ambush, lob, sites, arc, work } from './tactics.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
@@ -21,7 +21,7 @@ export class Bot {
     // its own team: steps and doors mean nothing, but a shot or a cry does: it comes to help
     if ((R.mates(f, e.from) || R.mates(f, e.by)) && e.loud < 1500 && !['pain', 'die'].includes(e.kind)) return;
     if (Math.hypot(e.x - f.x, e.y - f.y) > e.loud) return;
-    const h = S.nav.hear(e.x, e.y, f.x, f.y, Math.max(600, e.loud)); const reach = e.loud * this.k.ears * (0.85 + Math.random() * 0.25) * (f.gait === 'run' ? 0.6 : 1) * (f.daze ? 0.5 : 1); if (!h || h.d > reach) return;
+    const h = S.nav.hear(e.x, e.y, f.x, f.y, Nav.far(e.loud)); const reach = e.loud * this.k.ears * (0.85 + Math.random() * 0.25) * (f.gait === 'run' ? 0.6 : 1) * (f.daze ? 0.5 : 1); if (!h || h.d > Math.min(reach, Math.max(600, e.loud))) return;
     if (e.kind === 'lift' && S.level.sectorAt(e.x, e.y).by === f) return;       // (it has walked over the line that starts this lift)
     if (!e.by && (e.kind === 'open' || e.kind === 'close' || e.kind === 'lift') && this.mine > S.t - (e.kind === 'lift' ? 16 : 7) && (e.kind !== 'lift' || h.d < 500)) return;       // its own door or lift
     const near = 1 - h.d / reach, err = 30 + h.d * 0.18; if (this.state === 'fight') return;
