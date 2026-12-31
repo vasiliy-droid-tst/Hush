@@ -16,7 +16,7 @@ for f in sorted(glob.glob(src + '/*.png'))[part::of]:
     with torch.no_grad(): y = net(torch.from_numpy(x).permute(2, 0, 1)[None])[0].clamp(0, 1).permute(1, 2, 0).numpy()
     y = y[p*4:-p*4, p*4:-p*4]; big = np.asarray(Image.fromarray((a[..., :3]*255).astype('uint8')).resize((w*4, h*4), Image.BICUBIC)).astype(np.float32)/255
     c = y * .8 + big * .2
-    if n[2:].startswith(('ROCKRED', 'BLOOD', 'BFALL')): l = c @ np.array([.5, .3, .2], 'float32'); c = c * .34 + l[..., None] * np.array([.62, .47, .38], 'float32') * .8; c = c * (np.array([.5, .4, .26], 'float32') if n[2:].startswith('BLOOD') else 1)          # (loud red: made dull and brown, the user's taste)
+    if n[2:].startswith(('ROCKRED', 'REDWALL', 'BLOOD', 'BFALL')): l = c @ np.array([.5, .3, .2], 'float32'); c = c * .34 + l[..., None] * np.array([.62, .47, .38], 'float32') * .8; c = c * (np.array([.5, .4, .26], 'float32') if n[2:].startswith('BLOOD') else 1)          # (loud red: made dull and brown, the user's taste)
     rng = np.random.default_rng(abs(hash(n)) % 2**32); g = rng.normal(0, 1, (h*4, w*4)).astype(np.float32)   # (a little grain, or it looks painted)
     c = np.clip(c * (1 + g[..., None] * .04), 0, 1); al = np.full((h*4, w*4), 255, 'uint8')
     if holes: al = np.asarray(Image.fromarray((a[..., 3]*255).astype('uint8')).resize((w*4, h*4), Image.BICUBIC).point(lambda v: 255 if v > 127 else 0))
