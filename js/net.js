@@ -2,7 +2,7 @@
 // The host's PC runs the game (online.js); guests send what they press.
 import { Peer } from '../vendor/peerjs.js';
 
-const PREFIX = 'hush-room-v1-';
+const PREFIX = 'hush3d-room-v1-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';   // no I, L or O, so codes are easy to read out loud
 export const makeCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 

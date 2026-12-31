@@ -12,7 +12,7 @@ const posts = (l, z0, z1) => l.map(([x, y]) => post(x, y, z0, z1));
 const steps = (x, y, z, a, n = 3, size = 40) => Array.from({ length: n }, (_, i) => box(x + Math.cos(a) * i * (size + 1), y + Math.sin(a) * i * (size + 1), size, size, z, 21 * (i + 1), a));
 export const EXTRA = {
   dm23: [
-    deck(-88, 1206, -40, 1354, 32, [1, 3]),                                                                                  // over the pit in the hall
+    deck(-136, 1206, -88, 1354, 32, [1, 3]),                                                                                  // over the pit in the hall
     ramp(-372, 1196, -316, 1408, 24, 120, 'y', [1]), deck(-372, 1408, 196, 1466, 120, [0]), ramp(140, 1104, 196, 1316, 24, 120, 'y', [1, 3]), deck(140, 1316, 196, 1408, 120, [1, 3]),       // the gallery round the hall
     ...posts([[-250, 1414], [-130, 1414], [20, 1414], [136, 1410], [146, 1310], [190, 1310], [-320, 1402]], 24, 112),
     deck(-790, 1160, -541, 1208, 24, [0, 2]), ramp(-790, 1208, -738, 1350, 24, -40, 'y', [1, 3]), ...posts([[-735, 1166], [-735, 1203], [-640, 1166]], -40, 16),       // over the court

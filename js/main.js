@@ -105,7 +105,7 @@ async function load() {
   $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + k, held[k] ? '1' : '0'); }; }
   places(); minds();
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
-  opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
+  { const b = $('oFine'); b.checked = view.isFine; b.onchange = () => { view.fine(b.checked); localStorage.setItem('hush.fine', b.checked ? '1' : '0'); }; } opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
   chooseMap(); choose(); begin(); lobby(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
 }
 const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('best').textContent = b ? `Best: ${b} hunter${b > 1 ? 's' : ''} in one life` : ''; };
@@ -241,6 +241,7 @@ function cue(e) {
   if (type === 'door' && me.door && sim.t - me.doorT < 9) { const c = level.centre(me.door); if (c.x === e.x && c.y === e.y) return; }      // (your own door)
   const reach = e.loud * (me.daze > 0 ? 0.5 : 1); if (Math.hypot(e.x - me.x, e.y - me.y) > reach) return; const h = nav.hear(e.x, e.y, me.x, me.y, Nav.far(e.loud)); if (!h || h.d > reach) return;
   const id = (e.from ? e.from.id : `${e.x | 0},${e.y | 0}`) + type; let q = cues.get(id); if (!q) { const el = document.createElement('div'); el.className = type; el.innerHTML = `<i></i><svg viewBox="0 0 24 24">${ICON[type === 'mate' ? CUE[e.kind] || 'other' : type === 'run' ? 'step' : type]}</svg>`; $('cues').append(el); cues.set(id, q = { el }); }
+  const rise = e.z - me.z; q.el.classList.toggle('up', rise > 58); q.el.classList.toggle('down', rise < -58);       // (from above or below: a small arrow at the mark)
   q.a = Math.atan2(h.y - me.y, h.x - me.x); q.t = 0; q.k = 0.35 + 0.65 * (1 - h.d / reach); q.last = type === 'step' || type === 'run' ? 1 : 1.6; if (type === 'run') { const w = cues.get(id.slice(0, -3) + 'step'); if (w) w.t = 9; }
 }
 function showCues(dt) {
