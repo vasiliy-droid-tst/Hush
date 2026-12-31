@@ -2,11 +2,16 @@
 // The level brings its own doors, keys and places (level.js with `mission`); who stands there and what lies about is decided here
 import * as R from './rules.js';
 import { Bot } from './bot.js';
-export const GUARD = { most: 7, hp: 45, force: 0.5, far: 420, react: 1, aim: 0.16, eyes: 0.72, ears: 0.85, start: 650, apart: 260 };       // (many against one: they are weaker than an equal in a duel. force: what is left of a blow by them. far: how far from its post a guard walks; start: nobody this near to where you come in)
+export const GUARD = { most: 7, hp: 45, force: 0.5, far: 420, react: 1, aim: 0.16, eyes: 0.72, ears: 0.85, start: 650, apart: 260, pair: 3, each: 2 };       // (many against one: they are weaker than an equal in a duel. force: what is left of a blow by them. far: how far from its post a guard walks; start: nobody this near to where you come in)
 const ARMS = ['smg', 'shotgun', null, 'rifle', 'smg', null, 'shotgun', 'smg', 'rifle'];       // (null: only a pistol)
 const MONSTERS = new Set([3004, 9, 3001, 3002, 58, 3005, 3003, 3006]), KEY = { 5: 'blue', 40: 'blue', 6: 'yellow', 39: 'yellow', 13: 'red', 38: 'red' }, GOODS = { 2012: 'kit', 2048: 'ammo', 2049: 'ammo', 17: 'ammo', 2046: 'ammo', 2018: 'armour', 2019: 'armour' };
 export const here = t => (t.flags & 2) && !(t.flags & 16);       // (as in the original's middle difficulty, one player)
 export const startOf = level => { const t = level.things.find(t => t.type === 1); return [t.x, t.y, t.a * Math.PI / 180]; };
+// together: the level's own places for the second, third and fourth player; for more, or for who comes later, the nearest free ground
+export const startsOf = level => [1, 2, 3, 4].map(k => level.things.find(t => t.type === k)).filter(Boolean).map(t => [t.x, t.y, t.a * Math.PI / 180]);
+export function beside(sim, x, y) { const N = sim.nav, z = sim.level.sectorAt(x, y).floor; let best = null, d0 = 1e9; for (const i of N.places) { const p = N.at(i), d = Math.hypot(p[0] - x, p[1] - y); if (d < d0 && Math.abs(p[2] - z) < 30 && !sim.fighters.some(f => Math.hypot(f.x - p[0], f.y - p[1]) < 34)) { d0 = d; best = p; } } return best && d0 < 400 ? [best[0], best[1]] : [x, y]; }
+// how many guards for so many players
+export const guardsFor = (most, n) => most + (n > 1 ? GUARD.pair + GUARD.each * (n - 2) : 0);
 // "the blue key", "the blue and the red key"
 export const keysOf = l => l.length < 2 ? `the ${l[0]} key` : `the ${l.slice(0, -1).join(', the ')} and the ${l.at(-1)} key`;
 // what somebody brings along to the next mission: weapons, shots, kits, armour, health (never less than half)
@@ -19,27 +24,34 @@ export function unpack(f, k) {       // (it comes out of the browser's store: no
 // room enough for a round? (not in a closet)
 const round = (N, c) => { const D = N.spread(c, N.walk, { far: 500 }); let n = 0; for (const i of N.places) if (D[i] < 450) n++; return n > 50; };
 export class Mission {
-  constructor(sim, me, most = GUARD.most) {
-    const L = sim.level, N = sim.nav, S = startOf(L); this.sim = sim; this.me = me; me.team = 0; sim.mission = this; this.done = false; this.down = 0; this.seen = 0; this.t = 0; this.found = new Set(); this.secrets = L.sectors.filter(s => (s.sp & 31) === 9).length; this.bots = []; this.alarmed = new Set();
+  constructor(sim, who, most = GUARD.most, shown = false) {       // (who: one player or several; shown: on a guest's device, where only what the host tells counts: `apply`)
+   
+    const L = sim.level, N = sim.nav, S = startOf(L); this.sim = sim; this.players = [who].flat(); this.me = this.players[0]; for (const f of this.players) f.team = 0; sim.mission = this; this.done = false; this.down = 0; this.seen = 0; this.t = 0; this.found = new Set(); this.secrets = L.sectors.filter(s => (s.sp & 31) === 9).length; this.bots = []; this.alarmed = new Set();
     // (at least four repair kits: if the level has fewer, some of its small medicine packs become kits, well apart)
     const goods = L.things.filter(t => here(t) && (KEY[t.type] || GOODS[t.type])), kits = goods.filter(t => GOODS[t.type] === 'kit'), packs = L.things.filter(t => here(t) && t.type === 2011); while (kits.length < 4 && packs.length) { const far = t => Math.min(1e6, ...kits.map(q => Math.hypot(q.x - t.x, q.y - t.y))), t = packs.reduce((a, b) => far(b) > far(a) ? b : a); if (far(t) < 400) break; packs.splice(packs.indexOf(t), 1); kits.push(t); goods.push(t); }
     while (kits.length > 7) { const lone = t => Math.min(...kits.filter(q => q !== t).map(q => Math.hypot(q.x - t.x, q.y - t.y))), t = kits.reduce((a, b) => lone(b) < lone(a) ? b : a); kits.splice(kits.indexOf(t), 1); goods.splice(goods.indexOf(t), 1); }       // (and no more than seven)
     this.items = goods.map((t, i) => ({ i, what: KEY[t.type] ? 'key' : GOODS[t.type] || 'kit', key: KEY[t.type], x: t.x, y: t.y, sec: L.sectorAt(t.x, t.y), get z() { return this.sec.floor; } }));       // (some lie on floors that sink)
     this.keys = [...new Set(this.items.filter(o => o.key).map(o => o.key))];
+    if (shown) return;
     // the posts: some of the original's places for monsters, well apart, none near the way in
-    const all = L.things.filter(t => here(t) && MONSTERS.has(t.type)).map(t => ({ x: t.x, y: t.y, a: t.a * Math.PI / 180, z: L.sectorAt(t.x, t.y).floor })).filter(p => { const c = N.cell(p.x, p.y); return c >= 0 && N.home[c] && !L.sectorAt(p.x, p.y).sink && Math.hypot(p.x - S[0], p.y - S[1]) > GUARD.start && round(N, c); }), posts = []; const near = q => all.reduce((a, b) => Math.hypot(a.x - q.x, a.y - q.y) < Math.hypot(b.x - q.x, b.y - q.y) ? a : b); for (const key of this.items) if (key.key && all.length) { const p = near(key); if (!posts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < GUARD.apart)) posts.push(p); }       // (somebody always watches a key)
+    const all = L.things.filter(t => here(t) && MONSTERS.has(t.type)).map(t => ({ x: t.x, y: t.y, a: t.a * Math.PI / 180, z: L.sectorAt(t.x, t.y).floor })).filter(p => { const c = N.cell(p.x, p.y); return c >= 0 && N.home[c] && !L.sectorAt(p.x, p.y).sink && startsOf(L).every(s => Math.hypot(p.x - s[0], p.y - s[1]) > GUARD.start) && round(N, c); }), posts = []; const near = q => all.reduce((a, b) => Math.hypot(a.x - q.x, a.y - q.y) < Math.hypot(b.x - q.x, b.y - q.y) ? a : b); for (const key of this.items) if (key.key && all.length) { const p = near(key); if (!posts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < GUARD.apart)) posts.push(p); }       // (somebody always watches a key)
     while (posts.length < most) { let best = null, far = GUARD.apart; for (const p of all) { const d = Math.min(...posts.map(q => Math.hypot(q.x - p.x, q.y - p.y))); if (d > far) { far = d; best = p; } } if (!best) break; posts.push(best); }
     posts.forEach((p, i) => { const f = sim.add('Guard', [p.x, p.y, p.a]); f.team = 1; f.guard = true; f.force = GUARD.force; f.hp = GUARD.hp; f.color = 1 + i % 7; if (ARMS[i % ARMS.length]) { R.arm(f, ARMS[i % ARMS.length]); f.weapon = f.main; } else { f.main = null; f.weapon = 'pistol'; } const b = new Bot(sim, f, { react: GUARD.react, aim: GUARD.aim, eyes: GUARD.eyes, ears: GUARD.ears }); b.post = { ...p, far: GUARD.far }; this.bots.push(b); });
-    sim.on(e => { if (e.t === 'dead' && e.f.guard) this.down++; });
+    sim.on(e => { if (e.t === 'dead') { if (e.f.guard) this.down++; else if (this.room && e.w !== 'left' && this.players.includes(e.f)) e.f.down = true; } });       // (room: played together, so whoever falls can be helped up)
   }
   get left() { return this.keys.filter(k => !this.sim.level.keys.has(k)); }
   tick(dt) {
-    const S = this.sim, me = this.me; if (this.done || me.dead) return; this.t += dt;
+    const S = this.sim, up = this.players.filter(f => !f.dead); if (this.done || !up.length) return; this.t += dt;
     for (const b of this.bots) if (b.state === 'fight' && !this.alarmed.has(b)) { this.alarmed.add(b); this.seen++; }
+    for (const me of up) {
     // (as far as in the original: some lie in niches one can only reach into)
     for (const o of this.items) if (!o.gone && Math.max(Math.abs(o.x - me.x), Math.abs(o.y - me.y)) < 36 && Math.abs(o.z - me.z) < 45) this.pick(o, me);
     const s = S.level.sectorAt(me.x, me.y, me.z); if ((s.sp & 31) === 9 && !this.found.has(s) && me.z < s.floor + 2) { this.found.add(s); S.tell({ t: 'secret', f: me, n: this.found.size, of: this.secrets }); }
+    }
   }
+  // what guests have to know, and how their copy takes it over
+  state() { return { k: [...this.sim.level.keys], g: this.items.filter(o => o.gone).map(o => o.i), d: this.down, b: this.bots.length, s: this.found.size, t: Math.round(this.t), n: this.seen, x: this.done ? 1 : 0 }; }
+  apply(q) { if (!q) return; const K = this.sim.level.keys; K.clear(); for (const k of q.k || []) K.add(k); const gone = new Set(q.g || []); for (const o of this.items) o.gone = gone.has(o.i); this.down = q.d; this.bots = { length: q.b }; this.found = { size: q.s }; this.t = q.t; this.seen = q.n; this.done = !!q.x; }
   pick(o, f) {
     const S = this.sim; let said = null; if (o.what === 'key') { S.level.keys.add(o.key); said = `the ${o.key} key`; }
     else if (o.what === 'kit') { if (f.medkits >= R.MOST.medkits) return; f.medkits++; said = 'a repair kit'; }
@@ -48,5 +60,9 @@ export class Mission {
     o.gone = true; S.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); S.tell({ t: 'got', f, what: o.what, key: o.key, said });
   }
   // the way out counts only with every key of the level (in the originals some are not needed: one could walk straight out)
-  finish() { if (this.done) return; if (this.left.length) { this.sim.tell({ t: 'notyet', f: this.me, key: this.left[0] }); return; } this.done = true; this.sim.tell({ t: 'finished', f: this.me }); }
+  // together: whoever still stands has to be there too; who is down is carried out
+  finish(f = this.me) {
+    if (this.done) return; if (this.left.length) { this.sim.tell({ t: 'notyet', f, key: this.left[0] }); return; }
+    const away = this.players.filter(p => p !== f && !p.dead && Math.hypot(p.x - f.x, p.y - f.y) > 330); if (away.length) { this.sim.tell({ t: 'gather', f, n: away.map(p => p.name).join(', ') }); return; } this.done = true; this.sim.tell({ t: 'finished', f });
+  }
 }

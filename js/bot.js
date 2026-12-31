@@ -85,7 +85,7 @@ export class Bot {
       this.last = { x: best.o.x, y: best.o.y, z: best.o.z, t: S.t, o: best.o, vx: best.o.vx || 0, vy: best.o.vy || 0 }; this.recall(best.o.x, best.o.y); this.lurk = false; if (this.stance === 'wait' && !this.holding && this.state !== 'fight') { this.holding = true; this.heldAt = S.t; } /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else { this.foe = null; this.holding = false; }
     // a mine: noticed sooner in the light and near by
     for (const o of S.lures) if (o.kind === 'mine' && o.by !== f && !R.mates(f, o.by) && !this.wary?.has(o.id)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < 300 && Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw)) < 0.7 && Math.random() < 0.09 * (1 - d / 330) * (0.3 + S.level.lightAt(o.x, o.y, o.z + 10) / 200) && S.level.sees(me, { x: o.x + o.n[0] * 5, y: o.y + o.n[1] * 5, z: o.z + o.n[2] * 5 })) (this.wary ||= new Set()).add(o.id); }
-    for (const o of S.fighters) if (o.dead && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
+    for (const o of S.fighters) if (o.dead && !o.down && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
   }
 
   think(dt) { this.f.calm = this.state === 'patrol';

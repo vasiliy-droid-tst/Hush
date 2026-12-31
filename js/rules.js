@@ -23,6 +23,8 @@ export const WEAPONS = {
   launcher: { name: 'Grenade launcher', recoil: [0.008, 0.045], special: true, lobs: true, dmg: 74, every: 0.9, mag: 6, ammo: 'for_launcher', spare: 3, reload: 3.6, spread: 0.022, aimed: 0.006, zoom: 0.85, loud: 1500, draw: 1.35, about: 'Six grenades in a turning drum, three more to load. They fly in an arc and bounce: aim above whoever is far off, or round a corner. They burst on a robot or after 1.8 seconds, and hurt you too.' },
 };
 // ---- kinds of game. In teams nobody can hurt a team-mate (yourself you can), and mines let them pass
+// a mission together: seconds to help somebody up, and the health they get up with
+export const HELP = { time: 3, hp: 40 };
 export const TYPES = { duel: 'Duel, 1 against 1', all: 'Free for all', team: 'Team deathmatch' }, TEAMS = ['Blue', 'Red'];
 export const mates = (a, b) => !!a && !!b && a !== b && a.team !== null && a.team === b.team;
 // ---- attachments (only when switched on before the game): one on the guns, one on yourself. Each gives something and costs something.

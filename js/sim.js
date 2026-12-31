@@ -92,7 +92,7 @@ export class Sim {
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * (f.fit.self === 'plating' ? 1.3 : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
-    const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (['heal', 'search', 'fit'].includes(f.busy?.k) ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
+    const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (['heal', 'search', 'fit', 'help'].includes(f.busy?.k) ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
     const tx = (cs * fx + sn * sx) * v, ty = (sn * fx - cs * sx) * v, k = Math.min(1, dt * 10); f.vx = (f.vx || 0) + (tx - (f.vx || 0)) * k; f.vy = (f.vy || 0) + (ty - (f.vy || 0)) * k;
     if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f)); this.apart(f); if (!this.guest) L.crossed(f, px, py); this.teleport(f, px, py); }
     // pushed by a heavy hit: it dies away by itself, walls stop it, and no steps are heard
@@ -110,12 +110,13 @@ export class Sim {
     const b = f.busy;
     if (b) {
       b.t -= dt; if (b.k === 'swap' && b.t < b.all / 2) f.weapon = b.to;       // (half way: the old one is down, the new one comes up)
-      if (b.k === 'search' && (!c.use || n > 0.3 || Math.hypot(b.body.x - f.x, b.body.y - f.y) > 60)) f.busy = null;
+      if ((b.k === 'search' || b.k === 'help') && (!b.body || (b.k === 'help' && !b.body.dead) || !c.use || n > 0.3 || Math.hypot(b.body.x - f.x, b.body.y - f.y) > 60)) f.busy = null;
       else if (b.k === 'reload' && b.each && c.firePressed && f.mag[f.weapon] > 0) f.busy = null;
       else if (b.t <= 0) {
         f.busy = null;
         if (b.k === 'heal') { R.treat(f, b.what); this.tell({ t: 'healed', f, what: b.what }); }
 
+        if (b.k === 'help' && !this.guest) this.helpUp(b.body, f);
         if (b.k === 'search') { f.looting = b.body; b.body.searched = true; this.tell({ t: 'searched', f, body: b.body }); }
         if (b.k === 'fit' && b.body) { R.swapFit(f, b.body, b.slot); this.tell({ t: 'fitted', f, what: f.fit[b.slot], body: b.body }); }
         if (b.k === 'reload') { const w = W[f.weapon], full = R.magOf(f, f.weapon), add = w.each ? 1 : Math.min(full - f.mag[f.weapon], f[w.ammo]); f.mag[f.weapon] += add; f[w.ammo] -= add; this.tell({ t: 'loaded', f }); if (w.each && f.mag[f.weapon] < full && f[w.ammo] > 0) this.reload(f); }
@@ -132,7 +133,7 @@ export class Sim {
       else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); if (!this.guest) this.lures.push({ x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
       else if (c.mine && f.mines > 0 && f.cool <= 0 && !f.carry) { f.mines--; f.cool = 0.9; const cp = Math.cos(f.pitch), M = R.MINE; if (!this.guest) this.lures.push({ kind: 'mine', n: [0, 0, 1], x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * M.fly, vy: sn * cp * M.fly, vz: M.up - Math.sin(f.pitch) * M.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 600, 'launch', f); this.tell({ t: 'threw', f }); }
       else if (c.usePressed && !still) this.use(f, c);
-      else if (c.use && !still && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
+      else if (c.use && !still && !f.looting) { const m = this.downNear(f), d = this.bodyNear(f); if (m) { f.busy = { k: 'help', body: m, t: R.HELP.time, all: R.HELP.time }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } else if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
       const w = W[f.weapon], held = c.fire && (w.auto || f.weapon === 'fist'), full = !w.mag || f.mag[f.weapon] > 0;
       if (!f.busy && !f.carry && !swing && f.cool <= 0 && (c.firePressed || f.wish || (held && full)) && (!w.spin || f.spin >= 1 || !full)) { f.wish = 0; this.fire(f); }
     }
@@ -143,12 +144,15 @@ export class Sim {
     if (!on && !(w.idle && !f.busy && f.mag[f.weapon] > 0 && f.cool <= 0)) { f.hum = 0; return; } if ((f.hum = (f.hum || 0) - dt) > 0) return; f.hum = on ? 0.3 : 0.45; this.noise(f.x, f.y, f.z + 40, on ? R.LOUD.spin : w.idle, on ? 'spin' : 'sawidle', f);
   }
   apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 32 && d > 0.01) this.level.move(f, dx / d * (32 - d), dy / d * (32 - d), tallOf(f)); } }
-  bodyNear(f, far = 52) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && b.deadT > 1 && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }
+  bodyNear(f, far = 52) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && !b.down && b.deadT > 1 && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }
+  // a partner who is down (missions together, mission.js): whoever stands beside and holds the use key helps them up
+  downNear(f, far = 60) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && b.down && b.deadT > 0.8 && R.mates(f, b) && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }
+  helpUp(d, f) { Object.assign(d, { dead: false, down: false, deadT: 0, hp: R.HELP.hp, busy: null, looting: null, winded: 0, daze: 0, pain: 0, vz: 0, vx: 0, vy: 0, pushX: 0, pushY: 0, aim: 0, burnT: 0.5, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 } }); this.tell({ t: 'up', f: d, by: f }); }
   use(f, c) {
-    if (this.bodyNear(f)) f.tap = 0.3; else this.open(f);
+    if (this.bodyNear(f) || this.downNear(f)) f.tap = 0.3; else this.open(f);
   }
   open(f) {
-    const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how?.startsWith('locked')) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.tell({ t: 'locked', f, key: how.slice(7) }); } if (how === 'exit') this.mission?.finish(); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
+    const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how?.startsWith('locked')) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.tell({ t: 'locked', f, key: how.slice(7) }); } if (how === 'exit') this.mission?.finish(f); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
   }
   teleport(f, px, py) {
     // (level3.js: a place to walk into; who has just come out of one has to leave it first)
