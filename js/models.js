@@ -267,6 +267,8 @@ export function arms(accent, kind, grasp, trigger) { if (kind) { const s = new S
 export function gun(name) { const s = new Shape(); s.on(0); CERAM = COAT[name]; GUNS[name](s); return s.done(); }
 export const GUNNAMES = Object.keys(GUNS);
 // a rocket in the air (its middle at 0), and the noise maker
+// the hit zones as thin frames standing across the line of sight (y to the left, z up, height 1): main.js stretches and turns them
+export function zones(frames) { const s = new Shape(), C = { head: [1, 0.12, 0.08], body: [1, 0.62, 0.05], arm: [0.12, 0.42, 1], leg: [0.15, 0.8, 0.14] }; s.on(0); for (const [k, a, b, lo, hi] of frames) { s.paint([...C[k.slice(0, 3)] || C[k], 0.1]); const w = 0.45, l = -b + 0.3, r = -a - 0.3, z0 = lo * 56 + 0.3, z1 = hi * 56 - 0.3, y = (l + r) / 2, z = (z0 + z1) / 2; for (const q of [z0, z1]) s.box(0, y, q, w, r - l + w, w); for (const q of [l, r]) s.box(0, q, z, w, w, z1 - z0); } return s.done(); }
 export function thing(name) { const s = new Shape();
   if (name === 'grenade') { s.paint(CORE).put(tr(0, 0, 1.7), ry(T)).turn([[-2.2, 0], [-2.2, 1.1], [-1.4, 1.7], [1.2, 1.7], [2, 1.1], [2, 0]], 12); s.paint([1, 0.45, 0.1, 0, 1]).turn([[-0.3, 1.74], [-0.3, 1.86], [0.3, 1.86], [0.3, 1.74]], 12); return s.done(); }
   if (name === 'mine') { s.paint(CORE).put(ry(-T)).turn([[0, 0], [0, 5.2], [0.9, 5.2], [1.9, 3.6], [2, 0]], 12); s.put().paint(STEEL); for (let i = 0; i < 3; i++) s.put(rz(i * 2.094)).box(5.2, 0, 0.5, 2.6, 1.4, 0.7, 0.2); s.put().paint([1, 0.12, 0.05, 0, 1]).ball(0, 0, 2.2, 0.75, 8); return s.done(); }

@@ -1,0 +1,10 @@
+// gjs -m tests/zones.js: the frames that show the hit zones are where shots are judged: thousands of straight lines at a robot, from all sides, standing, crouching and leaning
+import { open } from './load.js'; import * as R from '../js/rules.js'; import { Sim, tallOf, bent } from '../js/sim.js'; import { zones } from '../js/models.js';
+let bad = 0; const ok = (c, t) => { print((c ? 'ok   ' : 'BAD  ') + t); if (!c) bad++; }, { level: L, nav: N } = open(), S = new Sim(L, N), me = S.add('A', [0, 0, 0]), o = S.add('B', [0, 0, 0]); let n = 0, wrong = 0, seen = new Set(), first = '';
+for (const [low, lean] of [[0, 0], [1, 0], [0, 1], [0.5, 0]]) for (let k = 0; k < 6000; k++) {
+  Object.assign(o, { x: 100, y: -40, z: 8, yaw: k * 0.7, low, lean, lx: lean ? 14 : 0, ly: lean ? -9 : 0, dead: false }); const a = k * 1.31, d = 60 + k % 700, x = o.x - Math.cos(a) * d, y = o.y - Math.sin(a) * d, z = o.z + 40, u = (Math.random() - 0.5) * 40, h = Math.random() * 1.1 - 0.04, T = tallOf(o);
+  // through the point u to the left of the middle and h up, on the board that stands across the line of sight
+  const c = lean ? bent(o, h) : o, tx = c.x - Math.sin(a) * u, ty = c.y + Math.cos(a) * u, tz = o.z + h * T, hit = S.body(me, x, y, z, tx - x, ty - y, tz - z, 1.5, false), back = Math.cos(a) * Math.cos(o.yaw) + Math.sin(a) * Math.sin(o.yaw) > 0;
+  const e = R.framesFor(back).find(([, p, q, lo, hi]) => -u > p && -u < q && h > lo && h < hi)?.[0] || null, near = R.framesFor(back).some(([, p, q, lo, hi]) => Math.min(Math.abs(-u - p), Math.abs(-u - q)) < 1.6 || Math.min(Math.abs(h - lo), Math.abs(h - hi)) < 0.03); if (near) continue; n++; if (e) seen.add(e); if ((hit?.zone || null) !== e) { wrong++; first ||= `${e} shown, ${hit?.zone} judged; u ${u.toFixed(1)} h ${h.toFixed(2)} far ${d} low ${low} lean ${lean}`; }
+}
+ok(seen.size === 6 && wrong < n * 0.004, `${n} lines: the frames show what is judged, ${wrong} not ${first}`); const m = zones(R.FRAMES); ok(m.length > 1000 && m.every(Number.isFinite), 'the frames can be drawn'); print(bad ? bad + ' BAD' : 'ALL GOOD');

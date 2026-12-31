@@ -103,6 +103,7 @@ async function load() {
   $('oAim').value = input.aimClick ? 'click' : 'hold'; $('oAim').onchange = e => { input.aimClick = e.target.value === 'click'; input.unaim(); localStorage.setItem('hush.aim', e.target.value); }; if (isTouch()) $('aimRow').hidden = true;
   $('oFree').checked = input.free.on; $('oFree').onchange = e => { input.free.on = e.target.checked; localStorage.setItem('hush.free', e.target.checked ? '1' : '0'); };
   $('oNear').value = held.near ? '1' : '0'; $('oNear').onchange = e => { held.near = e.target.value === '1'; localStorage.setItem('hush.near', e.target.value); };
+  $('oZones').checked = zonesOn; $('oZones').onchange = e => showZones(e.target.checked);
   $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind2', held.kind); };
   $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + (k === 'hands' ? 'hands2' : k), held[k] ? '1' : '0'); }; }
   places(); minds();
@@ -257,6 +258,7 @@ function showCues(dt) {
 function key(k) {
   if (k === 'Pause' || k === 'Escape') { pause(); return; } if (!play || me.dead) return;
   if (panel) { const n = +(/^(?:Digit|Numpad)(\d)$/.exec(k)?.[1] ?? -1) || 10; if (n > 0 && panel.pick[n - 1]) { panel.pick[n - 1](); return; } if (k === 'KeyH' && panel.kind === 'heal') { shut(); return; } }
+  if (k === 'KeyB') { showZones(!zonesOn); say(zonesOn ? 'Hit zones shown.' : 'Hit zones hidden.'); return; }
   if (k === 'KeyH') { heal(); return; } if (k === 'KeyV') { if (sim.special === false) return; if (!me.sight && me.power <= 1) say('The special sight has no power yet.'); order.sight = true; return; } if (k === 'KeyX' && me.fit.self === 'mines') { if (me.mines < 1) say('No mines left.'); order.mine = true; return; }
   if (k === 'KeyN') { if (me.fit.self !== 'goggles') return; if (!me.night && me.battery <= 0) say('The battery is empty.'); order.night = true; return; }
   const G = R.guns(me), i = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[k]; if (i !== undefined && G[i]) order.weapon = G[i]; if (k === 'Next' || k === 'Prev') order.weapon = G[(G.indexOf(me.busy?.k === 'swap' ? me.busy.to : me.weapon) + (k === 'Next' ? 1 : G.length - 1)) % G.length];
@@ -334,6 +336,14 @@ const held = { near: localStorage.getItem('hush.near') !== '0', side: localStora
 const high = () => Math.max(0, Math.min(1, (innerHeight / innerWidth - 0.8) / 1));      // a phone held upright: 1
 const sway = [0, 0, 0, 0]; let bits = [];
 function sparks(x, y, z, n, v = 130) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, u = Math.random(); bits.push({ x, y, z, vx: Math.cos(a) * v * u, vy: Math.sin(a) * v * u, vz: (Math.random() - 0.2) * v, t: 0, all: 0.25 + Math.random() * 0.4 }); } if (bits.length > 160) bits.splice(0, bits.length - 160); }
+// where a shot counts as what: the frames of rules.js, standing across the line of sight as the shot is judged (sim.js `body`). A little nearer to the eye and that much
+// smaller, so that they lie in front of the body and still cover the same spot. They take the light of the place: nobody stands out in the dark because of them
+let zonesOn = localStorage.getItem('hush.zones') === '1'; const showZones = on => { zonesOn = on; $('oZones').checked = on; localStorage.setItem('hush.zones', on ? '1' : '0'); };
+function zoneFrames(o, cam) {
+  const dx = o.x - cam.x, dy = o.y - cam.y, d = Math.hypot(dx, dy); if (o.dead || d < 45) return []; const back = dx * Math.cos(o.yaw) + dy * Math.sin(o.yaw) > 0, h = tallOf(o), k = 1 - 22 / d, up = h / 56, sx = o.lean > 0.02 ? (o.lx || 0) * o.lean / 0.8 / 56 : 0, sy = o.lean > 0.02 ? (o.ly || 0) * o.lean / 0.8 / 56 : 0, c = dx / d, s = dy / d;
+  const m = [c, s, 0, 0, -s, c, 0, 0, sx, sy, up, 0, o.x, o.y, o.z, 1]; for (let i = 0; i < 16; i += 4) for (let j = 0; j < 3; j++) m[i + j] = i === 12 ? [cam.x, cam.y, cam.z][j] + (m[i + j] - [cam.x, cam.y, cam.z][j]) * k : m[i + j] * k;
+  return [{ mesh: view.mesh('zones' + (back ? 'B' : 'F'), () => M.zones(R.framesFor(back))), joints: [m], light: sim.lightAt(o) }];
+}
 let ghost = {};       // (your own body: only its shadow is seen)
 function draw(dt) {
   shotT += dt; now += dt; const w = eyes(), own = w === me, want = w.dead ? w.z + 12 : eyeOf(w) + Math.cos(w.phase * Math.PI * 4) * 1.3 * Math.min(1, w.speed / 120) * (1 - w.low * 0.5); camZ = Math.abs(want - camZ) > 70 ? want : camZ + (want - camZ) * Math.min(1, dt * (w.dead ? 4 : 16)); sound.me = w;
@@ -344,7 +354,7 @@ function draw(dt) {
   for (const o of traces) o.t += dt; traces = traces.filter(o => o.t < TRAIL.stay); for (const o of fx) o.t += dt; fx = fx.filter(o => o.t < o.each * o.seq.length); for (const o of bits) { o.t += dt; o.vz -= 420 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; } bits = bits.filter(o => o.t < o.all);
   for (const f of sim.fighters) if (!f.dead && f !== me && f.hp < 45 && Math.random() < dt * 2.5) sparks(f.x, f.y, f.z + 20 + Math.random() * 20, 3, 60);       // a badly hurt robot sparks now and then
   const cam = { x: w.x + off[0] + (P.x - w.x) * k, y: w.y + off[1] + (P.y - w.y) * k, z: camZ + Math.sin(performance.now() / 19) * shake * 5, yaw: play && own ? input.eyeYaw : w.yaw, pitch: play && own && !me.dead ? input.eyePitch : w.pitch * (w.dead ? 0 : 1), roll: own && me.dead ? 0.5 * Math.min(1, me.deadT * 2) : -side * k * 0.09 + limp, fov: wide, zoom: (1 - 0.12 * k) * (1 - (1 - (R.WEAPONS[placing?.on ? placing.w : w.weapon].zoom || 1)) * (placing?.on ? placing.up : w.aim)) };
-  input.k = (1 - 0.1 * k) * (1 - (R.WEAPONS[me.weapon].scope ? 0.72 : 0.45) * me.aim); const solid = []; for (const f of sim.fighters) if (f !== w) { const l = robot(f, dt); if (own && me.sight && !f.dead && !R.mates(me, f) && R.madeOut(f, Math.max(sim.lightAt(f), me.night ? 170 : 0), Math.hypot(f.x - me.x, f.y - me.y) * R.dizzy(me, wrap(Math.atan2(f.y - me.y, f.x - me.x) - input.eyeYaw)))) l[0].pink = true; for (const o of l) o.who = f; solid.push(...l); } view.sight = own && me.sight && !me.dead ? 1 : 0; if (own && !me.dead && play && R.beam(me) && me.gait !== 'run') laser(me, null, solid);
+  input.k = (1 - 0.1 * k) * (1 - (R.WEAPONS[me.weapon].scope ? 0.72 : 0.45) * me.aim); const solid = []; for (const f of sim.fighters) if (f !== w) { const l = robot(f, dt); if (own && me.sight && !f.dead && !R.mates(me, f) && R.madeOut(f, Math.max(sim.lightAt(f), me.night ? 170 : 0), Math.hypot(f.x - me.x, f.y - me.y) * R.dizzy(me, wrap(Math.atan2(f.y - me.y, f.x - me.x) - input.eyeYaw)))) l[0].pink = true; for (const o of l) o.who = f; solid.push(...l); if (zonesOn) solid.push(...zoneFrames(f, cam)); } view.sight = own && me.sight && !me.dead ? 1 : 0; if (own && !me.dead && play && R.beam(me) && me.gait !== 'run') laser(me, null, solid);
   // night vision, and how much a bright room or a shot dazzles it
   { const on = own && me.night && !me.dead; view.night = on ? 1 : 0; if (on !== draw.night) { draw.night = on; $('night').classList.toggle('on', on); } }
   solid.push(...lying()); const balls = sim.bolts.map(shown), own1 = placing?.on ? hand(dt, cam) : me.dead || !play ? null : hand(dt, cam), scoped = !placing?.on && !w.dead && R.WEAPONS[w.weapon].scope && w.aim > 0.8; if (scoped !== draw.scope) { draw.scope = scoped; $('scope').classList.toggle('on', !!scoped); } if (scoped && own1) own1.list = [];       // (at the eye: you see through it, not the gun)

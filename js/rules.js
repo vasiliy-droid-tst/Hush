@@ -138,6 +138,10 @@ export function zoneAt(h, side) {
   if (h > 0.84) return Math.abs(side) < 6 ? 'head' : null; if (h < 0.44) return Math.abs(side) > 11.5 ? null : side > 0 ? 'legR' : 'legL';
   return side > 10 ? 'armR' : side < -10 ? 'armL' : 'body';
 }
+// the same as frames, for showing them (tests/zones.js holds them to zoneAt): [zone, from, to (to the right), from, to (height, 1 = as tall as it stands)]. Sides as in zoneAt, seen from behind
+export const FRAMES = [['head', -6, 6, 0.84, 1.02], ['body', -10, 10, 0.44, 0.84], ['armR', 10, 17, 0.44, 0.84], ['armL', -17, -10, 0.44, 0.84], ['legR', 0, 11.5, 0, 0.44], ['legL', -11.5, 0, 0, 0.44]];
+// seen from behind the sides are as they are, from the front the other way round
+export const framesFor = back => back ? FRAMES : FRAMES.map(([n, a, b, ...r]) => [n, -b, -a, ...r]);
 // how easily somebody is seen, 0..1: the light where they stand, crouching, moving, a shot just fired
 // the special sight: everybody has it, people and Qwen alike (seconds of power, how fast it comes back, how far its hum is heard)
 export const SIGHT = { max: 20, back: 0.5, hum: 130 };
