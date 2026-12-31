@@ -26,7 +26,7 @@ export class Sound {
   // the way to your ears: from where it seems to come, how loud, how dull. null: too far
   route(e, gain) {
     const c = this.c, me = this.me, g = c.createGain(); if (!me || e.by === me || e.x === undefined) { g.gain.value = gain * 0.55; g.connect(this.head); const v = c.createGain(); v.gain.value = 0.3; g.connect(v); v.connect(this.verb); return g; }
-    const h = this.nav.hear(e.x, e.y, me.x, me.y, Nav.far(e.loud)); if (!h || h.d > e.loud * 1.1) return null; const near = clamp(1 - h.d / (e.loud * 1.1), 0, 1); g.gain.value = gain * near ** 1.6;
+    const h = this.nav.hear(e.x, e.y, me.x, me.y, Nav.far(e.loud), e.z, me.z); if (!h || h.d > e.loud * 1.1) return null; const near = clamp(1 - h.d / (e.loud * 1.1), 0, 1); g.gain.value = gain * near ** 1.6;
     const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = clamp((h.open ? 16000 : 5200) * (1 - h.d / 4500), 500, 16000);
     const a = Math.atan2(h.y - me.y, h.x - me.x) - me.yaw, p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; const X = -Math.sin(a), Z = -Math.cos(a), dz = clamp((e.z - me.z) / Math.max(120, h.d), -0.6, 0.6); if (p.positionX) { p.positionX.value = X; p.positionY.value = dz; p.positionZ.value = Z; } else p.setPosition(X, dz, Z);
     g.connect(f); f.connect(p); p.connect(this.head); const v = c.createGain(); v.gain.value = h.open ? 0.35 : 0.7; f.connect(v); v.connect(this.verb); return g;

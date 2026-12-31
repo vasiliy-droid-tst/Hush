@@ -1,5 +1,5 @@
 // Hush: the page itself: loads the level, runs the hunt, shows it.
-import { MAPS, fetchMap, mapOf } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { grasp, robotPose, firstPerson } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
+import { MAPS, fetchMap, mapOf, ownMaps } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { grasp, robotPose, firstPerson } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', rounds: 'Revolver rounds', cells: 'Arc cells', medkits: 'Repair kit', lures: 'Noise maker', armour: 'Armour' };
 const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
 let choice = R.goodSet((() => { try { return JSON.parse(localStorage.getItem('hush.set')); } catch (e) { return null; } })() || { [R.placeOf(localStorage.getItem('hush.special')) || 'x']: localStorage.getItem('hush.special') }), armed = false, glows = [];
@@ -86,7 +86,7 @@ document.body.classList.toggle('touch', isTouch());
 let mapId = null, moving = 0;
 function land(m) { if (m.id === mapId && m.level === level) return; ({ id: mapId, wad, level, nav } = m); view.land(wad, level); sound.wad = wad; sound.nav = nav; chooseMap(); }
 function chooseMap() {
-  const el = $('oMap'); if (!el.options.length) for (const m of MAPS) el.append(new Option(m.name, m.id)); const now = host?.land?.id || mapId; el.value = now; el.disabled = !!guest; $('aboutMap').textContent = (host?.land && host.sim ? 'From the next round. ' : guest ? 'The host has chosen it. ' : '') + mapOf(now).about;
+  const el = $('oMap'); if (!el.options.length) for (const m of MAPS) el.append(new Option(m.name, m.id)); const now = host?.land?.id || mapId; el.value = now; el.disabled = !!guest; for (const q of el.options) q.disabled = !!mapOf(q.value).private && !!net; $('aboutMap').textContent = (host?.land && host.sim ? 'From the next round. ' : guest ? 'The host has chosen it. ' : '') + mapOf(now).about;
   el.onchange = async () => {
     const id = el.value, n = ++moving; localStorage.setItem('hush.map', id); $('go').disabled = true; $('aboutMap').textContent = 'Loading …';
     try { const m = await fetchMap(id); if (n !== moving || guest) return; if (alone()) drop(); if (host) host.land = m; else { land(m); begin(); $('go').textContent = 'Start the hunt'; choose(); } } catch (e) { $('netSays').textContent = e.message; }
@@ -95,6 +95,7 @@ function chooseMap() {
 }
 
 async function load() {
+  await ownMaps();
   ({ id: mapId, wad, level, nav } = await fetchMap(localStorage.getItem('hush.map')).catch(() => fetchMap(MAPS[0].id))); view = new View($('c'), wad, level); sound = new Sound(wad, nav); input = new Input($('c'), $);
   input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch() && performance.now() > settling) pause(); };
   const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
@@ -191,6 +192,7 @@ function lobby() {
   const name = $('name'); name.value = localStorage.getItem('hush.name') || ''; name.onchange = () => localStorage.setItem('hush.name', name.value.trim()); const mine = () => { localStorage.setItem('hush.name', name.value.trim()); return name.value.trim() || 'Player'; }, room = new URLSearchParams(location.search).get('room'); if (room) $('code').value = room.slice(0, 4).toUpperCase();
   const busy = on => { $('make').disabled = $('join').disabled = $('go').disabled = on; }, note = t => { $('netSays').textContent = t; }, sit = () => { $('alone').hidden = true; $('room').hidden = false; $('go').disabled = false; };
   $('make').onclick = async () => {
+    if (mapOf(host?.land?.id || mapId).private) { note('This map is only for this PC. Choose another one for a room.'); return; }
     if (alone()) drop(); busy(true); net = new Net(); net.onStatus = note; const free = () => { for (let i = 1; i < SEATS; i++) if (!host.players.has(i)) return i; return null; };
     try { const n = mine(), h = newHost(net, n); net.pickId = free; net.onJoin = (id, nm) => { h.join(id, nm); say(`${h.players.get(id).name} has come in.`); }; net.onMessage = (m, id) => h.message(id, m); net.onLeave = id => h.leave(id); tellPick(); const code = await net.host(n); sim = null; sit(); $('roomCode').textContent = code; $('sub').textContent = 'Give your friends this code. Start when they are here; who comes later joins the next round.'; $('go').textContent = 'Start the round'; note(''); whole(h.who()); chooseKind(); }
     catch (e) { host = null; net.close(); net = null; if (!sim) begin(); busy(false); }
@@ -244,7 +246,7 @@ const ICON = { step: '<ellipse cx="8" cy="8" rx="3.300" ry="5.500"/><circle cx="
 function cue(e) {
   if (!play || me.dead || e.from === me || !e.loud) return; const type = R.mates(me, e.from) || R.mates(me, e.by) ? 'mate' : e.kind === 'step' && e.loud > 500 ? 'run' : CUE[e.kind] || 'other';
   if (type === 'door' && me.door && sim.t - me.doorT < 9) { const c = level.centre(me.door); if (c.x === e.x && c.y === e.y) return; }      // (your own door)
-  const reach = e.loud * (me.daze > 0 ? 0.5 : 1); if (Math.hypot(e.x - me.x, e.y - me.y) > reach) return; const h = nav.hear(e.x, e.y, me.x, me.y, Nav.far(e.loud)); if (!h || h.d > reach) return;
+  const reach = e.loud * (me.daze > 0 ? 0.5 : 1); if (Math.hypot(e.x - me.x, e.y - me.y) > reach) return; const h = nav.hear(e.x, e.y, me.x, me.y, Nav.far(e.loud), e.z, me.z); if (!h || h.d > reach) return;
   const id = (e.from ? e.from.id : `${e.x | 0},${e.y | 0}`) + type; let q = cues.get(id); if (!q) { const el = document.createElement('div'); el.className = type; el.innerHTML = `<i></i><svg viewBox="0 0 24 24">${ICON[type === 'mate' ? CUE[e.kind] || 'other' : type === 'run' ? 'step' : type]}</svg>`; $('cues').append(el); cues.set(id, q = { el }); }
   const rise = e.z - me.z; q.el.classList.toggle('up', rise > 58); q.el.classList.toggle('down', rise < -58);       // (from above or below: a small arrow at the mark)
   q.a = Math.atan2(h.y - me.y, h.x - me.x); q.t = 0; q.k = 0.35 + 0.65 * (1 - h.d / reach); q.last = type === 'step' || type === 'run' ? 1 : 1.6; if (type === 'run') { const w = cues.get(id.slice(0, -3) + 'step'); if (w) w.t = 9; }

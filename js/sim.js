@@ -24,22 +24,22 @@ export class Sim {
   // the acid pits of this map: burning ground with no way back to where the fight is (nav.home)
   get acid() { if (this.pits) return this.pits; const N = this.nav, L = this.level, on = new Set(); for (const i of N.places) if (i < N.N) on.add(L.sectorAt(...N.at(i))); return this.pits = new Set(L.sectors.filter(s => R.ACID.kinds.includes(s.sp & 31) && !on.has(s))); }
   burn(f, dt) {
-    if (this.guest || f.dead || !this.acid.size) return; const s = this.level.sectorAt(f.x, f.y); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; }
+    if (this.guest || f.dead || !this.acid.size) return; const s = this.level.sectorAt(f.x, f.y, f.z); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; }
     if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', R.ACID.dmg, { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
   }
   on(fn) { this.listeners.push(fn); }
   tell(e) { if (this.silent || (this.guest && e.t !== 'noise' && e.t !== 'fire')) return; for (const f of this.listeners) f(e); }
   noise(x, y, z, loud, kind, by, from = by) { if (by) by.noise = Math.max(by.noise, loud); this.tell({ t: 'noise', x, y, z, loud, kind, by, from }); }
-  add(name, [x, y, a]) { const f = R.newFighter(this.next++, name); Object.assign(f, { x, y, yaw: a, z: this.level.ground(x, y, this.level.sectorAt(x, y).floor) }); this.fighters.push(f); return f; }
+  add(name, [x, y, a, z]) { const f = R.newFighter(this.next++, name); Object.assign(f, { x, y, yaw: a, z: this.level.ground(x, y, this.level.sectorAt(x, y, z).floor) }); this.fighters.push(f); return f; }
   lightAt(f) { return this.level.lightAt(f.x, f.y, f.z + tallOf(f) * 0.6); }
   // a starting place out of everybody's sight, and as far off as can be
   farStart() {
-    let best = null, bs = -1; for (const s of this.nav.starts()) { const z = this.level.sectorAt(s[0], s[1]).floor + 40; let d = 1e9; for (const f of this.fighters) if (!f.dead) { d = Math.min(d, Math.hypot(f.x - s[0], f.y - s[1])); if (this.level.sees({ x: f.x, y: f.y, z: eyeOf(f) }, { x: s[0], y: s[1], z })) d *= 0.1; } d *= 0.8 + Math.random() * 0.4; if (d > bs) { bs = d; best = s; } } return best;
+    let best = null, bs = -1; for (const s of this.nav.starts()) { const z = this.level.sectorAt(s[0], s[1], s[3]).floor + 40; let d = 1e9; for (const f of this.fighters) if (!f.dead) { d = Math.min(d, Math.hypot(f.x - s[0], f.y - s[1])); if (this.level.sees({ x: f.x, y: f.y, z: eyeOf(f) }, { x: s[0], y: s[1], z })) d *= 0.1; } d *= 0.8 + Math.random() * 0.4; if (d > bs) { bs = d; best = s; } } return best;
   }
 
   // where two teams begin: each together in its own part of the map, as far from the other as can be. Returns two lists of places
   teamStarts() {
-    const S = this.nav.starts(), way = (a, b) => { const p = this.nav.path(a[0], a[1], b[0], b[1]) || [[1e4, 0]]; let l = 0, q = a; for (const n of p) { l += Math.hypot(n[0] - q[0], n[1] - q[1]); q = n; } return l; };
+    const S = this.nav.starts(), way = (a, b) => { const p = this.nav.path(a[0], a[1], b[0], b[1], a[3], b[3]) || [[1e4, 0]]; let l = 0, q = a; for (const n of p) { l += Math.hypot(n[0] - q[0], n[1] - q[1]); q = n; } return l; };
     let best = [-1]; for (let i = 0; i < 4; i++) { const a = S[Math.random() * S.length | 0]; for (const b of S) if (a !== b) { const d = way(a, b); if (d > best[0]) best = [d, a, b]; } }
     const [, a, b] = best, l = S.map(s => ({ s, k: (s === a ? 0 : way(a, s)) - (s === b ? 0 : way(b, s)) })).sort((p, q) => p.k - q.k).map(o => o.s), n = Math.min(4, l.length >> 1), near = (l, a) => l.sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1])), T = [near(l.slice(0, n), a), near(l.slice(-n), b)]; this.part(T, [a, b]); return Math.random() < 0.5 ? T : T.reverse();
   }
@@ -48,9 +48,9 @@ export class Sim {
     const APART = 260, N = this.nav, L = this.level, gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); let room = null;
     for (let turn = 0; turn < 8; turn++) {
       let hit = null; for (const p of T[0]) for (const q of T[1]) if (gap(p, q) < APART) hit = [p, q]; if (!hit) return;
-      room ??= N.places.filter(i => i < N.N && N.sec[i] && !N.sec[i].door && !N.sec[i].lift && !(N.sec[i].sp & 31)).map(i => N.flat(i)).filter(p => N.free(p[0], p[1], L.sectorAt(p[0], p[1]).floor));
+      room ??= N.places.filter(i => i < N.N && N.sec[i] && !N.sec[i].door && !N.sec[i].lift && !(N.sec[i].sp & 31)).map(i => N.flat(i)).filter(p => N.free(p[0], p[1], L.sectorAt(...p).floor));
       const k = gap(hit[0], ends[0]) > gap(hit[1], ends[1]) ? 0 : 1, own = T[k], foes = T[1 - k], i = own.indexOf(hit[k]), good = room.filter(p => foes.every(f => gap(p, f) >= APART) && own.every((o, j) => j === i || gap(p, o) > 90)); if (!good.length) return;
-      const best = good.reduce((m, p) => gap(p, ends[k]) < gap(m, ends[k]) ? p : m); own[i] = [best[0], best[1], own[i][2]];
+      const best = good.reduce((m, p) => gap(p, ends[k]) < gap(m, ends[k]) ? p : m); own[i] = [best[0], best[1], own[i][2], best[2]];
     }
   }
 

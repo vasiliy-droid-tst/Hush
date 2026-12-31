@@ -4,7 +4,7 @@ export const CELL = 32, SHUT = 420;      // a shut door is worth this much dista
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 export class Nav {
   constructor(level) {
-    const L = this.level = level; this.x0 = L.x0; this.y0 = L.y0; this.w = Math.ceil((L.x1 - L.x0) / CELL); this.h = Math.ceil((L.y1 - L.y0) / CELL); const N = this.N = this.w * this.h; let M = N; this.more = []; this.over = new Map();
+    const L = this.level = level; this.x0 = L.x0; this.y0 = L.y0; this.w = Math.ceil((L.x1 - L.x0) / CELL); this.h = Math.ceil((L.y1 - L.y0) / CELL); if (L.three) { this.build(); return; } const N = this.N = this.w * this.h; let M = N; this.more = []; this.over = new Map();
     // squares on top of bridges, crates and ramps: [x, y, z, square below]
     if (L.solids.length) for (let i = 0; i < N; i++) { const [x, y] = this.at(i); for (const s of L.solidsNear(x, y)) { if (s.near(x, y).d > -2 || !this.inside(x, y)) continue; const z = s.topAt(x, y); if (z <= L.sectorAt(x, y).floor + 1 || L.roof(x, y, z) - z < TALL || !this.free(x, y, z)) continue; if (!this.over.has(i)) this.over.set(i, []); this.over.get(i).push(M++); this.more.push([x, y, z, i]); } }
     this.M = M;
@@ -35,6 +35,9 @@ export class Nav {
     this.places = q; this.dist = new Float64Array(M); this.from = new Int32Array(M);
   }
   starts() { return this.begin; }
+  push(h, v) { push(h, v); } pop(h) { return pop(h); }
+  // how many squares wide the narrower way across a square is (up to 9)
+  wide(i) { const f = d => { let n = 1; for (const k of [d, -d]) for (let j = i + k; j < this.N && this.ok[j] && n < 9; j += k) n++; return n; }; return Math.min(f(1), f(this.w)); }
   // no solid thing in the way of a body standing there?
   free(x, y, z, r = RADIUS - 2) { for (const s of this.level.solidsNear(x, y)) { if (s.z1 - z <= STEP || s.z0 >= z + TALL) continue; const q = s.near(x, y); if (q.d < r && s.topAt(q.px, q.py) - z > STEP && s.underAt(q.px, q.py) < z + TALL) return false; } return true; }
   // walking from a square of the net into the one beside it (j, of the floors): where does one stand then? -1: no way
@@ -93,7 +96,7 @@ export class Nav {
   // can one walk straight there? (three lines side by side)
   straight(o, tx, ty, tz = null) {
     const L = this.level, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy); if (d < 1) return true; const nx = -dy / d * 13, ny = dx / d * 13, n = Math.ceil(d / 24);
-    for (const k of [0, 1, -1]) { let x = o.x + nx * k, y = o.y + ny * k, z = L.ground(o.x, o.y, o.z); for (let i = 0; i < n; i++) { const X = x + dx / n, Y = y + dy / n; if (L.crosses(x, y, X, Y, z, TALL) || L.sectorAt(X, Y).lift || !this.free(X, Y, z, 2)) return false; x = X; y = Y; const g = L.under(x, y, z); if (z - g > 40) return false; z = g; } if (tz !== null && Math.abs(z - tz) > 40) return false; }
+    for (const k of [0, 1, -1]) { let x = o.x + nx * k, y = o.y + ny * k, z = L.ground(o.x, o.y, o.z); for (let i = 0; i < n; i++) { const X = x + dx / n, Y = y + dy / n; if (L.crosses(x, y, X, Y, z, TALL) || L.sectorAt(X, Y, z).lift || !this.free(X, Y, z, 2)) return false; x = X; y = Y; const g = L.under(x, y, z); if (z - g > 40) return false; z = g; } if (tz !== null && Math.abs(z - tz) > 40) return false; }
     return true;
   }
   // How a sound spreads from its square, against the arrows of the net (so the way is the one from an ear to the sound).

@@ -82,14 +82,19 @@ class H(SimpleHTTPRequestHandler):
 
     def path_ok(self):          # nothing hidden (.git and the like)
         # (the journal is about the player: only the game itself gets it, below)
-        return not any(p.startswith(".") or p.lower().startswith(("qwen-journal", "designer-key")) for p in urllib.parse.unquote(self.path.split("?")[0].split("#")[0]).split("/") if p)
+        parts = [p for p in urllib.parse.unquote(self.path.split("?")[0].split("#")[0]).split("/") if p]
+        if any(p.lower() == "private" for p in parts) and not self.here():       # (maps that belong to others: never leave this PC)
+            return False
+        return not any(p.startswith(".") or p.lower().startswith(("qwen-journal", "designer-key")) for p in parts)
 
     def may_ask(self):
         return o.share or self.client_address[0] == "127.0.0.1"
 
+    def here(self):             # a browser on this very PC
+        return self.client_address[0] == "127.0.0.1" and (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("localhost", "127.0.0.1")
+
     def designer(self):
-        here = self.client_address[0] == "127.0.0.1" and (self.headers.get("Host") or "").rsplit(":", 1)[0] in ("localhost", "127.0.0.1")
-        return here or hmac.compare_digest((self.headers.get("X-Designer") or "").encode("latin-1", "replace"), KEY.encode())
+        return self.here() or hmac.compare_digest((self.headers.get("X-Designer") or "").encode("latin-1", "replace"), KEY.encode())
 
     def answer(self, code, data):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
