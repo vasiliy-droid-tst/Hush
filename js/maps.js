@@ -4,7 +4,9 @@ import { EXTRA } from './extra3d.js'; import { Wad } from './wad.js'; import { L
 export const MAPS = [
   { id: 'e1m1', lump: 'E1M1', plain: true, mission: true, next: 'e1m2', guards: 7, name: 'Mission 1: the outer works', about: 'Alone or together (1 to 4): get in, find the blue key and the way out. Guards walk their rounds. Stay in the dark, or fight.' },
   { id: 'e1m2', lump: 'E1M2', plain: true, mission: true, next: 'e1m3', guards: 7, name: 'Mission 2: the depot', about: 'Alone or together (1 to 4): three keys, a teleporter, floors that sink, and more guards. What you carried out of Mission 1 comes along.' },
-  { id: 'e1m3', lump: 'E1M3', plain: true, mission: 'acid', guards: 8, name: 'Mission 3: the works below', about: 'Alone or together (1 to 4): one key, many lifts, acid that burns, stairs that build themselves and eight secrets. What you carried out of Mission 2 comes along.' },
+  { id: 'e1m3', lump: 'E1M3', plain: true, mission: 'acid', next: 'e1m4', guards: 8, name: 'Mission 3: the works below', about: 'Alone or together (1 to 4): one key, many lifts, acid that burns, stairs that build themselves and eight secrets. What you carried out of Mission 2 comes along.' },
+  { id: 'e1m4', lump: 'E1M4', without: [[-976, -768]], plain: true, mission: 'acid', next: 'e1m5', guards: 8, name: 'Mission 4: the acid cellar', about: 'Alone or together (1 to 4): two keys. One lies in a cellar full of acid: put on a suit from the rack first, it keeps you safe for a minute. Out in the open you are seen from far away. What you carried out of Mission 3 comes along.' },
+  { id: 'e1m5', lump: 'E1M5', plain: true, mission: true, guards: 9, name: 'Mission 5: the control station', about: 'Alone or together (1 to 4): one key among crates, computers and flooded halls, with nine guards. Many corners to listen at. What you carried out of Mission 4 comes along.' },
   { id: 'map02-org', of: 'map02', lump: 'MAP02', plain: true, name: 'The old works', about: 'Halls, stairs and water. Middle-sized: 2 to 6.' },
   { id: 'map02', lump: 'MAP02', name: 'The old works v2', about: 'Halls, stairs and water, with bridges over both great halls and a high walk in the yard. Middle-sized: 2 to 6.' },
   { id: 'e2m5', lump: 'E2M5', plain: true, name: 'The vaults', about: 'Dark halls behind bars and doors. Very large: long, quiet hunts. The best one for 8.' },
@@ -56,6 +58,7 @@ export async function ownMaps() { try { const r = await fetch('data/private/maps
 export const mapOf = id => MAPS.find(m => m.id === id) || MAPS.find(m => !m.mission);
 export async function fetchMap(id) {
   const m = mapOf(id), P = m.private ? 'data/private/' : 'data/', r = await fetch(`data/${m.of || m.id}.wad`, { cache: 'no-cache' }); if (!r.ok) throw new Error('The map could not be loaded.');
-  const wad = new Wad(await r.arrayBuffer()), level = m.private ? new Level3(await (await fetch(`${P}${m.id}.json`, { cache: 'no-cache' })).json()) : new Level(wad.level(m.lump), EXTRA[m.id], m.mission); level.guards = m.guards; if (level.data?.net) level.net = await (await fetch(`${P}${m.id}.net.json`, { cache: 'no-cache' })).json(); const l = await fetch(`${P}${m.id}.light`, { cache: 'no-cache' }).catch(() => null);
+  const wad = new Wad(await r.arrayBuffer()), level = m.private ? new Level3(await (await fetch(`${P}${m.id}.json`, { cache: 'no-cache' })).json()) : new Level(wad.level(m.lump), EXTRA[m.id], m.mission); level.guards = m.guards; level.without = m.without;       // (without: things nobody can get at)
+  if (level.data?.net) level.net = await (await fetch(`${P}${m.id}.net.json`, { cache: 'no-cache' })).json(); const l = await fetch(`${P}${m.id}.light`, { cache: 'no-cache' }).catch(() => null);
   if (l?.ok) { level.light = Air.read(await l.arrayBuffer()); level.lm = `${P}${m.id}.lm.png?${level.light.w}x${level.light.h}-${l.headers.get('last-modified') || ''}`; } return { id: m.id, wad, level, nav: m.private ? new Nav3(level) : new Nav(level) };
 }

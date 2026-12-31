@@ -6,9 +6,9 @@ const DOOR = { 1: 'use', 26: 'use', 27: 'use', 28: 'use', 31: 'stay', 32: 'stay'
 const SWITCH = { 103: 'open', 133: 'open', 135: 'open', 137: 'open', 62: 'lift', 123: 'lift' };
 const WALK = { 88: 'lift', 120: 'lift' };
 // missions (mission.js) only: doors that need a key, doors opened by walking past, floors that sink for good, the way out
-const LOCK = { 26: 'blue', 32: 'blue', 27: 'yellow', 34: 'yellow', 28: 'red', 33: 'red' }, PRESS = { ...SWITCH, 23: 'sink', 71: 'sink', 102: 'sink', 63: 'open', 7: 'stairs', 20: 'rise', 11: 'exit', 51: 'exit' }, PASS = { ...WALK, 2: 'open', 109: 'open', 38: 'sink', 19: 'sink', 58: 'rise' };
+const LOCK = { 26: 'blue', 32: 'blue', 27: 'yellow', 34: 'yellow', 28: 'red', 33: 'red' }, PRESS = { ...SWITCH, 23: 'sink', 71: 'sink', 102: 'sink', 63: 'open', 7: 'stairs', 20: 'rise', 11: 'exit', 51: 'exit' }, PASS = { ...WALK, 2: 'open', 109: 'open', 38: 'sink', 19: 'sink', 36: 'sink', 58: 'rise' };
 // (how far a floor sinks: to the lowest floor beside it, or to the highest, or to 8 above that)
-const DEEP = { 23: 0, 38: 0, 19: 1, 102: 1, 71: 2 };
+const DEEP = { 23: 0, 38: 0, 19: 1, 102: 1, 71: 2, 36: 2 };
 export const NOT = 0xffff;
 
 export class Level {

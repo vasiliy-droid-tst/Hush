@@ -4,7 +4,7 @@ import * as R from './rules.js';
 import { Bot } from './bot.js';
 export const GUARD = { most: 7, hp: 45, force: 0.5, far: 420, react: 1, aim: 0.16, eyes: 0.72, ears: 0.85, start: 650, apart: 260, pair: 3, each: 2 };       // (many against one: they are weaker than an equal in a duel. force: what is left of a blow by them. far: how far from its post a guard walks; start: nobody this near to where you come in)
 const ARMS = ['smg', 'shotgun', null, 'rifle', 'smg', null, 'shotgun', 'smg', 'rifle'];       // (null: only a pistol)
-const MONSTERS = new Set([3004, 9, 3001, 3002, 58, 3005, 3003, 3006]), KEY = { 5: 'blue', 40: 'blue', 6: 'yellow', 39: 'yellow', 13: 'red', 38: 'red' }, GOODS = { 2012: 'kit', 2048: 'ammo', 2049: 'ammo', 17: 'ammo', 2046: 'ammo', 2018: 'armour', 2019: 'armour' };
+const MONSTERS = new Set([3004, 9, 3001, 3002, 58, 3005, 3003, 3006]), KEY = { 5: 'blue', 40: 'blue', 6: 'yellow', 39: 'yellow', 13: 'red', 38: 'red' }, GOODS = { 2012: 'kit', 2048: 'ammo', 2049: 'ammo', 17: 'ammo', 2046: 'ammo', 2018: 'armour', 2019: 'armour', 2025: 'suit' };
 export const here = t => (t.flags & 2) && !(t.flags & 16);       // (as in the original's middle difficulty, one player)
 export const startOf = level => { const t = level.things.find(t => t.type === 1); return [t.x, t.y, t.a * Math.PI / 180]; };
 // together: the level's own places for the second, third and fourth player; for more, or for who comes later, the nearest free ground
@@ -28,7 +28,7 @@ export class Mission {
    
     const L = sim.level, N = sim.nav, S = startOf(L); this.sim = sim; this.players = [who].flat(); this.me = this.players[0]; for (const f of this.players) f.team = 0; sim.mission = this; this.done = false; this.down = 0; this.seen = 0; this.t = 0; this.found = new Set(); this.secrets = L.sectors.filter(s => (s.sp & 31) === 9).length; this.bots = []; this.alarmed = new Set();
     // (at least four repair kits: if the level has fewer, some of its small medicine packs become kits, well apart)
-    const goods = L.things.filter(t => here(t) && (KEY[t.type] || GOODS[t.type])), kits = goods.filter(t => GOODS[t.type] === 'kit'), packs = L.things.filter(t => here(t) && t.type === 2011); while (kits.length < 4 && packs.length) { const far = t => Math.min(1e6, ...kits.map(q => Math.hypot(q.x - t.x, q.y - t.y))), t = packs.reduce((a, b) => far(b) > far(a) ? b : a); if (far(t) < 400) break; packs.splice(packs.indexOf(t), 1); kits.push(t); goods.push(t); }
+    const goods = L.things.filter(t => here(t) && (KEY[t.type] || GOODS[t.type]) && !L.without?.some(p => p[0] === t.x && p[1] === t.y)), kits = goods.filter(t => GOODS[t.type] === 'kit'), packs = L.things.filter(t => here(t) && t.type === 2011); while (kits.length < 4 && packs.length) { const far = t => Math.min(1e6, ...kits.map(q => Math.hypot(q.x - t.x, q.y - t.y))), t = packs.reduce((a, b) => far(b) > far(a) ? b : a); if (far(t) < 400) break; packs.splice(packs.indexOf(t), 1); kits.push(t); goods.push(t); }
     while (kits.length > 7) { const lone = t => Math.min(...kits.filter(q => q !== t).map(q => Math.hypot(q.x - t.x, q.y - t.y))), t = kits.reduce((a, b) => lone(b) < lone(a) ? b : a); kits.splice(kits.indexOf(t), 1); goods.splice(goods.indexOf(t), 1); }       // (and no more than seven)
     this.items = goods.map((t, i) => ({ i, what: KEY[t.type] ? 'key' : GOODS[t.type] || 'kit', key: KEY[t.type], x: t.x, y: t.y, sec: L.sectorAt(t.x, t.y), get z() { return this.sec.floor; } }));       // (some lie on floors that sink)
     this.keys = [...new Set(this.items.filter(o => o.key).map(o => o.key))];
@@ -44,16 +44,18 @@ export class Mission {
     const S = this.sim, up = this.players.filter(f => !f.dead); if (this.done || !up.length) return; this.t += dt;
     for (const b of this.bots) if (b.state === 'fight' && !this.alarmed.has(b)) { this.alarmed.add(b); this.seen++; }
     for (const me of up) {
+      if (me.suit > 0) me.suit = Math.max(0, me.suit - dt);
     // (as far as in the original: some lie in niches one can only reach into)
     for (const o of this.items) if (!o.gone && Math.max(Math.abs(o.x - me.x), Math.abs(o.y - me.y)) < 36 && Math.abs(o.z - me.z) < 45) this.pick(o, me);
     const s = S.level.sectorAt(me.x, me.y, me.z); if ((s.sp & 31) === 9 && !this.found.has(s) && me.z < s.floor + 2) { this.found.add(s); S.tell({ t: 'secret', f: me, n: this.found.size, of: this.secrets }); }
     }
   }
   // what guests have to know, and how their copy takes it over
-  state() { return { k: [...this.sim.level.keys], g: this.items.filter(o => o.gone).map(o => o.i), d: this.down, b: this.bots.length, s: this.found.size, t: Math.round(this.t), n: this.seen, x: this.done ? 1 : 0 }; }
-  apply(q) { if (!q) return; const K = this.sim.level.keys; K.clear(); for (const k of q.k || []) K.add(k); const gone = new Set(q.g || []); for (const o of this.items) o.gone = gone.has(o.i); this.down = q.d; this.bots = { length: q.b }; this.found = { size: q.s }; this.t = q.t; this.seen = q.n; this.done = !!q.x; }
+  state() { return { k: [...this.sim.level.keys], g: this.items.filter(o => o.gone).map(o => o.i), d: this.down, b: this.bots.length, s: this.found.size, t: Math.round(this.t), n: this.seen, x: this.done ? 1 : 0, u: this.players.filter(f => f.suit > 0).map(f => [f.id, Math.ceil(f.suit)]) }; }
+  apply(q) { if (!q) return; const K = this.sim.level.keys; K.clear(); for (const k of q.k || []) K.add(k); const gone = new Set(q.g || []); for (const o of this.items) o.gone = gone.has(o.i); this.down = q.d; this.bots = { length: q.b }; this.found = { size: q.s }; this.t = q.t; this.seen = q.n; this.done = !!q.x; const U = new Map(q.u || []); for (const f of this.sim.fighters) f.suit = U.get(f.id) || 0; }
   pick(o, f) {
     const S = this.sim; let said = null; if (o.what === 'key') { S.level.keys.add(o.key); said = `the ${o.key} key`; }
+    else if (o.what === 'suit') { if (f.suit > R.SUIT.again) return; f.suit = R.SUIT.time; S.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); S.tell({ t: 'got', f, what: 'suit', said: `an acid suit for ${R.SUIT.time} seconds` }); return; }
     else if (o.what === 'kit') { if (f.medkits >= R.MOST.medkits) return; f.medkits++; said = 'a repair kit'; }
     else if (o.what === 'armour') { if (f.armour >= R.MOST.armour) return; f.armour = R.MOST.armour; said = 'fresh armour'; }
     else { const before = JSON.stringify([f.bullets, f.shells, f.rounds, f.cells]); const give = {}; for (const g of R.guns(f)) { const w = R.WEAPONS[g], k = w.ammo; if (R.MOST[k]) give[k] = Math.max(give[k] || 2, Math.ceil(w.mag * 0.5)); } for (const k in give) f[k] = Math.min(R.MOST[k], f[k] + give[k]); if (JSON.stringify([f.bullets, f.shells, f.rounds, f.cells]) === before) return; said = 'ammunition'; }

@@ -24,6 +24,8 @@ export const WEAPONS = {
 };
 // ---- kinds of game. In teams nobody can hurt a team-mate (yourself you can), and mines let them pass
 // a mission together: seconds to help somebody up, and the health they get up with
+// an acid suit from a rack in a mission: so many seconds without burns; the rack never runs empty (a new one when less than `again` is left)
+export const SUIT = { time: 60, again: 40 };
 export const HELP = { time: 3, hp: 40 };
 export const TYPES = { duel: 'Duel, 1 against 1', all: 'Free for all', team: 'Team deathmatch' }, TEAMS = ['Blue', 'Red'];
 export const mates = (a, b) => !!a && !!b && a !== b && a.team !== null && a.team === b.team;

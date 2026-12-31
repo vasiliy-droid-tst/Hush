@@ -213,6 +213,7 @@ export class Bot {
       if (s.door && s.ceil - s.floor < TALL && L.sectorAt(f.x, f.y, f.z) !== s) { const l = s.lines.filter(l => l.back === s).sort((a, b) => dist(a, f) - dist(b, f))[0]; if (dist(l, f) > 60) break; this.held = true; if (dist(l, f) < 30) this.gas = 0; this.look = Math.atan2(clampOn(l, f)[1] - f.y, clampOn(l, f)[0] - f.x); if (this.press <= 0 && (!s.mover || s.mover.dir < 0)) { this.press = 0.6; this.mine = S.t; L.moveDoor(s, f.low > 0.5); } break; }
       if (s.lift && s.floor - f.z > 24 && (!L.three || s.floor > s.floor0 + 4)) { this.held = true; this.gas = 0; if (!s.mover && this.press <= 0) { this.press = 1; this.mine = S.t; L.callLift(s); } break; }
       if (s.lift && s.mover?.dir > 0) { this.held = true; this.gas = 0; break; }
+      { const m = L.sectorAt(f.x, f.y, f.z); if (!s.lift && !s.door && m.lift && !m.sink && m.downTo < m.floor - 24 && s.floor < f.z - 24 && s.ceil - f.z < TALL) { this.held = true; this.gas = 0; if (!m.mover && this.press <= 0) { this.press = 1; this.mine = S.t; L.callLift(m); } break; } }       // (up on a lift, and the way on is below, behind the wall: down with it)
       if (!s.lift && s.floor - f.z > 24 && L.sectorAt(f.x, f.y, f.z).lift) { this.held = true; this.gas = 0; const m = L.sectorAt(f.x, f.y, f.z); if (!m.mover && m.floor < s.floor - 24) L.callLift(m); break; }
     }
     return false;
