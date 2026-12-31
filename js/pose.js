@@ -1,6 +1,6 @@
 // How robots stand, walk, hold, reload and fall, and how a weapon's parts move: numbers in, joint matrices out. (No screen needed.)
 import { mul, tr, rx, ry, rz, sc, all, at, sub3, add3, dot3, limb, bend, basis } from './shape.js';
-import { BODY as B, HELD, HINGE } from './models.js';
+import { BODY as B, HELD, HINGE, gun as gunMesh } from './models.js';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => { k = clamp(k); return k * k * (3 - 2 * k); };
 const NONE = sc(0.0001), dirOf = (m, v) => sub3(at(m, ...v), at(m, 0, 0, 0));
 export const STRIDE = { walk: 36, run: 56, crouch: 30 };       // ground covered by one step (sim.js makes the sound of it)
@@ -33,6 +33,21 @@ function hands(name, G, J, st) {
   const roll = st.full && !h.cup && !h.top ? 1 - go : 0;       // (your own left hand lies at a slant under the barrel, the wrist behind and below)
   return [right, all(M, tr(f[0] + roll * 1.5, f[1], f[2]), rx(roll * 0.3), rz(roll * 0.85), ry(roll * -0.35), basis(...X, [0, 0, 0]), tr(-1.25, bar + (st.full ? 0.35 : 0), 0))];
 }
+// how the left thumb lies along the side of this weapon, in the hand's own measures: { t: three points, up: away from the gun }. The hand comes from
+// behind at a slant, so an ordinary thumb would point past the gun into the air. null: the hand holds it another way
+const held = new Map(), I4 = tr(0, 0, 0), back = (m, p) => { const d = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]; return [0, 4, 8].map(c => d[0] * m[c] + d[1] * m[c + 1] + d[2] * m[c + 2]); };
+export function grasp(name) {
+  if (held.has(name)) return held.get(name); const h = HELD[name]; let out = null;
+  if (h?.fore && !h.cup && !h.top) {
+    const H = hands(name, I4, [I4, I4, I4, I4], { q: -1, full: true })[1], V = gunMesh(name), a = at(H, -0.5, 0.05, 1.3);
+    // how far the gun reaches to the left at x, z (-9: there is nothing)
+    const side = (x, z) => { let y = -9; for (let i = 0; i < V.length; i += 36) { if (V[i + 11] === 3) continue; const [A, B2, C] = [0, 12, 24].map(k => [V[i + k], V[i + k + 1], V[i + k + 2]]), d = (B2[0] - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (B2[2] - A[2]); if (Math.abs(d) < 1e-9) continue; const u = ((x - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (z - A[2])) / d, v = ((B2[0] - A[0]) * (z - A[2]) - (x - A[0]) * (B2[2] - A[2])) / d; if (u < 0 || v < 0 || u + v > 1) continue; y = Math.max(y, A[1] + (B2[1] - A[1]) * u + (C[1] - A[1]) * v); } return y; };
+    const rest = (x, z, r) => { let best = null; for (let k = -0.9; k <= 0.9; k += 0.3) { const y = Math.max(side(x, z + k - r * 0.6), side(x, z + k), side(x, z + k + r * 0.6), side(x + 0.4, z + k)); if (y > -8 && (!best || y - Math.abs(k) * 0.4 > best[3])) best = [x, y + r * 0.86, z + k, y - Math.abs(k) * 0.4]; } return best && best.slice(0, 3); };
+    let b = null, c = null; for (const [k, up] of [[1, 0], [0.75, 0.5], [0.5, 0.9], [0.3, 1.2], [0.6, 2], [0.3, 2.6]]) { b = rest(a[0] + 1.5 * k, a[2] + 0.95 + up * 0.5, 0.62); c = b && rest(b[0] + 1.75 * k, b[2] + 0.1 + up, 0.5); if (c) break; }       // (a short gun: the thumb goes up more steeply)
+    if (c) out = { t: [a, b, c].map(p => back(H, p)), up: back(H, [H[12], H[13] + 1, H[14]]), at: [a, b, c] };
+  }
+  held.set(name, out); return out;
+}
 const WRIST = [-1.6, 0, 0];
 
 // (side: 1 weapon on the right, -1 left, 0 the middle; small: 1 = further off; tall: 1 = a phone held upright)
@@ -52,7 +67,7 @@ export function firstPerson(name, C, v) {
   }
   // (as the player has placed it by hand: place.js)
   const o = v.own || [0, 0, 0, 0, 0, 0], z = v.load || [0, 0, 0, 0, 0, 0], [a, b, c, d, e, f] = o.map((n, i) => (i < 3 ? n : n * (1 - ld)) + z[i] * ld); p = add3(p, [a, b * over, c]);
-  const more = h.mz ? (1 - gs) * (p[0] + h.mz[0]) / h.mz[0] : 0, G = all(C, tr(...p), rz(to[0] * more), ry(to[1] * more), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0.035) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); return { gun: J, arms: limbs(C, r, l, v.full) };
+  const more = h.mz ? (1 - gs) * (p[0] + h.mz[0]) / h.mz[0] : 0, G = all(C, tr(...p), rz(to[0] * more), ry(to[1] * more), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0.035) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0.02) * (1 - u) - k * 0.035 + low * 0.75)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); const A = limbs(C, r, l, v.full), rest = l && (v.q ?? -1) < 0; if (grasp(name)) A.push(rest ? l : NONE, rest ? NONE : l); return { gun: J, arms: A };
 }
 // forearms go steeply down, close under the weapon; the upper arms run from the elbows to shoulders below and behind the eye,
 // so that an arm always leaves the picture and never just ends (joints: forearm, hand, forearm, hand, two upper arms)

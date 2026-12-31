@@ -11,23 +11,26 @@ const chain = (k, long) => [[1.0, -0.72 * k], [2.55 + long, -0.42 * k], [3.0 + l
 const thumb = k => k > 0 ? [[-0.75, -0.1, 1.5], [-0.75, 1.35, 1.95], [0.75, 2.2, 1.95]] : [[-0.5, 0.05, 1.3], [-0.6, -1.05, 2.4], [0.25, -1.7, 3.6]];
 const palm = (s, k, g = 1) => s.put(ry(T)).loft([[-2.3, 1.05 * g, 0.8 * g, 0, -0.35 * k], [-1.5, 1.35 * g, 0.92 * g, 0, -0.42 * k], [-0.4, 1.8 * g, 1 * g, 0, -0.5 * k], [0.7, 1.98 * g, 0.92 * g, 0, -0.6 * k], [1.25, 1.9 * g, 0.62 * g, 0, -0.62 * k], [1.5, 1.7 * g, 0.3 * g, 0, -0.62 * k]], 2.9, 24).put();
 
+// (o.t: a thumb of another shape, three points; o.only: 'hand' without its thumb, or 'thumb' alone)
 export const HAND = {
   // a combat glove: rounded, padded, with a guard over the knuckles
-  glove(s, k, tint) {
-    s.paint(HIDE); palm(s, k); for (const [z, r, l] of FINGERS) { const P = chain(k, l).map(p => [...p, z]); s.paint(HIDE); bone(s, P[0], P[1], r * 1.08, r); bone(s, P[1], P[2], r, r * 0.94); s.paint(RUBBER); bone(s, P[2], P[3], r * 0.96, r * 0.82); s.paint(tint); shell(s, P[0], P[1], r * 1.5, 0.34, r * 0.92, k, -1); }
-    const t = thumb(k); s.paint(HIDE).ball(-0.6, 0.0, 1.05, 1.02, 14); bone(s, t[0], t[1], 0.74, 0.62); s.paint(RUBBER); bone(s, t[1], t[2], 0.62, 0.5);
-    s.paint(tint).put(tr(0.95, -1.42 * k, 0)).box(0, 0, 0, 1.0, 0.5, 3.7, 0.2).put(tr(-0.7, -1.46 * k, 0)).box(0, 0, 0, 1.7, 0.36, 2.5, 0.16).put(); s.paint(RUBBER).ball(-1.7, -0.25 * k, 0, 1.42, 18);
+  glove(s, k, tint, o = {}) {
+    if (o.only !== 'thumb') { s.paint(HIDE); palm(s, k); for (const [z, r, l] of FINGERS) { const P = chain(k, l).map(p => [...p, z]); s.paint(HIDE); bone(s, P[0], P[1], r * 1.08, r); bone(s, P[1], P[2], r, r * 0.94); s.paint(RUBBER); bone(s, P[2], P[3], r * 0.96, r * 0.82); s.paint(tint); shell(s, P[0], P[1], r * 1.5, 0.34, r * 0.92, k, -1); }
+    s.paint(HIDE).ball(-0.6, 0.0, 1.05, 1.02, 14); s.paint(tint).put(tr(0.95, -1.42 * k, 0)).box(0, 0, 0, 1.0, 0.5, 3.7, 0.2).put(tr(-0.7, -1.46 * k, 0)).box(0, 0, 0, 1.7, 0.36, 2.5, 0.16).put(); s.paint(RUBBER).ball(-1.7, -0.25 * k, 0, 1.42, 18); }
+    if (o.only !== 'hand') { const t = o.t || thumb(k); s.paint(HIDE); bone(s, t[0], t[1], 0.74, 0.62); s.paint(RUBBER); bone(s, t[1], t[2], 0.62, 0.5); }
   },
   // an armoured gauntlet: overlapping plates on every joint
-  gauntlet(s, k, tint) {
+  gauntlet(s, k, tint, o = {}) {
+    if (o.only !== 'hand') { const t = o.t || thumb(k); s.paint(BLACK); bone(s, t[0], t[1], 0.72, 0.62); bone(s, t[1], t[2], 0.62, 0.5); s.paint(tint); for (const [a, b, w] of [[t[0], t[1], 1.35], [t[1], t[2], 1.15]]) { const m = a.map((v, i) => (v + b[i]) / 2), x = unit(sub3(b, a)), z = unit(cross(x, [0, 1, 0])), y = cross(z, x), u = o.up || [-1, 0, 0.29]; s.put(basis(x, y, z, m.map((v, i) => v + u[i] * 0.42))).box(0, 0, 0, Math.hypot(...sub3(b, a)) * 0.95, w * 0.7, w, 0.25).put(); } } if (o.only === 'thumb') return;
     s.paint(BLACK); palm(s, k, 0.98); for (const [z, r, l] of FINGERS) { const P = chain(k, l).map(p => [...p, z]); s.paint(BLACK); bone(s, P[0], P[1], r, r * 0.95); bone(s, P[1], P[2], r * 0.95, r * 0.9); bone(s, P[2], P[3], r * 0.9, r * 0.75); s.paint(tint); shell(s, P[0], P[1], r * 1.85, 0.62, r * 0.75, k, -1); s.paint(STEEL); shell(s, P[1], P[2], r * 1.8, 0.56, r * 0.72, k, -1); shell(s, P[2], P[3], r * 1.65, 0.48, r * 0.66, k, -1); s.ball(P[0][0], P[0][1] - 0.32 * k, z, r * 1.12, 12); }
-    const t = thumb(k); s.paint(BLACK).ball(-0.6, 0.0, 1.05, 1, 14); bone(s, t[0], t[1], 0.72, 0.62); bone(s, t[1], t[2], 0.62, 0.5); s.paint(tint); for (const [a, b, w] of [[t[0], t[1], 1.35], [t[1], t[2], 1.15]]) { const m = a.map((v, i) => (v + b[i]) / 2), x = unit(sub3(b, a)), z = unit(cross(x, [0, 1, 0])); const y = cross(z, x); s.put(basis(x, y, z, [m[0] - 0.42, m[1], m[2] + 0.12])).box(0, 0, 0, Math.hypot(...sub3(b, a)) * 0.95, w * 0.7, w, 0.25).put(); }
+    s.paint(BLACK).ball(-0.6, 0.0, 1.05, 1, 14);
     s.paint(tint).put(ry(T)).loft([[-1.7, 1.5, 0.62, 0, -1.02 * k], [-0.5, 1.95, 0.72, 0, -1.08 * k], [0.55, 2.1, 0.66, 0, -1.08 * k], [0.85, 2, 0.4, 0, -1.02 * k]], 4, 24).put(); s.paint(BLACK).ball(-1.7, -0.25 * k, 0, 1.45, 18);
   },
   // a heavy machine hand: three broad fingers, drums for joints
-  machine(s, k, tint) {
+  machine(s, k, tint, o = {}) {
+    if (o.only !== 'hand') { const t = o.t || thumb(k); s.paint(STEEL); bone(s, t[0], t[1], 0.72, 0.66); s.paint(RUBBER); bone(s, t[1], t[2], 0.74, 0.58); s.paint(DARK).ball(...t[1], 0.84, 14); } if (o.only === 'thumb') return;
     s.paint(DARK); palm(s, k, 1.04); for (const [z, r, l] of [[1.32, 0.72, 0.05], [0, 0.76, 0.18], [-1.32, 0.7, -0.05]]) { const P = chain(k, l).map(p => [...p, z]); s.paint(STEEL); bone(s, P[0], P[1], r * 0.78, r * 0.74); bone(s, P[1], P[2], r * 0.74, r * 0.7); s.paint(RUBBER); bone(s, P[2], P[3], r * 0.86, r * 0.7); s.paint(tint); shell(s, P[0], P[1], r * 1.6, 0.6, r * 0.62, k, -1); shell(s, P[1], P[2], r * 1.55, 0.55, r * 0.6, k, -1); s.paint(DARK); for (const i of [0, 1, 2]) s.put(tr(P[i][0], P[i][1], z), ry(T)).rod(-r * 0.88, r * 0.88, r * (0.98 - i * 0.06), 14, 0.12).put(); }
-    const t = thumb(k); s.paint(DARK).ball(-0.6, 0, 1.15, 1.08, 14); s.paint(STEEL); bone(s, t[0], t[1], 0.72, 0.66); s.paint(RUBBER); bone(s, t[1], t[2], 0.74, 0.58); s.paint(DARK).ball(...t[1], 0.84, 14);
+    s.paint(DARK).ball(-0.6, 0, 1.15, 1.08, 14);
     s.paint(tint).put(tr(-0.35, -1.42 * k, 0)).box(0, 0, 0, 2.2, 0.62, 3.1, 0.28).put(); s.paint(BLACK).put(tr(-2.2, -0.35 * k, 0), ry(T)).rod(-1.35, 1.35, 1.15, 18, 0.2).put(); s.paint(BLACK).ball(-1.7, -0.25 * k, 0, 1.08, 18);
   },
 };
