@@ -1,6 +1,6 @@
 # Hush (working title): stealthy deathmatch in Doom-like levels
 Plain JavaScript modules, drawn with Babylon.js (vendor/babylon.js: never open). PC (mouse and keyboard) comes first, the user said on 2026-12-29; phone controls exist, leave them as they are. The user is not a programmer: plain words, small steps, ask before every upload.
-- Hush3D = a copy of ~/Projects/Hush (9a704b1) in true 3D, asked for on 2026-12-31. No remote, never uploaded. Leave ~/Projects/Hush alone from here. Served on port 8610.
+- Hush3D = a copy of ~/Projects/Hush (9a704b1) in true 3D, asked for on 2026-12-31. Leave ~/Projects/Hush alone from here. Served on port 8610.
 - js/solid.js: `Solid` (upright prisms, flat or sloping: bridges, ramps, crates, posts); js/extra3d.js: which ones stand on which map. js/level.js and js/nav.js know them (`under`, `roof`, layers of the net). Heights: use `level.under(x, y, z)`, never the sector's floor.
 - Light: js/geo.js (faces, `Air`), tools/bake.js. Run `tools/bake.sh [map ids]` after changes in extra3d.js, geo.js or bake.js. It writes data/<id>.light and data/<id>.lm.png. Rules read the same light with `level.lightAt(x, y, z)`. It keeps the average brightness of the old map.
 - Pictures: data/tex, made by tools/pictures.js and tools/sharpen.py. js/view.js: everything drawn; `fine()` = glow and smooth edges.
