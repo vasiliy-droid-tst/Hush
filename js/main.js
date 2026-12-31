@@ -244,7 +244,7 @@ function parts(f, w, J, light) {
   if (R.fitted(f, 'silencer', w)) { add('silencer', mul(J[0], tr(mx, 0, mz))); J[3] = sc(0.0001); }
   if (R.fitted(f, 'laser', w)) { const [x, z] = M.FITS.laser[w]; add('laser', mul(J[0], tr(x, 0, z))); }
   if (f.fit.self === 'mines' && M.FITS.laser[w]) { const [x, z] = M.FITS.laser[w], [y, up] = M.FITS.mines[w]; add('mines', mul(J[0], tr(x - 3, y, z + up))); }
-  if (R.fitted(f, 'grenade', w)) { const [x, z] = M.FITS.grenade[w]; add('grenade', mul(J[0], tr(x, 0, z))); }
+  if (R.fitted(f, 'grenade', w)) { const [x, z, y] = M.FITS.grenade[w]; add('grenade', all(J[0], tr(x, y || 0, z), rx(y ? -Math.PI / 2 : 0))); }
   if (R.fitted(f, 'long', w)) { const [x, z, a] = M.FITS.long[w]; add('long', all(['shotgun'].includes(w) ? J[0] : J[2], tr(x, 0, z), ry(a))); } return out;
 }
 // the laser: a dot where the gun points, and from another's gun the beam to it
