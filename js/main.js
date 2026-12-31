@@ -98,7 +98,7 @@ async function load() {
   ({ id: mapId, wad, level, nav } = await fetchMap(localStorage.getItem('hush.map')).catch(() => fetchMap(MAPS[0].id))); view = new View($('c'), wad, level); sound = new Sound(wad, nav); input = new Input($('c'), $);
   input.playing = () => play; input.onKey = key; input.onLock = on => { if (!on && play && !isTouch() && performance.now() > settling) pause(); };
   const opt = (id, get, set) => { $(id).value = get; $(id).oninput = e => set(+e.target.value); }; view.gamma = +(localStorage.getItem('hush.bright') || 1.15);
-  if (!navigator.keyboard?.lock || isTouch()) $('fullRow').hidden = true; $('oFull').checked = localStorage.getItem('hush.full') !== '0'; $('oFull').onchange = e => localStorage.setItem('hush.full', e.target.checked ? '1' : '0');
+  if (isTouch() || !document.documentElement.requestFullscreen) $('fullRow').hidden = true; $('fullSays').textContent = `Full screen (${keysToo() ? 'a short Esc pauses, holding Esc leaves it' : 'Esc pauses and leaves it'})`; $('oFull').checked = localStorage.getItem('hush.full') !== '0'; $('oFull').onchange = e => localStorage.setItem('hush.full', e.target.checked ? '1' : '0');
   $('oAim').value = input.aimClick ? 'click' : 'hold'; $('oAim').onchange = e => { input.aimClick = e.target.value === 'click'; input.unaim(); localStorage.setItem('hush.aim', e.target.value); }; if (isTouch()) $('aimRow').hidden = true;
   $('oFree').checked = input.free.on; $('oFree').onchange = e => { input.free.on = e.target.checked; localStorage.setItem('hush.free', e.target.checked ? '1' : '0'); };
   $('oNear').value = held.near ? '1' : '0'; $('oNear').onchange = e => { held.near = e.target.value === '1'; localStorage.setItem('hush.near', e.target.value); };
@@ -143,12 +143,13 @@ function begin() {
 function fresh() { input.yaw = me.yaw; input.pitch = 0; camZ = eyeOf(me); sound.me = me; watched = null; bots = []; fx = []; over = false; panel = null; nextIn = 0; order = {}; red = 0; armed = false; glows = []; bits = []; traces = []; for (const q of cues.values()) q.el.remove(); cues.clear(); $('log').innerHTML = ''; $('panel').style.display = $('board').style.display = $('fell').style.display = 'none'; }
 // each hunter that comes sees and shoots a little better than the last
 function hunter() { const kit = armed && thinks() ? mind.take(STYLES[style] ? style : null) : null, st = kit ? kit.style : styleNow(), f = R.equip(sim.add(thinks() ? `Qwen the ${STYLES[st].name}` : sees() ? `Small eyes the ${STYLES[st].name}` : 'Hunter', sim.farStart()), kit ? kit.kit.set : setFor(st)), n = Math.min(6, me.kills); if (armed && extras) R.outfit(f, kit ? kit.kit.fit : st ? STYLES[st].fit : R.anyFit()); f.color = 1 + (Math.random() * 7 | 0); bots.push(new Bot(sim, f, { react: 0.62 - n * 0.05, aim: 0.095 - n * 0.008, eyes: 0.85 + n * 0.06, ears: 0.9 + n * 0.05, style: st, led: thinks(), small: sees() })); if (kit) bots.at(-1).scheme = kit.kit.plan; }
-// Chrome and Edge can hand every key to a full-screen page (only on https or localhost): then Ctrl+W reaches the game
-let settling = 0;
+// Full screen from the first click, in every browser (the user, 2026-12-31). Chrome and Edge can hand every key to a full-screen page (only on https or localhost): then Ctrl+W reaches the game, a short
+// Esc only pauses, and the browser itself leaves full screen when Esc is held. Elsewhere Esc leaves at once, and the next click goes back
+let settling = 0; const keysToo = () => !!navigator.keyboard?.lock;
 function fullscreen() {
-  if (!navigator.keyboard?.lock || !$('oFull').checked) return; settling = performance.now() + 1500;
+  if (!document.documentElement.requestFullscreen || !$('oFull').checked) return; settling = performance.now() + 1500;
   const grab = () => { if (play && !input.locked) $('c').requestPointerLock?.(); };          // going full screen can let go of the mouse
-  (document.fullscreenElement ? Promise.resolve() : document.documentElement.requestFullscreen()).then(() => navigator.keyboard.lock()).then(() => { grab(); setTimeout(() => { settling = 0; if (play && !input.locked) pause('Click to go on.'); }, 1500); }).catch(() => { settling = 0; });
+  (document.fullscreenElement ? Promise.resolve() : document.documentElement.requestFullscreen()).then(() => navigator.keyboard?.lock?.()).then(() => { grab(); setTimeout(() => { settling = 0; if (play && !input.locked) pause('Click to go on.'); }, 1500); }).catch(() => { settling = 0; });
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) navigator.keyboard?.unlock?.(); });
 function go() {
