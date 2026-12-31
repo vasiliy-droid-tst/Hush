@@ -15,6 +15,8 @@ export const WEAPONS = {
   // light: how little moving spoils the aim (1: like a rifle, less: easier)
   smg:     { name: 'Repeater', recoil: [0.0055, 0.0075], special: true, dmg: 13, every: 0.075, auto: true, mag: 25, ammo: 'bullets', reload: 1.5, more: { bullets: 15 }, light: 0.35, climb: 0.025, spread: 0.05, aimed: 0.024, zoom: 0.8, loud: 1700, draw: 0.6, full: 220, weak: 620, least: 0.3, about: 'Small and very fast. Quick to draw, steady while you walk, not as loud as the rest. Weak across a hall. Shares bullets with the pistol; 15 more.' },
   rifle:   { name: 'Battle rifle', recoil: [0.005, 0.021], special: true, dmg: 25, every: 0.15, auto: true, mag: 20, ammo: 'bullets', reload: 2.3, more: { bullets: 10 }, climb: 0.055, lean: -0.004, spread: 0.055, aimed: 0.008, zoom: 0.66, loud: 2900, draw: 1.15, about: 'Heavy and hard-hitting at any distance. Climbs when you hold the trigger: fire two or three at a time. Shares bullets with the pistol; 10 more.' },
+  // scope: aimed, you look through it; up: how much longer it takes to bring it to the eye
+  sniper:  { name: 'Sniper rifle', recoil: [0.008, 0.045], special: true, scope: true, up: 1.8, dmg: 80, every: 1.3, mag: 5, ammo: 'spare', spare: 5, reload: 2.8, spread: 0.11, aimed: 0.0008, zoom: 0.24, loud: 3700, draw: 1.5, about: 'One shot to the head kills, two to the body. Aim to look through the scope: four times nearer, but you see nothing beside it. Useless from the hip, slow to raise, and heard everywhere. Five shots, five more to load.' },
   // lobs: throws grenades (GRENADE below) in an arc
   launcher: { name: 'Grenade launcher', recoil: [0.008, 0.045], special: true, lobs: true, dmg: 74, every: 0.9, mag: 6, ammo: 'spare', spare: 3, reload: 3.6, spread: 0.022, aimed: 0.006, zoom: 0.85, loud: 1500, draw: 1.35, about: 'Six grenades in a turning drum, three more to load. They fly in an arc and bounce: aim above whoever is far off, or round a corner. They burst on a robot or after 1.8 seconds, and hurt you too.' },
 };
@@ -52,7 +54,7 @@ export const grenades = f => f.special === 'launcher' ? f.mag.launcher || 0 : 0;
 export function outfit(f, q) { f.fit = goodFit(q); f.battery = f.fit.self === 'goggles' ? BATTERY : 0; f.night = false; f.mines = f.fit.self === 'mines' ? MINE.count : 0; for (const k in f.mag) { const w = WEAPONS[k], n = Math.min(magOf(f, k) - f.mag[k], f[w.ammo] || 0); if (n > 0) { f.mag[k] += n; f[w.ammo] -= n; } } return trim(f); }
 // one attachment exchanged with a wreck
 export function swapFit(f, b, slot) { [f.fit[slot], b.fit[slot]] = [b.fit[slot], f.fit[slot]]; if (slot === 'self') { [f.battery, b.battery] = [b.battery, f.battery]; [f.mines, b.mines] = [b.mines, f.mines]; f.night = b.night = false; } trim(f); trim(b); }
-export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle', 'launcher'];       // (sent by number online: only add at the end)
+export const SPECIALS = ['saw', 'double', 'chain', 'rocket', 'plasma', 'smg', 'rifle', 'launcher', 'sniper'];       // (sent by number online: only add at the end)
 export const guns = f => f.special ? [...ORDER, f.special] : ORDER;
 export function arm(f, kind) { if (f.special) delete f.mag[f.special]; f.special = kind; f.mag[kind] = WEAPONS[kind].mag; f.spare = WEAPONS[kind].spare || 0; const more = WEAPONS[kind].more; for (const k in more) f[k] = Math.min(MOST[k], f[k] + more[k]); return trim(f); }
 // shots left in the special weapon and in the pocket for it
@@ -102,7 +104,7 @@ export function recoil(f, name = f.weapon, dice = Math.random) {
 }
 // what is left of a pellet's force: all of it up to `full`, hardly any from `weak` on
 // how far a heavy hit moves whoever it hits, when switched on (32 = 1 metre): shot weapons with every pellet home, blasts right beside it
-export const SHOVE = { rifle: 3, shotgun: 18, double: 34, blast: 64, most: 72, low: 0.5, fade: 6 };
+export const SHOVE = { rifle: 3, sniper: 8, shotgun: 18, double: 34, blast: 64, most: 72, low: 0.5, fade: 6 };
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
 export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
 // one blow: takes health and armour, leaves wounds. Returns what it did

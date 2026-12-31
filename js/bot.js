@@ -146,7 +146,7 @@ export class Bot {
     const f = this.f, s = f.special, own = s && R.WEAPONS[s].ammo === 'spare', m = s ? s === 'double' || (own && (sh || bu) && d < 380) ? f.mag[s] : R.left(f) : 0,       // (no loading of heavy things in somebody's face)
       mine = f.weapon === s, k = mine ? 1.35 : 1;
     if (s === 'double' && m + f.shells > 0 && d < 190 * k) return s;
-    if (m > 0 && ((s === 'saw' && d < (sh || bu ? 110 : 900) * k) || (s === 'chain' && d > 170 / k && d < 650 * k) || (s === 'rocket' && d > 240 / k && d < 900) || (s === 'smg' && d < 330 * k && (mine || d > 90)) || (s === 'rifle' && d > 150 / k) || (s === 'launcher' && d > 230 / k && d < 620 * k) || (s === 'plasma' && d < 600 * k && (mine || d > 130)))) return s;
+    if (m > 0 && ((s === 'saw' && d < (sh || bu ? 110 : 900) * k) || (s === 'chain' && d > 170 / k && d < 650 * k) || (s === 'rocket' && d > 240 / k && d < 900) || (s === 'smg' && d < 330 * k && (mine || d > 90)) || (s === 'rifle' && d > 150 / k) || (s === 'sniper' && d > 260 / k) || (s === 'launcher' && d > 230 / k && d < 620 * k) || (s === 'plasma' && d < 600 * k && (mine || d > 130)))) return s;
     return sh && (d < (f.weapon === 'shotgun' ? 300 : 210) || !bu) ? 'shotgun' : bu ? 'pistol' : 'fist';
   }
 
@@ -176,7 +176,7 @@ export class Bot {
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
     // (rooted to one spot for long: then it moves, even if that costs it the sight of the other)
     if (!this.spot || Math.hypot(f.x - this.spot[0], f.y - this.spot[1]) > 40 || S.t - this.spot[3] > 3) this.spot = [f.x, f.y, S.t, S.t]; this.spot[3] = S.t; const rooted = S.t - this.spot[2] > 5; if (rooted && !this.sideK) this.sideK = Math.random() < 0.5 ? 1 : -1;
-    const a = Math.atan2(dy, dx), near = ({ shotgun: 140, double: 100, plasma: 300, rocket: 450, smg: 170 }[f.weapon] || 380) * (this.stance === 'close' ? 0.55 : this.stance === 'range' ? 1.4 : this.way ? this.way.near : 1), go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
+    const a = Math.atan2(dy, dx), near = ({ shotgun: 140, double: 100, plasma: 300, rocket: 450, smg: 170, sniper: 640 }[f.weapon] || 380) * (this.stance === 'close' ? 0.55 : this.stance === 'range' ? 1.4 : this.way ? this.way.near : 1), go = f.hp < 35 ? -0.8 : d > near ? 0.7 : d < 110 ? -0.5 : 0, x = Math.cos(a) * go - Math.sin(a) * this.sideK * 0.8, y = Math.sin(a) * go + Math.cos(a) * this.sideK * 0.8;
     if (Math.hypot(x, y) > 0.1) { const b = Math.atan2(y, x), g = S.level.sectorAt(f.x + Math.cos(b) * 34, f.y + Math.sin(b) * 34).floor; const blind = !rooted && f.hp >= 35 && f.mag[f.weapon] > 0 && !S.level.sees({ x: f.x + Math.cos(b) * 34, y: f.y + Math.sin(b) * 34, z: eyeOf(f) }, { x: o.x, y: o.y, z: o.z + tallOf(o) * 0.6 }); if (f.z - g < 30 && !blind) { this.dir = b; this.gas = Math.min(1, Math.hypot(x, y)); } } c.crouch = d > 520 && go <= 0;
   }
 

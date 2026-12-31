@@ -63,7 +63,7 @@ export class Sim {
     f.carry = clamp(f.carry + (run ? dt / 0.2 : -dt / R.raise(f)), 0, 1);
     // (a press of the trigger while the weapon is still coming up after a sprint is kept until it can shoot)
     if (run) f.wish = 0; else if (c.firePressed && (f.carry > 0 || swing) && !f.busy) f.wish = 0.7; else f.wish = Math.max(0, f.wish - dt);
-    const up = c.aim && !run && f.carry < 0.5 && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
+    const up = c.aim && !run && f.carry < 0.5 && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * (R.WEAPONS[f.weapon].up || 1) * R.slow(f)), 0, 1);
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * (f.fit.self === 'plating' ? 1.3 : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
