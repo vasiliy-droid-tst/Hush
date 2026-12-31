@@ -15,9 +15,11 @@ export class Bot {
   }
   hears(e) {
     const f = this.f, S = this.sim; if (f.dead) return;
-    if (e.t === 'bell') { const o = e.who.filter(w => w.id !== f.id).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
+    if (e.t === 'bell') { const o = e.who.filter(w => w.id !== f.id && !R.mates(f, S.fighters.find(o => o.id === w.id))).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (o && this.state !== 'fight') this.check(o.x, o.y, 2); return; }
     if (e.t === 'hit' && e.f === f && e.by) { this.last = { x: e.by.x + rnd() * 80, y: e.by.y + rnd() * 80, t: S.t }; this.spotted.add(e.by); if (this.led) this.aware.set(e.by, 1.4); /* (the flash gives them away) */ this.holding = false; this.stance = this.stance === 'wait' ? null : this.stance; this.fresh = true; this.stirT = S.t; this.note(`hit ${Math.abs(wrap(Math.atan2(e.by.y - f.y, e.by.x - f.x) - f.yaw)) > 1.6 ? 'from behind' : 'from the front'} with the ${R.called(e.w).toLowerCase()}, ${Math.round(Math.hypot(e.by.x - f.x, e.by.y - f.y) / 32)} m away`); if (!this.foe) { this.look = Math.atan2(e.by.y - f.y, e.by.x - f.x); this.go('search'); } return; }
     if (e.t !== 'noise' || e.from === f) return;
+    // its own team: steps and doors mean nothing, but a shot or a cry does: it comes to help
+    if ((R.mates(f, e.from) || R.mates(f, e.by)) && e.loud < 1500 && !['pain', 'die'].includes(e.kind)) return;
     if (Math.hypot(e.x - f.x, e.y - f.y) > e.loud) return;
     const h = S.nav.hear(e.x, e.y, f.x, f.y, Math.max(600, e.loud)); const reach = e.loud * this.k.ears * (0.85 + Math.random() * 0.25) * (f.gait === 'run' ? 0.6 : 1) * (f.daze ? 0.5 : 1); if (!h || h.d > reach) return;
     if (e.kind === 'lift' && S.level.sectorAt(e.x, e.y).by === f) return;       // (it has walked over the line that starts this lift)
@@ -66,7 +68,7 @@ export class Bot {
   eyes(dt) {
     const S = this.sim, f = this.f, E = eyeAt(f), me = { x: E.x, y: E.y, z: eyeOf(f) }; let best = null;
     for (const o of S.fighters) {
-      if (o === f || o.dead) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
+      if (o === f || o.dead || R.mates(f, o)) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
       const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
       if (field && d < 1800) { const mid = S.level.sees(me, { ...bent(o, 0.6), z: o.z + t * 0.6 }); sees = mid || S.level.sees(me, { ...bent(o, 0.92), z: o.z + t * 0.92 }); if (sees) this.part = mid ? 0.62 : 0.92; }
       // the small eyes: what the picture has shown fades within a second, nothing else counts
@@ -79,7 +81,7 @@ export class Bot {
     if (best) { if (this.foe !== best.o) { this.foe = best.o; const gone = this.last?.o === best.o ? S.t - this.last.t : 99; if (gone > 0.5) this.locked = gone < 4 ? this.k.react * 0.6 : 0; }       // (a flicker at the edge of a ledge does not start the aiming anew)
       this.last = { x: best.o.x, y: best.o.y, t: S.t, o: best.o, vx: best.o.vx || 0, vy: best.o.vy || 0 }; this.recall(best.o.x, best.o.y); this.lurk = false; if (this.stance === 'wait' && !this.holding && this.state !== 'fight') { this.holding = true; this.heldAt = S.t; } /* (somebody seen a moment ago is known again at once) */ if (this.state !== 'fight' && S.t > this.flee) this.go('fight'); } else { this.foe = null; this.holding = false; }
     // a mine: noticed sooner in the light and near by
-    for (const o of S.lures) if (o.kind === 'mine' && o.by !== f && !this.wary?.has(o.id)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < 300 && Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw)) < 0.7 && Math.random() < 0.09 * (1 - d / 330) * (0.3 + S.level.sectorAt(o.x, o.y).light / 200) && S.level.sees(me, { x: o.x + o.n[0] * 5, y: o.y + o.n[1] * 5, z: o.z + o.n[2] * 5 })) (this.wary ||= new Set()).add(o.id); }
+    for (const o of S.lures) if (o.kind === 'mine' && o.by !== f && !R.mates(f, o.by) && !this.wary?.has(o.id)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < 300 && Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw)) < 0.7 && Math.random() < 0.09 * (1 - d / 330) * (0.3 + S.level.sectorAt(o.x, o.y).light / 200) && S.level.sees(me, { x: o.x + o.n[0] * 5, y: o.y + o.n[1] * 5, z: o.z + o.n[2] * 5 })) (this.wary ||= new Set()).add(o.id); }
     for (const o of S.fighters) if (o.dead && !this.knows.has(o) && Math.hypot(o.x - f.x, o.y - f.y) < 700 && S.level.sees(me, { x: o.x, y: o.y, z: o.z + 12 })) this.knows.add(o);
   }
 
@@ -164,7 +166,9 @@ export class Bot {
     if (this.holding) { if (d < 260 || S.t - this.heldAt > 14) { this.holding = false; this.stance = null; } else { c.crouch = true; c.aim = d > 170 && !f.busy; return; } }
     // somebody who stays put a good way off: a grenade
     this.camp = o.speed < 20 ? (this.camp || 0) + dt : 0; if (this.camp > 1.2 && d > 260 && this.bomb(o, 0.5, 5)) { this.job.hot = true; return; } if (this.job) return;
-    const on = Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.2 : 1);
+    // (somebody of its own team in the line of fire: it waits and steps aside)
+    const barred = f.team !== null && S.fighters.some(m => R.mates(f, m) && !m.dead && Math.hypot(m.x - f.x, m.y - f.y) < d && Math.abs(wrap(Math.atan2(m.y - f.y, m.x - f.x) - f.yaw)) < Math.max(0.04, 20 / Math.hypot(m.x - f.x, m.y - f.y))); if (barred && !this.sideK) this.sideK = Math.random() < 0.5 ? 1 : -1;
+    const on = !barred && Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.2 : 1);
     if (w.reach) { this.close(c, dt, o, d); c.run = d > 120; if (d < w.reach - 5 && on) c.firePressed = c.fire = true; return; }
     // only shells left and too far for them: get nearer, out of the line of fire if there is a way round
     if (f.weapon === 'shotgun' && !bu && d > 330 && !f.busy) { this.close(c, dt, o, d); c.run = f.stamina > 30; return; }

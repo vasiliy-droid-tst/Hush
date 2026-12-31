@@ -20,6 +20,9 @@ export const WEAPONS = {
   // lobs: throws grenades (GRENADE below) in an arc
   launcher: { name: 'Grenade launcher', recoil: [0.008, 0.045], special: true, lobs: true, dmg: 74, every: 0.9, mag: 6, ammo: 'spare', spare: 3, reload: 3.6, spread: 0.022, aimed: 0.006, zoom: 0.85, loud: 1500, draw: 1.35, about: 'Six grenades in a turning drum, three more to load. They fly in an arc and bounce: aim above whoever is far off, or round a corner. They burst on a robot or after 1.8 seconds, and hurt you too.' },
 };
+// ---- kinds of game. In teams nobody can hurt a team-mate (yourself you can), and mines let them pass
+export const TYPES = { duel: 'Duel, 1 against 1', all: 'Free for all', team: 'Team deathmatch' }, TEAMS = ['Blue', 'Red'];
+export const mates = (a, b) => !!a && !!b && a !== b && a.team !== null && a.team === b.team;
 // ---- attachments (only when switched on before the game): one on the guns, one on yourself. Each gives something and costs something.
 // on: the weapons it fits
 export const EXTRAS = {
@@ -83,7 +86,7 @@ export const BELL = { after: 240, every: 15 };      // nobody found the other fo
 
 export const newFighter = (id, name) => ({
   id, name, x: 0, y: 0, z: 0, vz: 0, yaw: 0, pitch: 0, low: 0, lean: 0, aim: 0, hp: 100, stamina: STAMINA.max, winded: 0, daze: 0, wounds: { armL: 0, armR: 0, legL: 0, legR: 0 },
-  weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, mines: 0, night: false, sight: false, power: SIGHT.max, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
+  team: null, weapon: 'shotgun', special: null, fit: { gun: null, self: null }, battery: 0, mines: 0, night: false, sight: false, power: SIGHT.max, spare: 0, carry: 0, wish: 0, spin: 0, heat: 0, mag: { ...START.mag }, bullets: START.bullets, shells: START.shells, medkits: START.medkits, lures: START.lures, armour: START.armour,
   cool: 0, busy: null, flash: 0, pain: 0, phase: 0, speed: 0, gait: 'still', trail: 0, pushX: 0, pushY: 0, dead: false, deadT: 0, kills: 0, shots: 0, seen: 0, noise: 0,
 });
 export const hurtArms = f => (f.wounds.armL >= WOUND || f.wounds.armR >= WOUND) ? 1 : 0;

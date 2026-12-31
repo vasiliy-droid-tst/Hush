@@ -31,6 +31,13 @@ export class Sim {
     let best = null, bs = -1; for (const s of this.nav.starts()) { const z = this.level.sectorAt(s[0], s[1]).floor + 40; let d = 1e9; for (const f of this.fighters) if (!f.dead) { d = Math.min(d, Math.hypot(f.x - s[0], f.y - s[1])); if (this.level.sees({ x: f.x, y: f.y, z: eyeOf(f) }, { x: s[0], y: s[1], z })) d *= 0.1; } d *= 0.8 + Math.random() * 0.4; if (d > bs) { bs = d; best = s; } } return best;
   }
 
+  // where two teams begin: each together in its own part of the map, as far from the other as can be. Returns two lists of places
+  teamStarts() {
+    const S = this.nav.starts(), way = (a, b) => { const p = this.nav.path(a[0], a[1], b[0], b[1]) || [[1e4, 0]]; let l = 0, q = a; for (const n of p) { l += Math.hypot(n[0] - q[0], n[1] - q[1]); q = n; } return l; };
+    let best = [-1]; for (let i = 0; i < 4; i++) { const a = S[Math.random() * S.length | 0]; for (const b of S) if (a !== b) { const d = way(a, b); if (d > best[0]) best = [d, a, b]; } }
+    const [, a, b] = best, l = S.map(s => ({ s, k: (s === a ? 0 : way(a, s)) - (s === b ? 0 : way(b, s)) })).sort((p, q) => p.k - q.k).map(o => o.s), n = Math.min(4, l.length >> 1), near = (l, a) => l.sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1])), T = [near(l.slice(0, n), a), near(l.slice(-n), b)]; return Math.random() < 0.5 ? T : T.reverse();
+  }
+
   step(dt, commands) {
     this.t += dt; const alive = this.fighters.filter(f => !f.dead);
     this.level.tick(dt, alive.map(f => { f.tall = tallOf(f); return f; }));
@@ -39,7 +46,7 @@ export class Sim {
     for (const f of this.fighters) if (f.dead) { f.deadT += dt; this.fall(f, dt); }
     this.throwing(dt); this.flying(dt);
     // nobody has met anybody for a long time: the bell
-    if (alive.length > 1) { this.quiet += dt; if (this.quiet > R.BELL.after && (this.bell -= dt) <= 0) { this.bell = R.BELL.every; this.tell({ t: 'bell', who: alive.map(f => ({ id: f.id, x: f.x + rnd() * 160, y: f.y + rnd() * 160 })) }); } }
+    if (alive.some(f => f !== alive[0] && !R.mates(f, alive[0]))) { this.quiet += dt; if (this.quiet > R.BELL.after && (this.bell -= dt) <= 0) { this.bell = R.BELL.every; this.tell({ t: 'bell', who: alive.map(f => ({ id: f.id, x: f.x + rnd() * 160, y: f.y + rnd() * 160 })) }); } }
   }
   fall(f, dt) {
     const g = this.level.ground(f.x, f.y, f.z); if (f.z > g + 0.5) { f.vz -= 900 * dt; f.z += f.vz * dt; if (f.z <= g) { if (f.vz < -280 && !f.dead) this.noise(f.x, f.y, g, R.LOUD.land, 'land', f); f.z = g; f.vz = 0; } } else { f.z = g; f.vz = 0; }
@@ -162,6 +169,7 @@ export class Sim {
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
     }
     for (const [o, e] of hits) {
+      if (R.mates(f, o)) continue;
       let dmg = w.dmg * (R.fitted(f, 'silencer') ? 0.85 : 1); if (w.back && Math.cos(f.yaw - o.yaw) > 0.5) { dmg *= w.back * 1.6; } let worst = null;
       for (const [zone, n] of Object.entries(e.zones)) { const r = R.strike(o, zone, dmg * n); if (r) { if (!worst || r.killed || r.dmg > worst.dmg) worst = r; } }
       if (worst) this.hurt(f, o, worst, e.at, f.weapon); if (worst && R.SHOVE[f.weapon]) this.shove(o, Math.cos(f.yaw), Math.sin(f.yaw), R.SHOVE[f.weapon] * Object.values(e.zones).reduce((a, b) => a + b, 0) / (w.pellets || 1));
@@ -179,7 +187,7 @@ export class Sim {
   // a mine on the floor, a wall or the ceiling: who comes near, and when it bursts
   mine(o, dt) {
     if (o.n[2] > 0) o.z = this.level.sectorAt(o.x, o.y).floor; o.t += dt; const M = R.MINE; if (o.trip) { if ((o.trip -= dt) <= 0) { o.gone = true; this.boom(o.x + o.n[0] * 6, o.y + o.n[1] * 6, o.z + o.n[2] * 6, o.n[2] < 0 ? { ...M, radius: M.above } : M, { by: o.lit || o.by, kind: 'mine' }); } return; } if (o.t < M.arm) return;
-    for (const f of this.fighters) { if (f === o.by || f.dead) continue; const gap = Math.max(0, o.z - f.z - tallOf(f), f.z - o.z); if (gap > (o.n[2] < 0 ? M.high : 40)) continue; const d = Math.hypot(f.x - o.x, f.y - o.y); if ((d < M.under && gap < 12) || (d < M.near && ((f.speed > 8 && f.gait !== 'crouch') || Math.hypot(f.pushX, f.pushY) > 40) && this.level.sees({ x: o.x + o.n[0] * 6, y: o.y + o.n[1] * 6, z: o.z + (o.n[2] > 0 ? 12 : o.n[2] * 6) }, { x: f.x, y: f.y, z: f.z + 20 }))) { o.trip = M.wait; this.noise(o.x, o.y, o.z, 420, 'click', null, o.by); return; } }
+    for (const f of this.fighters) { if (f === o.by || f.dead || R.mates(f, o.by)) continue; const gap = Math.max(0, o.z - f.z - tallOf(f), f.z - o.z); if (gap > (o.n[2] < 0 ? M.high : 40)) continue; const d = Math.hypot(f.x - o.x, f.y - o.y); if ((d < M.under && gap < 12) || (d < M.near && ((f.speed > 8 && f.gait !== 'crouch') || Math.hypot(f.pushX, f.pushY) > 40) && this.level.sees({ x: o.x + o.n[0] * 6, y: o.y + o.n[1] * 6, z: o.z + (o.n[2] > 0 ? 12 : o.n[2] * 6) }, { x: f.x, y: f.y, z: f.z + 20 }))) { o.trip = M.wait; this.noise(o.x, o.y, o.z, 420, 'click', null, o.by); return; } }
   }
   // far: how far it should move, in the direction dx, dy. Who crouches stands firmer
   shove(o, dx, dy, far) {
@@ -212,7 +220,7 @@ export class Sim {
       b.t += dt; const w = R.WEAPONS[b.kind], dx = b.vx * dt, dy = b.vy * dt, dz = b.vz * dt, c = this.level.cast(b.x, b.y, b.z, b.x + dx, b.y + dy, b.z + dz), h = this.body(b.by, b.x, b.y, b.z, dx, dy, dz, c.t, false);
       if (!h && !c.what) { b.x += dx; b.y += dy; b.z += dz; if (b.t > 6) b.gone = true; continue; }
       b.gone = true; const q = h || c, s = Math.hypot(dx, dy, dz) || 1, x = q.x - dx / s * 6, y = q.y - dy / s * 6, z = q.z - dz / s * 6;
-      if (h) { const r = R.strike(h.f, h.zone, w.dmg, { blast: !!w.blast }); if (r) this.hurt(b.by, h.f, r, h, b.kind); }
+      if (h && !R.mates(b.by, h.f)) { const r = R.strike(h.f, h.zone, w.dmg, { blast: !!w.blast }); if (r) this.hurt(b.by, h.f, r, h, b.kind); }
       if (w.blast) this.boom(x, y, z, w, b); else if (c.what !== 'sky' || h) { this.tell({ t: 'splash', x, y, z }); this.noise(x, y, z, R.LOUD.splash, 'splash', null, b.by); }
     }
     this.bolts = this.bolts.filter(b => !b.gone);
@@ -221,7 +229,7 @@ export class Sim {
     this.tell({ t: 'boom', x, y, z }); this.noise(x, y, z, R.LOUD.boom, 'boom', null, b.by);
     for (const o of this.lures) if (o.kind === 'mine' && !o.trip && !o.gone && Math.hypot(o.x - x, o.y - y, o.z - z) < w.radius * 0.8) { o.trip = 0.12; o.lit = b.by; }       // (set off by another blast: that counts for whoever began it)
     for (const o of this.fighters) {
-      if (o.dead) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { ...bent(o, 0.9), z: o.z + t * 0.9 }))) continue;
+      if (o.dead || R.mates(b.by, o)) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { ...bent(o, 0.9), z: o.z + t * 0.9 }))) continue;
       const k = w.blast * (1 - d / w.radius), l = R.strike(o, Math.random() < 0.5 ? 'legL' : 'legR', k * 0.35, { blast: true }), r = o.dead ? l : R.strike(o, 'body', k * 0.8, { blast: true }); if (l?.wounded && !r.killed) r.wounded = true, r.zone = l.zone; this.hurt(b.by, o, r, { x: o.x, y: o.y, z: mid }, b.kind); this.shove(o, o.x - x, o.y - y, R.SHOVE.blast * (1 - d / w.radius));
     }
   }
@@ -230,7 +238,7 @@ export class Sim {
   throwing(dt) {
     for (const o of this.lures) {
       if (o.kind === 'mine' && o.rest) { this.mine(o, dt); continue; }
-      if (o.kind === 'grenade') { o.t += dt; const h = o.t > 0.05 && !o.rest && this.body(o.by, o.x, o.y, o.z, o.vx * dt, o.vy * dt, o.vz * dt, 1, false); if (h || o.t >= R.GRENADE.fuse) { o.gone = true; this.boom(o.x, o.y, o.z + 6, R.GRENADE, { by: o.by, kind: 'grenade' }); continue; } if (o.rest) continue; }
+      if (o.kind === 'grenade') { o.t += dt; const h = o.t > 0.05 && !o.rest && this.body(o.by, o.x, o.y, o.z, o.vx * dt, o.vy * dt, o.vz * dt, 1, false); if ((h && !R.mates(h.f, o.by)) || o.t >= R.GRENADE.fuse) { o.gone = true; this.boom(o.x, o.y, o.z + 6, R.GRENADE, { by: o.by, kind: 'grenade' }); continue; } if (o.rest) continue; }
       if (o.rest) { o.t += dt; if (o.rattles < 5 && o.t > 0.9 + o.rattles * 1.1) { o.rattles++; this.noise(o.x, o.y, o.z, R.LOUD.lure, 'lure', null, o.by); } continue; }
       const c = glide(this.level, o, dt); if (!c) continue; if (o.kind === 'mine') { this.stick(o, c); continue; }
       bounce(o, c);

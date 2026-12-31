@@ -42,8 +42,8 @@ export class Net {
       });
       peer.on('connection', conn => {
         conn.on('open', () => {
-          // a free place (up to 6 players with the host)
-          const id = this.pickId ? this.pickId() : (this.conns.size < 5 ? this.nextId++ : null);
+          // a free place (up to 8 players with the host)
+          const id = this.pickId ? this.pickId() : (this.conns.size < 7 ? this.nextId++ : null);
           if (id == null) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
           conn.gid = id;
           this.conns.set(id, conn);
@@ -76,7 +76,7 @@ export class Net {
           this.status('Connected');
         });
         conn.on('data', msg => {
-          if (msg.t === 'full') { fail('That room is full (6 players).'); return; }
+          if (msg.t === 'full') { fail('That room is full (8 players).'); return; }
           if (msg.t === 'welcome' && !done) { done = true; resolve(msg); }
           this.onMessage?.(msg, 0);
         });

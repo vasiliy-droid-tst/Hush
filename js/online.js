@@ -2,7 +2,7 @@
 // robot's moves so that nothing feels late, and shows the others a tenth of a second behind. Knows nothing of pictures or
 // of how messages travel: `net` needs send(msg) and sendTo(id, msg). Tested in tests/online.js.
 import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js'; import { STYLES, pickStyle, gunFor } from './mind.js';
-export const STEP = 1 / 60, SEATS = 6, REST = 7, BEHIND = 0.1; const SEND = 3;      // the host tells everybody 20 times a second
+export const STEP = 1 / 60, SEATS = 8, REST = 7, BEHIND = 0.1; const SEND = 3;      // the host tells everybody 20 times a second
 const GUNS = ['fist', 'pistol', 'shotgun', ...R.SPECIALS], GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit', 'mine'], TAKE = [...Object.keys(R.MOST), 'special', 'all', 'fitGun', 'fitSelf'];
 const fitNo = f => R.SLOTS.gun.indexOf(f.fit.gun) + 1 + 8 * (R.SLOTS.self.indexOf(f.fit.self) + 1) + (f.night ? 64 : 0) + (f.sight ? 128 : 0);
 const num = (v, a = -1, b = 1) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
@@ -27,24 +27,41 @@ const LATER = new Set(['pain', 'die', 'thump', 'take']);      // noises of your 
 const foreseen = e => e.t === 'fire' ? e.f : e.t === 'noise' && e.by && !LATER.has(e.kind) ? e.by : null;
 export function resetLevel(level) { for (const s of level.sectors) { s.floor = s.floor0; if (s.door) s.ceil = s.ceil0; s.mover = null; } level.changed = true; }
 
+// somebody who only watches this round
+const idle = () => Object.assign(R.newFighter(0, ''), { dead: true, deadT: 99, late: true });
 export class Host {
-  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.extras = false; this.special = true; this.shoves = false; this.style = null; this.led = false; this.small = false; this.newBot = null; this.round = 0; this.sim = null; this.bots = []; this.map = null; this.land = null; this.onRound = this.onOver = this.onWho = this.onMap = () => {}; this.seat(0, name); this.players.get(0).special = special; }
-  seat(id, name) { const base = String(name || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest'; let n = base, k = 2; while ([...this.players.values()].some(p => p.name === n)) n = `${base} ${k++}`; this.players.set(id, { id, name: n, special: 'double', fit: null, wins: 0, f: null, q: [], ack: 0, idle: 0 }); }
-  who() { return [...this.players.values()].map(p => ({ name: p.name, wins: p.wins, alive: !!p.f && !p.f.dead })); }
-  tellWho() { const list = this.who(); this.net.send({ t: 'who', list, x: this.extras, v: this.special, u: this.shoves }); this.onWho(list); }
+  constructor(level, nav, net, name, special) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.type = this.kind = 'all'; this.size = 3; this.teamWins = [0, 0]; this.queue = []; this.fill = []; this.extras = false; this.special = true; this.shoves = false; this.style = null; this.led = false; this.small = false; this.newBot = null; this.round = 0; this.sim = null; this.bots = []; this.map = null; this.land = null; this.onRound = this.onOver = this.onWho = this.onMap = () => {}; this.seat(0, name); this.players.get(0).special = special; }
+  seat(id, name) { const base = String(name || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest'; let n = base, k = 2; while ([...this.players.values()].some(p => p.name === n)) n = `${base} ${k++}`; this.players.set(id, { id, name: n, special: 'double', fit: null, side: null, wins: 0, f: null, q: [], ack: 0, idle: 0 }); }
+  who() { return [...this.players.values()].map(p => ({ name: p.name, wins: p.wins, alive: !!p.f && !p.f.dead, team: this.kind === 'team' && p.f ? p.f.team : null })); }
+  // the kind of game and the size of the teams count from the next round; another kind starts counting anew
+  setType(type, size = this.size) { if (!(type in R.TYPES)) return; this.size = Math.max(2, Math.min(4, size | 0)); if (type !== this.type) { this.type = type; this.teamWins = [0, 0]; for (const p of this.players.values()) p.wins = 0; } this.tellWho(); }
+  // a duel with more than two in the room: the winner stays, the loser goes to the end of the line
+  line() { this.queue = this.queue.filter(id => this.players.has(id)); for (const id of this.players.keys()) if (!this.queue.includes(id)) this.queue.push(id); return this.queue.map(id => this.players.get(id)); }
+  // who is in which team: as they wish, as long as there is room. this.fill: the teams of the computer players, the host's opponents first
+  sides(play) {
+    const n = Math.min(4, Math.max(this.size, Math.ceil(play.length / 2))), count = [0, 0], T = new Map(), put = (p, t) => { if (count[t] >= n) t = 1 - t; T.set(p, t); count[t]++; };
+    for (const p of play) if (p.side !== null) put(p, p.side); for (const p of play) if (p.side === null) put(p, count[0] <= count[1] ? 0 : 1);
+    const foe = 1 - (T.get(this.players.get(0)) ?? 0); this.fill = []; for (const t of [foe, 1 - foe]) while (count[t] < n) { this.fill.push(t); count[t]++; } return T;
+  }
+  tellWho() { const list = this.who(); this.net.send({ t: 'who', list, x: this.extras, v: this.special, u: this.shoves, g: this.type, z: this.size, w: this.teamWins }); this.onWho(list); }
   join(id, name) { this.seat(id, name); this.net.sendTo(id, { t: 'welcome', name: this.players.get(id).name }); if (this.sim) this.net.sendTo(id, this.roundFor(this.players.get(id))); this.tellWho(); if (this.sim && this.waiting) this.end = 2; }
   leave(id) { const p = this.players.get(id); if (!p) return; this.players.delete(id); if (p.f && !p.f.dead && this.sim) { R.strike(p.f, 'body', 1e4, { blast: true }); p.f.deadT = 0; p.f.busy = null; this.sim.tell({ t: 'dead', f: p.f, by: null, w: 'left', zone: 'body' }); } this.tellWho(); }
   message(id, m) {
-    const p = this.players.get(id); if (!p || !m) return; if (m.t === 'pick' && R.SPECIALS.includes(m.special)) { p.special = m.special; p.fit = R.goodFit(m.fit); }
+    const p = this.players.get(id); if (!p || !m) return; if (m.t === 'pick' && R.SPECIALS.includes(m.special)) { p.special = m.special; p.fit = R.goodFit(m.fit); p.side = m.side === 0 || m.side === 1 ? m.side : null; }
     if (m.t === 'c' && Array.isArray(m.l) && m.r === this.round) for (const a of m.l.slice(0, 30)) { const c = openCmd(a); c.n = num(a[9], 0, 1e9); c.see = num(m.see, 0, 1e9); p.q.push(c); if (p.q.length > 60) p.q.shift(); }
   }
-  roundFor(p) { return { t: 'round', n: this.round, m: this.map, who: this.sim.fighters.map(f => [f.id, f.name, f.color]), you: p.f ? p.f.id : 0, list: this.who(), sec: this.level.sectors.filter(s => s.floor !== s.floor0 || s.ceil !== s.ceil0).map(s => [s.i, r2(s.floor), r2(s.ceil)]) }; }
+  roundFor(p) { return { t: 'round', n: this.round, m: this.map, g: this.kind, who: this.sim.fighters.map(f => [f.id, f.name, f.color, f.team]), you: p.f ? p.f.id : 0, list: this.who(), sec: this.level.sectors.filter(s => s.floor !== s.floor0 || s.ceil !== s.ceil0).map(s => [s.i, r2(s.floor), r2(s.ceil)]) }; }
   // (land: the map chosen for the next round, already loaded: { id, wad, level, nav })
   start() {
     if (this.land) { this.map = this.land.id; this.level = this.land.level; this.nav = this.land.nav; this.onMap(this.land); this.land = null; } resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.special = this.special; S.shoves = this.shoves; S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); let color = 0;
-    for (const p of this.players.values()) { p.f = R.arm(S.add(p.name, S.farStart()), p.special); if (this.extras) R.outfit(p.f, p.fit); p.f.color = color++; p.q = []; p.ack = 0; p.idle = 0; }
-    for (let i = 1; i <= Math.min(this.hunters, SEATS - this.players.size); i++) { const led = this.led && i === 1, n = led ? this.kit?.() : null, st = n ? n.style : pickStyle(this.style), f = R.arm(S.add((led ? 'Qwen' : this.small ? 'Small eyes' : 'Hunter') + (st ? ` the ${STYLES[st].name} ${i}` : ' ' + i), S.farStart()), n ? n.kit.weapon : gunFor(st)); f.color = color++; if (this.extras) R.outfit(f, n ? n.kit.fit : st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1, style: st, led, small: this.small && !led })); if (n) this.bots.at(-1).scheme = n.kit.plan; }
-    this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.onRound(S, this.players.get(0).f, this.round); this.onWho(this.who());
+    // who takes part, in which team, and how many computer players come in
+    this.kind = this.type; S.kind = this.kind; const T = this.kind === 'team', all = [...this.players.values()], play = this.kind === 'duel' ? this.line().slice(0, 2) : all, sides = T ? this.sides(play) : null, spots = T ? S.teamStarts() : null, free = SEATS - all.length;
+    for (const p of all) { p.f = null; p.q = []; p.ack = 0; p.idle = 0; }
+    const place = t => T ? spots[t].shift() || S.farStart() : S.farStart(), dress = (f, t) => { f.team = t; f.color = T ? 8 + t : color++; return f; };
+    for (const p of play) { const t = T ? sides.get(p) : null; p.f = dress(R.arm(S.add(p.name, place(t)), p.special), t); if (this.extras) R.outfit(p.f, p.fit); }
+    const bots = T ? this.fill : Array(this.kind === 'duel' ? Math.max(0, 2 - play.length) : Math.min(this.hunters, free)).fill(null);
+    bots.forEach((t, k) => { const i = k + 1, led = this.led && i === 1, n = led ? this.kit?.() : null, st = n ? n.style : pickStyle(this.style), f = dress(R.arm(S.add((led ? 'Qwen' : this.small ? 'Small eyes' : 'Hunter') + (st ? ` the ${STYLES[st].name} ${i}` : ' ' + i), place(t)), n ? n.kit.weapon : gunFor(st)), t); if (this.extras) R.outfit(f, n ? n.kit.fit : st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { react: 0.52, aim: 0.075, eyes: 1, ears: 1, style: st, led, small: this.small && !led })); if (n) this.bots.at(-1).scheme = n.kit.plan; });
+    this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.late = 0; this.onRound(S, this.players.get(0).f || idle(), this.round); this.onWho(this.who());
   }
   tick(c) {
     const S = this.sim; if (!S) return; const cmds = new Map(); for (const b of this.bots) if (!b.f.dead) cmds.set(b.f, b.think(STEP));
@@ -57,7 +74,13 @@ export class Host {
   }
   judge() {
     if (this.end > 0) { if ((this.end -= STEP) <= 0) this.start(); return; } if (this.waiting) return; const alive = this.sim.fighters.filter(f => !f.dead), people = [...this.players.values()].filter(p => p.f && !p.f.dead);
-    if (alive.length > 1 && people.length) return; const w = alive.length === 1 ? people[0] : null; if (w) w.wins++; const m = { t: 'over', name: w ? w.name : alive.length ? 'The hunters' : '', id: w ? w.f.id : 0, list: this.who() }; this.end = REST; this.net.send(m); this.onOver(m);
+    if (this.kind === 'team') {
+      // the round ends with one team; when no person is left, the computer players may finish it, but not for ever: then the larger team wins
+      const n = [0, 1].map(t => alive.filter(f => f.team === t).length); if (n[0] && n[1] && (people.length || (this.late += STEP) < 40)) return; const t = n[0] > n[1] ? 0 : n[1] > n[0] ? 1 : null; if (t !== null) { this.teamWins[t]++; for (const p of this.players.values()) if (p.f?.team === t) p.wins++; }
+      const m = { t: 'over', name: t === null ? '' : 'Team ' + R.TEAMS[t], id: 0, team: t, w: this.teamWins, list: this.who() }; this.end = REST; this.net.send(m); this.onOver(m); return;
+    }
+    if (alive.length > 1 && people.length) return; const w = alive.length === 1 ? people[0] : null; if (w) w.wins++; const m = { t: 'over', name: w ? w.name : alive.length ? (this.kind === 'duel' ? alive[0].name : 'The computer') : '', id: w ? w.f.id : 0, list: this.who() };
+    if (this.kind === 'duel') for (const p of this.line().slice(0, 2)) if (p !== w && p.f) { this.queue = this.queue.filter(id => id !== p.id); this.queue.push(p.id); } this.end = REST; this.net.send(m); this.onOver(m);
   }
   tell() {
     const S = this.sim, sec = []; for (const s of this.level.sectors) { const k = this.known.get(s.i) || [s.floor0, s.ceil0]; if (k[0] !== s.floor || k[1] !== s.ceil) { this.known.set(s.i, [s.floor, s.ceil]); sec.push([s.i, r2(s.floor), r2(s.ceil)]); } }
@@ -72,12 +95,12 @@ export class Guest {
   message(m) {
     if (this.wait) { if (m.t !== 's') this.wait.push(m); return; }
     if (m.t === 'round' && m.m && m.m !== this.map && this.fetch) { const w = this.wait = [m]; this.ready = false; this.sim = null; const go = () => { this.wait = null; for (const q of w) this.message(q); }; this.fetch(m.m).then(l => { this.map = l.id; this.level = l.level; this.nav = l.nav; this.onMap(l); go(); }, () => { this.map = m.m; this.wait = null; this.onLost(); }); return; }
-    if (m.t === 'who') { this.extras = !!m.x; this.special = m.v !== false; this.shoves = !!m.u; if (this.sim) this.sim.special = this.special; this.onWho(m.list); } if (m.t === 'over') { this.onOver(m); this.onWho(m.list); } if (m.t === 'round') this.begin(m); if (m.t === 's' && this.sim && m.r === this.round) this.news(m);
+    if (m.t === 'who') { this.extras = !!m.x; this.special = m.v !== false; this.shoves = !!m.u; this.type = m.g || 'all'; this.size = m.z || 3; this.teamWins = m.w || [0, 0]; if (this.sim) this.sim.special = this.special; this.onWho(m.list); } if (m.t === 'over') { if (m.w) this.teamWins = m.w; this.onOver(m); this.onWho(m.list); } if (m.t === 'round') this.begin(m); if (m.t === 's' && this.sim && m.r === this.round) this.news(m);
   }
   begin(m) {
-    resetLevel(this.level); this.round = m.n; const S = this.sim = new Sim(this.level, this.nav); S.guest = true; S.special = this.special !== false; this.level.on = null; this.by = new Map(); for (const [id, name, color] of m.who) { const f = R.newFighter(id, name); f.color = color; f.special = 'double'; f.vx = f.vy = 0; S.fighters.push(f); this.by.set(id, f); }
+    resetLevel(this.level); this.round = m.n; const S = this.sim = new Sim(this.level, this.nav); S.guest = true; S.special = this.special !== false; S.kind = this.kind = m.g || 'all'; this.level.on = null; this.by = new Map(); for (const [id, name, color, team] of m.who) { const f = R.newFighter(id, name); f.color = color; f.team = team ?? null; f.special = 'double'; f.vx = f.vy = 0; S.fighters.push(f); this.by.set(id, f); }
     this.goal = new Map(); for (const [i, a, b] of m.sec) { const s = this.level.sectors[i]; s.floor = a; s.ceil = b; } this.snaps = []; this.clock = null; this.seq = 0; this.pending = []; this.out = []; this.off = [0, 0, 0]; this.ready = false; this.quiet = 0;
-    this.me = this.by.get(m.you) || Object.assign(R.newFighter(0, ''), { dead: true, deadT: 99, late: true }); this.held = m;
+    this.me = this.by.get(m.you) || idle(); this.held = m;
   }
   goods(id, g) { const f = this.by.get(id); if (f && f !== this.me && g) Object.assign(f, g); return f; }
   news(m) {
