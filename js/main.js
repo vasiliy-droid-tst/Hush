@@ -324,7 +324,7 @@ const lens = up => 0.577 - 0.1 * up + 0.1 * high();
 let placing = null;
 function places() {
   placing = new Placing($('place'), $('c'), R.ALL.filter(k => R.WEAPONS[k].mag).map(k => [k, R.WEAPONS[k].name]), {
-    near: () => held.near, side: () => held.side === 'left' ? -1 : 1, shoot: () => { mood(me).kick = 1; shotT = 0; }, done: () => { best(); choose(); },
+    menu: ['oNear', 'oKind', 'oSide', 'oSmall', 'oHands'], near: () => held.near, side: () => held.side === 'left' ? -1 : 1, shoot: () => { mood(me).kick = 1; shotT = 0; }, done: () => { best(); choose(); },
     // how much one pixel is, at the distance of the weapon: so it stays under the mouse
     scale: far => { const q = lens(placing.up), asp = innerWidth / innerHeight, a = Math.max(1, asp), h = M.HELD[placing.w], d = (held.near ? M.NEAR[placing.w].at : h.hip)[0] + (held.small ? 8 : 0) + far + 3 + (placing.moment === 'reload' ? 6 + (h.across || 0) + (placing.all[placing.w]?.[held.near ? 'nwalk' : 'walk']?.[0] || 0) : 0); return [2 / innerWidth * d * q * a, 2 / innerHeight * d * q * a / asp]; } });
   addEventListener('hashchange', () => { if (location.hash.startsWith('#designer=')) location.reload(); }); placing.ready.then(yes => { $('placeRow').hidden = !yes; }); $('placeGo').onclick = () => { placing.open(me.weapon); };
