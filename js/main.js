@@ -148,9 +148,9 @@ let settling = 0;
 function fullscreen() {
   if (!navigator.keyboard?.lock || !$('oFull').checked) return; settling = performance.now() + 1500;
   const grab = () => { if (play && !input.locked) $('c').requestPointerLock?.(); };          // going full screen can let go of the mouse
-  (document.fullscreenElement ? Promise.resolve() : document.documentElement.requestFullscreen()).then(() => navigator.keyboard.lock()).then(() => { input.ctrl = !!document.fullscreenElement; grab(); setTimeout(() => { settling = 0; if (play && !input.locked) pause('Click to go on.'); }, 1500); }).catch(() => { settling = 0; input.ctrl = false; });
+  (document.fullscreenElement ? Promise.resolve() : document.documentElement.requestFullscreen()).then(() => navigator.keyboard.lock()).then(() => { grab(); setTimeout(() => { settling = 0; if (play && !input.locked) pause('Click to go on.'); }, 1500); }).catch(() => { settling = 0; });
 }
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { input.ctrl = false; navigator.keyboard?.unlock?.(); } });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) navigator.keyboard?.unlock?.(); });
 function go() {
   if (!online() && kind !== 'duel') { host = newHost({ send() {}, sendTo() {} }, 'You'); sim = null; tellPick(); }
   if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; sim.shoves = shoves; if (!armed) { armed = true; for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); R.equip(me, choice); if (extras) { R.outfit(me, fit); } } }
@@ -229,9 +229,9 @@ function event(e) {
   // what brought you down stays on the screen
   const own = e.t === 'dead' && (!e.by || e.by === e.f), who = e.by && e.by.name !== 'Hunter' ? e.by.name : 'The hunter'; if (e.t === 'dead' && e.f === me && e.w !== 'left') { $('fell').firstChild.textContent = own ? 'You brought yourself down' : `${who} brought you down`; $('fell').lastChild.textContent = R.fell(e, own); $('fell').style.display = 'block'; }
   if (e.t === 'dead' && online()) {
-    if (e.w === 'left') say(`${e.f.name} has left.`); else if (e.f === me) say(own ? `Your own ${R.called(e.w).toLowerCase()} got you.` : `${e.by.name} got you ${R.fell(e)}.`); else say(e.by === me ? `You brought down ${e.f.name}.` : !e.by || e.by === e.f ? `${e.f.name} is down.` : `${e.by.name} brought down ${e.f.name} with the ${R.called(e.w).toLowerCase()}.`); if (e.f === me) { shut(); order = {}; }
+    if (e.w === 'left') say(`${e.f.name} has left.`); else if (e.f === me) say(own ? `${e.w === 'acid' ? 'The acid' : 'Your own ' + R.called(e.w).toLowerCase()} got you.` : `${e.by.name} got you ${R.fell(e)}.`); else say(e.by === me ? `You brought down ${e.f.name}.` : !e.by || e.by === e.f ? `${e.f.name} is down.` : `${e.by.name} brought down ${e.f.name} with the ${R.called(e.w).toLowerCase()}.`); if (e.f === me) { shut(); order = {}; }
   } else if (e.t === 'dead') {
-    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(own ? `Your own ${R.called(e.w).toLowerCase()} got you. You brought down ${me.kills}.` : `${who} got you ${R.fell(e)}. You brought down ${me.kills}. ${thought(bots.find(b => b.f === e.by))}`); }, 2600); }
+    if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(own ? `${e.w === 'acid' ? 'The acid' : 'Your own ' + R.called(e.w).toLowerCase()} got you. You brought down ${me.kills}.` : `${who} got you ${R.fell(e)}. You brought down ${me.kills}. ${thought(bots.find(b => b.f === e.by))}`); }, 2600); }
     else { say(`The hunter is down${R.has(e.f, 'special') ? `. It carried a ${R.WEAPONS[e.f.special].name.toLowerCase()}` : ''}. Search the wreck before the next one comes.`); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
   }
 }

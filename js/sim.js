@@ -21,6 +21,12 @@ export class Sim {
     level.on = e => { const c = level.centre(e.sec); this.tell({ ...e, x: c.x, y: c.y, z: e.sec.floor + 40 }); if (e.t !== 'shut' && e.t !== 'liftstop') this.noise(c.x, c.y, e.sec.floor, e.t === 'lift' ? R.LOUD.lift : e.quiet ? R.LOUD.doorQuiet : R.LOUD.door, e.t, null); };
     this.tele = level.lines.filter(l => l.sp === 97).map(l => ({ l, to: level.things.find(t => t.type === 14 && level.sectorAt(t.x, t.y).tag === l.tag) })).filter(t => t.to);
   }
+  // the acid pits of this map: burning ground with no way back to where the fight is (nav.home)
+  get acid() { if (this.pits) return this.pits; const N = this.nav, L = this.level, on = new Set(); for (const i of N.places) if (i < N.N) on.add(L.sectorAt(...N.at(i))); return this.pits = new Set(L.sectors.filter(s => R.ACID.kinds.includes(s.sp & 31) && !on.has(s))); }
+  burn(f, dt) {
+    if (this.guest || f.dead || !this.acid.size) return; const s = this.level.sectorAt(f.x, f.y); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; }
+    if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', R.ACID.dmg, { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
+  }
   on(fn) { this.listeners.push(fn); }
   tell(e) { if (this.silent || (this.guest && e.t !== 'noise' && e.t !== 'fire')) return; for (const f of this.listeners) f(e); }
   noise(x, y, z, loud, kind, by, from = by) { if (by) by.noise = Math.max(by.noise, loud); this.tell({ t: 'noise', x, y, z, loud, kind, by, from }); }
@@ -35,7 +41,17 @@ export class Sim {
   teamStarts() {
     const S = this.nav.starts(), way = (a, b) => { const p = this.nav.path(a[0], a[1], b[0], b[1]) || [[1e4, 0]]; let l = 0, q = a; for (const n of p) { l += Math.hypot(n[0] - q[0], n[1] - q[1]); q = n; } return l; };
     let best = [-1]; for (let i = 0; i < 4; i++) { const a = S[Math.random() * S.length | 0]; for (const b of S) if (a !== b) { const d = way(a, b); if (d > best[0]) best = [d, a, b]; } }
-    const [, a, b] = best, l = S.map(s => ({ s, k: (s === a ? 0 : way(a, s)) - (s === b ? 0 : way(b, s)) })).sort((p, q) => p.k - q.k).map(o => o.s), n = Math.min(4, l.length >> 1), near = (l, a) => l.sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1])), T = [near(l.slice(0, n), a), near(l.slice(-n), b)]; return Math.random() < 0.5 ? T : T.reverse();
+    const [, a, b] = best, l = S.map(s => ({ s, k: (s === a ? 0 : way(a, s)) - (s === b ? 0 : way(b, s)) })).sort((p, q) => p.k - q.k).map(o => o.s), n = Math.min(4, l.length >> 1), near = (l, a) => l.sort((p, q) => Math.hypot(p[0] - a[0], p[1] - a[1]) - Math.hypot(q[0] - a[0], q[1] - a[1])), T = [near(l.slice(0, n), a), near(l.slice(-n), b)]; this.part(T, [a, b]); return Math.random() < 0.5 ? T : T.reverse();
+  }
+  // opponents who would begin within APART of each other (some maps have such places): the one further from their own side gets another place, near that side
+  part(T, ends) {
+    const APART = 260, N = this.nav, L = this.level, gap = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); let room = null;
+    for (let turn = 0; turn < 8; turn++) {
+      let hit = null; for (const p of T[0]) for (const q of T[1]) if (gap(p, q) < APART) hit = [p, q]; if (!hit) return;
+      room ??= N.places.filter(i => i < N.N && N.sec[i] && !N.sec[i].door && !N.sec[i].lift && !(N.sec[i].sp & 31)).map(i => N.flat(i)).filter(p => N.free(p[0], p[1], L.sectorAt(p[0], p[1]).floor));
+      const k = gap(hit[0], ends[0]) > gap(hit[1], ends[1]) ? 0 : 1, own = T[k], foes = T[1 - k], i = own.indexOf(hit[k]), good = room.filter(p => foes.every(f => gap(p, f) >= APART) && own.every((o, j) => j === i || gap(p, o) > 90)); if (!good.length) return;
+      const best = good.reduce((m, p) => gap(p, ends[k]) < gap(m, ends[k]) ? p : m); own[i] = [best[0], best[1], own[i][2]];
+    }
   }
 
   step(dt, commands) {
@@ -80,7 +96,7 @@ export class Sim {
     // pushed by a heavy hit: it dies away by itself, walls stop it, and no steps are heard
     const gone = Math.hypot(f.x - px, f.y - py), pu = Math.hypot(f.pushX, f.pushY); f.speed = gone / dt;
     if (pu > 4) { const qx = f.x, qy = f.y; L.move(f, f.pushX * dt, f.pushY * dt, tallOf(f)); this.apart(f); if (!this.guest) L.crossed(f, qx, qy); this.teleport(f, qx, qy); const q = Math.exp(-dt * R.SHOVE.fade); f.pushX *= q; f.pushY *= q; } else f.pushX = f.pushY = 0;
-    this.fall(f, dt);
+    this.fall(f, dt); this.burn(f, dt); if (f.dead) return;
     // a sound each time a foot comes down (phase: 0..1 for two steps; the picture of the legs uses the same)
     const was = f.phase * 2 | 0; f.phase += gone / 2 / STRIDE[gait === 'still' ? 'walk' : gait]; const now = f.phase * 2 | 0; f.phase %= 1; if (now !== was) { const limp = R.hurtLegs(f); f.foot = !f.foot; this.noise(f.x, f.y, f.z, R.LOUD[gait === 'still' ? 'walk' : gait] * (limp && gait !== 'crouch' ? (f.foot || limp > 1 ? R.LOUD.limp : 1) : 1) * (1 - (1 - R.AIM.hush) * f.aim) * R.steps(f), 'step', f); }
     this.engines(f, c, dt);

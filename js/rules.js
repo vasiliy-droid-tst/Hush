@@ -41,8 +41,10 @@ export const SLOTS = { gun: ['silencer', 'long', 'laser'], self: ['goggles', 'so
 // what they throw and lay. fuse, arm: seconds; near: how close somebody on foot sets a mine off; under: how close when crouching
 export const GRENADE = { fly: 700, up: 90, fuse: 1.8, blast: 74, radius: 160 }, MINE = { count: 2, fly: 640, up: 60, arm: 1.5, near: 62, under: 20, wait: 0.3, blast: 80, radius: 120, above: 185, high: 100 };
 // how somebody went down, in words: with what, where it hit, from how far (32 units are a metre)
-export const fell = (e, own = false) => { const k = called(e.w).toLowerCase(), b = e.by, blast = ['mine', 'grenade', 'rocket'].includes(e.w), d = b && Math.round(Math.hypot(b.x - e.f.x, b.y - e.f.y) / 32); return (own ? `your own ${k}` : `with the ${k}`) + (e.zone === 'head' && !blast ? ', in the head' : '') + (!own && d > 1 && !['fist', 'saw', 'mine'].includes(e.w) ? `, from ${d} m` : ''); };
-export const called = k => WEAPONS[k]?.name || { grenade: 'Grenade', mine: 'Mine' }[k] || 'Gun';
+// acid one cannot walk out of burns, as Doom's own does (sector kinds 4, 5, 7, 11, 16): so much every so many seconds
+export const ACID = { kinds: [4, 5, 7, 11, 16], dmg: 11, every: 0.5 };
+export const fell = (e, own = false) => { if (e.w === 'acid') return 'the acid'; const k = called(e.w).toLowerCase(), b = e.by, blast = ['mine', 'grenade', 'rocket'].includes(e.w), d = b && Math.round(Math.hypot(b.x - e.f.x, b.y - e.f.y) / 32); return (own ? `your own ${k}` : `with the ${k}`) + (e.zone === 'head' && !blast ? ', in the head' : '') + (!own && d > 1 && !['fist', 'saw', 'mine'].includes(e.w) ? `, from ${d} m` : ''); };
+export const called = k => WEAPONS[k]?.name || { grenade: 'Grenade', mine: 'Mine', acid: 'Acid' }[k] || 'Gun';
 export const fitted = (f, name, w = f.weapon) => { const e = EXTRAS[name]; return f.fit[e.slot] === name && (!e.on || e.on.includes(w)); };
 export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f, 'long', k) ? Math.round(m * 1.5) : m; };
 export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.2 : 1);

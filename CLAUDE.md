@@ -7,6 +7,7 @@ Plain JavaScript modules, drawn with Babylon.js (vendor/babylon.js: never open).
 - Placing weapons: shown to everybody for now (`OPEN` in js/place.js, the user 2026-12-31); before anything is published ask whether to set it to false again. Saving to the game needs the PC or the key.
 - Maps with bridges are named "… v2" (ids map02, dm23, …); their originals are `<id>-org`, same .wad (`of`), own light (the user, 2026-12-31).
 - The user (2026-12-31): add NO more bridges or anything else to maps. New maps get `plain: true` in js/maps.js: nothing in extra3d.js, and light without visible lamps (`bare` in bake.js).
+- All 32 FreeDM maps are in (since 2026-12-31). `ACID` in rules.js, `burn` in sim.js: only burning ground without a way back (nav.home) hurts; `gjs -m tests/acid.js`. `part` in sim.js: team starts too close to the other team get another place.
 - Adding a map: `tools/pack.py …/freedm.wad MAPxx data/dmxx.wad night`, a line in js/maps.js, solids in js/extra3d.js, tools/pictures.js + tools/sharpen.py for new pictures, the id in tools/bake.sh, bake, `gjs -m tests/solids.js dmxx`, `gjs -m tests/maps.js dmxx`.
 - After changes: `gjs -m tests/solids.js`, `gjs -m tests/true3d.js`. tests/shove.js fails by chance now and then ("undecided"), in Hush too. Small eyes are out of the menu (trained on the old picture).
 - No Node here: rules are tested with `gjs -m tests/….js` (level, rules, hide, hunt [number]); all finish within seconds.

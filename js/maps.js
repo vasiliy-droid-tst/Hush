@@ -4,7 +4,7 @@ import { EXTRA } from './extra3d.js'; import { Wad } from './wad.js'; import { L
 export const MAPS = [
   { id: 'map02-org', of: 'map02', lump: 'MAP02', plain: true, name: 'The old works', about: 'Halls, stairs and water. Middle-sized: 2 to 6.' },
   { id: 'map02', lump: 'MAP02', name: 'The old works v2', about: 'Halls, stairs and water, with bridges over both great halls and a high walk in the yard. Middle-sized: 2 to 6.' },
-  { id: 'e2m5', lump: 'E2M5', plain: true, name: 'The vaults', about: 'Dark halls behind bars and doors. The largest map: long, quiet hunts. The best one for 8.' },
+  { id: 'e2m5', lump: 'E2M5', plain: true, name: 'The vaults', about: 'Dark halls behind bars and doors. Very large: long, quiet hunts. The best one for 8.' },
   { id: 'map08', lump: 'MAP08', plain: true, name: 'The laboratory', about: 'Many rooms, short views, glowing screens. Large: 3 to 8.' },
   { id: 'map06', lump: 'MAP06', plain: true, name: 'The ravine', about: 'Banks of earth under the open sky, and dark caves. Middle-sized: 2 to 6.' },
   { id: 'dm23-org', of: 'dm23', lump: 'MAP23', plain: true, name: 'The yard', about: 'Narrow ways round open courts. Small: you meet soon, 2 to 4.' },
@@ -32,6 +32,21 @@ export const MAPS = [
   { id: 'dm18', lump: 'MAP18', plain: true, name: 'The gardens', about: 'Grass, mossy brick and open halls; dark under the roofs. Large: 3 to 8.' },
   { id: 'dm25', lump: 'MAP25', plain: true, name: 'The bath house', about: 'A pool in the middle, shelves and stores round it, many passages. Middle-sized: 2 to 5.' },
   { id: 'dm29', lump: 'MAP29', plain: true, name: 'The stockade', about: 'Wooden walls, stone houses and dark lanes between them. Long, quiet hunts: 2 to 6.' },
+  { id: 'dm03', lump: 'MAP03', plain: true, name: 'The moss court', about: 'Brown brick, moss and a blue channel. Small: you meet soon, 2 to 4.' },
+  { id: 'dm07', lump: 'MAP07', plain: true, name: 'The loading yard', about: 'Stacks of crates under a floodlight, dark sheds beside them. Middle-sized and open: 2 to 6.' },
+  { id: 'dm08', lump: 'MAP08', plain: true, name: 'The encampment', about: 'A wide mossy field with steel houses round it, little cover in the middle. Middle-sized: 2 to 5.' },
+  { id: 'dm11', lump: 'MAP11', plain: true, name: 'The acid works', about: 'Stone walkways between two lakes of acid, dark halls in the middle. Middle-sized: 2 to 5.' },
+  { id: 'dm15', lump: 'MAP15', plain: true, name: 'The pump house', about: 'All indoors: low passages, water and yellow stripes. Very small: 2 or 3.' },
+  { id: 'dm17', lump: 'MAP17', plain: true, name: 'The grotto', about: 'A low cave with hanging plants. The water pit has a way out: the teleporters in it. Very small: 2 or 3.' },
+  { id: 'dm19', lump: 'MAP19', plain: true, name: 'The island', about: 'A fortress alone in the sea, with a shore all round it. The largest map, long shots: 4 to 8.' },
+  { id: 'dm20', lump: 'MAP20', plain: true, name: 'The goods station', about: 'Crates, wire fences and mossy yards, teleporters. Large: 3 to 8.' },
+  { id: 'dm21', lump: 'MAP21', plain: true, name: 'The round halls', about: 'Round rooms in a ring, beside a deep pit of acid that burns. Middle-sized: 2 to 5.' },
+  { id: 'dm22', lump: 'MAP22', plain: true, name: 'The white cliffs', about: 'A square court over deep trenches, pale rock and dark stone. Middle-sized: 2 to 5.' },
+  { id: 'dm24', lump: 'MAP24', plain: true, name: 'The reservoir', about: 'Stone walls, water under low roofs, winding ways. Very large: long, quiet hunts, 3 to 8.' },
+  { id: 'dm27', lump: 'MAP27', plain: true, name: 'The desert fort', about: 'Sandy ground, wooden blocks, high walls. Large and open: 3 to 8.' },
+  { id: 'dm30', lump: 'MAP30', plain: true, name: 'The great works', about: 'Halls, yards and a pit of acid that burns; many ways round. Very large: 4 to 8.' },
+  { id: 'dm31', lump: 'MAP31', plain: true, name: 'The brick alleys', about: 'Narrow brick lanes, dark corners, low roofs. Middle-sized: 2 to 6.' },
+  { id: 'dm32', lump: 'MAP32', plain: true, name: 'The star', about: 'Four arms round a stone square, moonlit. Large and open: 3 to 8.' },
 ];
 export const mapOf = id => MAPS.find(m => m.id === id) || MAPS[0];
 export async function fetchMap(id) {
