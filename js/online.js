@@ -15,7 +15,7 @@ export function openCmd(a) {
   if (GUNS[a[6] - 1]) c.weapon = GUNS[a[6] - 1]; if (a[7]) c.heal = a[7] === 2 ? 'limbs' : 'health'; if (TAKE[a[8] - 1]) c.take = TAKE[a[8] - 1]; return c;
 }
 // ---- what everybody can see of a fighter
-const packF = f => [f.id, r2(f.x), r2(f.y), r2(f.z), r3(f.yaw), r3(f.pitch), r2(f.low), r2(f.aim), r2(f.spin), r3(f.phase), r2(f.vx || 0), r2(f.vy || 0), r2(f.speed), GAITS.indexOf(f.gait), GUNS.indexOf(f.weapon), GUNS.indexOf(f.special), r2(f.mag[f.weapon] ?? 1), Math.ceil(f.hp), (f.dead ? 1 : 0) | (f.wounds.legR >= R.WOUND ? 2 : 0) | (f.wounds.legL >= R.WOUND ? 4 : 0), f.busy ? BUSY.indexOf(f.busy.k) + 1 : 0, r2(f.busy?.t || 0), r2(f.busy?.all || 1), fitNo(f), r2(f.carry)];
+const packF = f => [f.id, r2(f.x), r2(f.y), r2(f.z), r3(f.yaw), r3(f.pitch), r2(f.low), r2(f.aim), r2(f.spin), r3(f.phase), r2(f.vx || 0), r2(f.vy || 0), r2(f.speed), GAITS.indexOf(f.gait), GUNS.indexOf(f.weapon), GUNS.indexOf(f.special), r2(f.mag[f.weapon] ?? 1), Math.ceil(f.hp), (f.dead ? 1 : 0) | (f.wounds.legR >= R.WOUND ? 2 : 0) | (f.wounds.legL >= R.WOUND ? 4 : 0), f.busy ? BUSY.indexOf(f.busy.k) + 1 : 0, r2(f.busy?.t || 0), r2(f.busy?.all || 1), fitNo(f), r2(f.carry), r2(f.lean), r2(f.lx || 0), r2(f.ly || 0)];
 const goods = f => ({ mag: { ...f.mag }, special: f.special, spare: f.spare, fit: { ...f.fit }, battery: Math.round(f.battery), grenades: f.grenades, mines: f.mines, bullets: f.bullets, shells: f.shells, medkits: f.medkits, lures: f.lures, armour: f.armour });
 // everything about yourself
 const SKIP = new Set(['id', 'name', 'color', 'door', 'doorT', 'tall', 'see', 'peek']);
@@ -102,7 +102,7 @@ export class Guest {
     if (this.clock == null) return; this.clock += dt; const T = this.clock - BEHIND, L = this.snaps; let i = L.length - 1; while (i > 0 && L[i - 1].T >= T) i--; const B = L[i], A = L[i - 1] || B, k = B.T > A.T ? Math.max(0, Math.min(1, (T - A.T) / (B.T - A.T))) : 1; for (let j = 0; j < 3; j++) this.off[j] *= Math.exp(-dt * 12);
     for (const [id, b] of B.f) {
       const f = this.by.get(id); if (!f || f === this.me) continue; const a = A.f.get(id) || b, far = Math.hypot(a[1] - b[1], a[2] - b[2]) > 90, q = far ? 1 : k, m = j => a[j] + (b[j] - a[j]) * q; f.x = m(1); f.y = m(2); f.z = m(3); f.yaw = a[4] + Math.atan2(Math.sin(b[4] - a[4]), Math.cos(b[4] - a[4])) * q; f.pitch = m(5); f.low = m(6); f.aim = m(7); f.spin = m(8); f.phase = (a[9] + ((b[9] - a[9] + 1.5) % 1 - 0.5) * q + 1) % 1; f.vx = b[10]; f.vy = b[11]; f.speed = b[12]; f.gait = GAITS[b[13]]; f.weapon = GUNS[b[14]]; f.special = GUNS[b[15]] || null; f.hp = b[17]; if (!f.dead) f.mag[f.weapon] = b[16]; f.wounds.legR = b[18] & 2 ? 99 : 0; f.wounds.legL = b[18] & 4 ? 99 : 0;
-      const n = b[22] | 0; f.fit.gun = R.SLOTS.gun[(n & 7) - 1] || null; f.fit.self = R.SLOTS.self[(n >> 3 & 7) - 1] || null; f.night = !!(n & 64); f.sight = !!(n & 128); f.carry = b[23] || 0;
+      const n = b[22] | 0; f.fit.gun = R.SLOTS.gun[(n & 7) - 1] || null; f.fit.self = R.SLOTS.self[(n >> 3 & 7) - 1] || null; f.night = !!(n & 64); f.sight = !!(n & 128); f.carry = b[23] || 0; f.lean = (a[24] || 0) + ((b[24] || 0) - (a[24] || 0)) * q; if (b[24] > 0.02) { f.lx = b[25] || 0; f.ly = b[26] || 0; }
       f.busy = b[19] ? { k: BUSY[b[19] - 1], t: b[20], all: b[21] } : null; for (const t of ['flash', 'pain']) f[t] = Math.max(0, f[t] - dt); if (b[18] & 1 && !f.dead) { f.dead = true; f.deadT = 9; } else if (f.dead) f.deadT += dt;
     }
     for (const b of this.sim.bolts) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }

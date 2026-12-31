@@ -10,6 +10,11 @@ export const glide = (L, o, dt) => { o.vz -= 700 * dt; const c = L.cast(o.x, o.y
 export const bounce = (o, c) => { if (c.what === 'wall' && c.line) { const nx = c.line.dy / c.line.len, ny = -c.line.dx / c.line.len, k = 2 * (o.vx * nx + o.vy * ny); o.vx = (o.vx - k * nx) * 0.45; o.vy = (o.vy - k * ny) * 0.45; } else { o.vz *= -0.35; o.vx *= 0.5; o.vy *= 0.5; } };
 export const tallOf = f => TALL + (LOW - TALL) * f.low, eyeOf = f => f.z + R.MOVE.eye + (R.MOVE.eyeLow - R.MOVE.eye) * f.low;
 
+// leaning round a corner: the feet stay, the body tilts, the eyes and the gun are out there. bent: where the body is at height h (0 feet, 1 top),
+// so whoever leans out can be seen and hit there. eyeAt: from where somebody looks and shoots
+export const bent = (o, h) => { const k = o.lean > 0.02 ? o.lean * clamp(h / 0.8, 0, 1.2) : 0; return { x: o.x + (o.lx || 0) * k, y: o.y + (o.ly || 0) * k }; };
+export const eyeAt = f => f.peek && f.lean > 0.5 ? f.peek : f;
+
 export class Sim {
   constructor(level, nav) {
     this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = []; this.guest = false; this.silent = false; this.shoves = false; this.past = null;      // (guest: somebody else's PC runs this game, here only my own moves are foreseen; silent: moves done over again)
@@ -29,7 +34,7 @@ export class Sim {
   step(dt, commands) {
     this.t += dt; const alive = this.fighters.filter(f => !f.dead);
     this.level.tick(dt, alive.map(f => { f.tall = tallOf(f); return f; }));
-    if (this.past) { this.past.push({ t: this.t, at: new Map(alive.map(f => [f, { x: f.x, y: f.y, z: f.z, yaw: f.yaw, low: f.low }])) }); if (this.past.length > 24) this.past.shift(); }
+    if (this.past) { this.past.push({ t: this.t, at: new Map(alive.map(f => [f, { x: f.x, y: f.y, z: f.z, yaw: f.yaw, low: f.low, lean: f.lean, lx: f.lx, ly: f.ly }])) }); if (this.past.length > 24) this.past.shift(); }
     for (const f of alive) { const c = commands.get(f); for (const q of Array.isArray(c) ? c : [c || {}]) if (!f.dead) this.move(f, q, dt); }
     for (const f of this.fighters) if (f.dead) { f.deadT += dt; this.fall(f, dt); }
     this.throwing(dt); this.flying(dt);
@@ -48,8 +53,8 @@ export class Sim {
     if (c.sight && this.special !== false) f.sight = !f.sight && f.power > 1; if (f.sight) { f.power = Math.max(0, f.power - dt); if (!f.power || this.special === false) f.sight = false; if ((f.humS = (f.humS || 0) - dt) <= 0) { f.humS = 0.8; this.noise(f.x, f.y, f.z + 45, R.SIGHT.hum, 'hum', f); } } else f.power = Math.min(R.SIGHT.max, f.power + dt * R.SIGHT.back);
     // night vision: on and off, until the battery is empty
     if (c.night && f.fit.self === 'goggles') f.night = !f.night && f.battery > 0; if (f.night) { f.battery = Math.max(0, f.battery - dt); if (!f.battery) f.night = false; if ((f.humT = (f.humT || 0) - dt) <= 0) { f.humT = 0.8; this.noise(f.x, f.y, f.z + 45, 130, 'hum', f); } }
-    // peeking: only the sight goes round the corner; the body stays, and can neither walk nor shoot
-    const peek = c.lean && !f.busy ? this.corner(f, c.lean) : null; f.peek = peek; f.lean += ((peek ? 1 : 0) - f.lean) * Math.min(1, dt * 9); if (peek) f.peekAt = peek; const still = !!peek;
+    // leaning round a corner: the feet stay, so no walking; it can shoot from there, but others see and hit what is out (bent)
+    const peek = c.lean && !f.busy ? this.lean(f, c.lean) : null; if (peek) { f.lx = peek.x - f.x; f.ly = peek.y - f.y; } f.peek = peek; f.lean += ((peek ? 1 : 0) - f.lean) * Math.min(1, dt * 9); if (peek) f.peekAt = peek; const still = !!peek, swing = peek ? f.lean < 0.6 : f.lean > 0.4;       // (swing: on its way out or back, the gun is not free yet)
     let want = c.crouch ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y) - f.z < TALL) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt / R.DUCK, 0, 1); if (Math.abs(want - f.low) < 0.03) f.low = want;
     // walking, running, stamina
     let fx = clamp(c.fwd || 0, -1, 1), sx = clamp(c.side || 0, -1, 1), n = Math.hypot(fx, sx); if (n > 1) { fx /= n; sx /= n; n = 1; } if (still || n < 0.08) { fx = sx = n = 0; }
@@ -57,8 +62,8 @@ export class Sim {
     const run = c.run && n > 0.5 && fx > -0.3 && R.canRun(f), gait = !n ? 'still' : run ? 'run' : f.low > 0.5 ? 'crouch' : 'walk'; f.gait = gait;
     f.carry = clamp(f.carry + (run ? dt / 0.2 : -dt / R.raise(f)), 0, 1);
     // (a press of the trigger while the weapon is still coming up after a sprint is kept until it can shoot)
-    if (run) f.wish = 0; else if (c.firePressed && f.carry > 0 && !f.busy) f.wish = 0.7; else f.wish = Math.max(0, f.wish - dt);
-    const up = c.aim && !run && f.carry < 0.5 && !still && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
+    if (run) f.wish = 0; else if (c.firePressed && (f.carry > 0 || swing) && !f.busy) f.wish = 0.7; else f.wish = Math.max(0, f.wish - dt);
+    const up = c.aim && !run && f.carry < 0.5 && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * R.slow(f)), 0, 1);
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * (f.fit.self === 'plating' ? 1.3 : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
@@ -95,22 +100,22 @@ export class Sim {
     if (f.looting && (c.take === 'fitGun' || c.take === 'fitSelf') && !this.guest) { const slot = c.take === 'fitGun' ? 'gun' : 'self', b = f.looting; if (b.fit[slot] && !f.busy) { const t = R.FIT * R.slow(f); f.busy = { k: 'fit', slot, body: b, t, all: t }; f.looting = null; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
     else if (f.looting && c.take && !this.guest) { const swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own special weapon for theirs, unless it is spent)
       for (const k of c.take === 'all' ? [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
-    if (!f.busy && !still) {
+    const E = eyeAt(f); if (!f.busy) {
       if (c.weapon && c.weapon !== f.weapon && R.guns(f).includes(c.weapon)) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
       else if (c.reload) this.reload(f);
       else if (c.heal && f.medkits > 0 && (c.heal === 'limbs' ? R.hurtArms(f) + R.hurtLegs(f) > 0 : f.hp < 100)) { f.busy = { k: 'heal', what: c.heal, t: R.HEAL, all: R.HEAL }; this.noise(f.x, f.y, f.z + 40, R.LOUD.heal, 'heal', f); }
-      else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); if (!this.guest) this.lures.push({ x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
-      else if (c.grenade && f.grenades > 0 && R.fitted(f, 'grenade') && f.cool <= 0 && !f.carry) { f.grenades--; f.cool = 0.9; const cp = Math.cos(f.pitch), G = R.GRENADE; if (!this.guest) this.lures.push({ kind: 'grenade', x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * G.fly, vy: sn * cp * G.fly, vz: G.up - Math.sin(f.pitch) * G.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 900, 'launch', f); this.tell({ t: 'threw', f }); }
-      else if (c.mine && f.mines > 0 && f.cool <= 0 && !f.carry) { f.mines--; f.cool = 0.9; const cp = Math.cos(f.pitch), M = R.MINE; if (!this.guest) this.lures.push({ kind: 'mine', n: [0, 0, 1], x: f.x, y: f.y, z: eyeOf(f) - 6, vx: cs * cp * M.fly, vy: sn * cp * M.fly, vz: M.up - Math.sin(f.pitch) * M.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 600, 'launch', f); this.tell({ t: 'threw', f }); }
-      else if (c.usePressed) this.use(f, c);
-      else if (c.use && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
+      else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); if (!this.guest) this.lures.push({ x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
+      else if (c.grenade && f.grenades > 0 && R.fitted(f, 'grenade') && f.cool <= 0 && !f.carry) { f.grenades--; f.cool = 0.9; const cp = Math.cos(f.pitch), G = R.GRENADE; if (!this.guest) this.lures.push({ kind: 'grenade', x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * G.fly, vy: sn * cp * G.fly, vz: G.up - Math.sin(f.pitch) * G.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 900, 'launch', f); this.tell({ t: 'threw', f }); }
+      else if (c.mine && f.mines > 0 && f.cool <= 0 && !f.carry) { f.mines--; f.cool = 0.9; const cp = Math.cos(f.pitch), M = R.MINE; if (!this.guest) this.lures.push({ kind: 'mine', n: [0, 0, 1], x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * M.fly, vy: sn * cp * M.fly, vz: M.up - Math.sin(f.pitch) * M.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 600, 'launch', f); this.tell({ t: 'threw', f }); }
+      else if (c.usePressed && !still) this.use(f, c);
+      else if (c.use && !still && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
       const w = W[f.weapon], held = c.fire && (w.auto || f.weapon === 'fist'), full = !w.mag || f.mag[f.weapon] > 0;
-      if (!f.busy && !f.carry && f.cool <= 0 && (c.firePressed || f.wish || (held && full)) && (!w.spin || f.spin >= 1 || !full)) { f.wish = 0; this.fire(f); }
+      if (!f.busy && !f.carry && !swing && f.cool <= 0 && (c.firePressed || f.wish || (held && full)) && (!w.spin || f.spin >= 1 || !full)) { f.wish = 0; this.fire(f); }
     }
   }
   // the chaingun has to turn before it fires; the saw hums as long as it is in the hands
   engines(f, c, dt) {
-    const w = R.WEAPONS[f.weapon], on = !!w.spin && c.fire && !f.busy && !f.carry && !f.peek && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.spin || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
+    const w = R.WEAPONS[f.weapon], on = !!w.spin && c.fire && !f.busy && !f.carry && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.spin || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
     if (!on && !(w.idle && !f.busy && f.mag[f.weapon] > 0 && f.cool <= 0)) { f.hum = 0; return; } if ((f.hum = (f.hum || 0) - dt) > 0) return; f.hum = on ? 0.3 : 0.45; this.noise(f.x, f.y, f.z + 40, on ? R.LOUD.spin : w.idle, on ? 'spin' : 'sawidle', f);
   }
   apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 32 && d > 0.01) this.level.move(f, dx / d * (32 - d), dy / d * (32 - d), tallOf(f)); } }
@@ -127,6 +132,8 @@ export class Sim {
   }
   reload(f) { const w = R.WEAPONS[f.weapon]; if (!w.mag || !w.ammo || f.mag[f.weapon] >= R.magOf(f, f.weapon) || f[w.ammo] <= 0) return; const t = w.reload * R.slow(f) * (R.fitted(f, 'long') && !w.each ? 1.25 : 1); f.busy = { k: 'reload', each: w.each, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.reload, 'reload', f); }
 
+  // once out, it stays out while the key is held and the look does not turn far away: one has to be able to aim
+  lean(f, way) { const p = f.peek; if (p && p.way === way && Math.hypot(f.x - p.fx, f.y - p.fy) < 3 && Math.abs(wrap(f.yaw - p.yaw)) < 1) return p; const q = this.corner(f, way); return q && { ...q, way, fx: f.x, fy: f.y, yaw: f.yaw }; }
   // is there a corner to look round? way: -1 left, +1 right. Returns where the sight would be, or null
   corner(f, way) {
     const L = this.level, z = eyeOf(f), rx = Math.sin(f.yaw) * way, ry = -Math.cos(f.yaw) * way, far = 700;
@@ -144,13 +151,13 @@ export class Sim {
     const w = R.WEAPONS[f.weapon]; f.cool = w.every * (f.weapon === 'fist' ? R.slow(f) : 1); f.looting = null;
     if (w.mag && f.mag[f.weapon] <= 0) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.reload(f); return; }
     const z = eyeOf(f) - 3; f.shots++; this.tell({ t: 'fire', f, w: f.weapon }); this.noise(f.x, f.y, z, R.loudOf(f, f.weapon), f.weapon, f); if (w.mag) { f.mag[f.weapon]--; if (!w.reach && !R.fitted(f, 'silencer')) f.flash = 0.12; } if (w.climb) f.heat = Math.min(1, f.heat + 0.09);
-    if (this.guest) return; const sway = R.stray(f), hits = new Map(), then = this.then(f);
+    if (this.guest) return; const sway = R.stray(f), hits = new Map(), then = this.then(f), E = eyeAt(f);
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
-      if (w.fly) { this.bolts.push({ kind: f.weapon, x: f.x, y: f.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
-      const wall = this.level.cast(f.x, f.y, z, f.x + dx, f.y + dy, z + dz), h = this.body(f, f.x, f.y, z, dx, dy, dz, wall.t, !!w.reach, then); if (!w.reach) this.shotAt(f, z, dx, dy, dz, h ? h.t : wall.t);
+      if (w.fly) { this.bolts.push({ kind: f.weapon, x: E.x, y: E.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
+      const wall = this.level.cast(E.x, E.y, z, E.x + dx, E.y + dy, z + dz), h = this.body(f, E.x, E.y, z, dx, dy, dz, wall.t, !!w.reach, then); if (!w.reach) this.shotAt(E, z, dx, dy, dz, h ? h.t : wall.t);
       // the coloured trail everybody sees (a silencer leaves none; a blast of shot: four trails, not all)
-      if (!w.reach && i < 4 && !R.fitted(f, 'silencer')) { const q = h || { x: f.x + dx * wall.t, y: f.y + dy * wall.t, z: z + dz * wall.t }; this.tell({ t: 'trace', f, w: f.weapon, x: f.x, y: f.y, z, tx: q.x, ty: q.y, tz: q.z }); }
+      if (!w.reach && i < 4 && !R.fitted(f, 'silencer')) { const q = h || { x: E.x + dx * wall.t, y: E.y + dy * wall.t, z: z + dz * wall.t }; this.tell({ t: 'trace', f, w: f.weapon, x: E.x, y: E.y, z, tx: q.x, ty: q.y, tz: q.z }); }
       if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
     }
@@ -189,8 +196,8 @@ export class Sim {
   body(me, x, y, z, dx, dy, dz, upto, fist, then) {
     let best = null; const d2 = dx * dx + dy * dy, d = Math.sqrt(d2);
     for (const who of this.fighters) {
-      if (who === me || who.dead) continue; const o = then?.get(who) || who, t = ((o.x - x) * dx + (o.y - y) * dy) / d2; if (t < 0 || t > upto || (best && t > best.t)) continue;
-      const side = ((o.x - x) * dy - (o.y - y) * dx) / d, h = (z + dz * t - o.z) / tallOf(o); if (Math.abs(side) > (fist ? 24 : 17)) continue; if (h < 0 || h > 1.02) { if (!fist) continue; }
+      if (who === me || who.dead) continue; const o = then?.get(who) || who; let c = o, t = ((c.x - x) * dx + (c.y - y) * dy) / d2; if (o.lean > 0.02) for (let i = 0; i < 2; i++) { c = bent(o, (z + dz * t - o.z) / tallOf(o)); t = ((c.x - x) * dx + (c.y - y) * dy) / d2; } if (t < 0 || t > upto || (best && t > best.t)) continue;
+      const side = ((c.x - x) * dy - (c.y - y) * dx) / d, h = (z + dz * t - o.z) / tallOf(o); if (Math.abs(side) > (fist ? 24 : 17)) continue; if (h < 0 || h > 1.02) { if (!fist) continue; }
       // (right of the line for the shooter is the left of somebody who faces them)
       const facing = dx * Math.cos(o.yaw) + dy * Math.sin(o.yaw) > 0 ? 1 : -1, zone = fist ? (h > 0.8 ? 'head' : 'body') : R.zoneAt(h, -side * facing); if (zone) best = { f: who, t, zone, x: x + dx * t - dx / d * 8, y: y + dy * t - dy / d * 8, z: z + dz * t };
     }
@@ -214,7 +221,7 @@ export class Sim {
     this.tell({ t: 'boom', x, y, z }); this.noise(x, y, z, R.LOUD.boom, 'boom', null, b.by);
     for (const o of this.lures) if (o.kind === 'mine' && !o.trip && !o.gone && Math.hypot(o.x - x, o.y - y, o.z - z) < w.radius * 0.8) { o.trip = 0.12; o.lit = b.by; }       // (set off by another blast: that counts for whoever began it)
     for (const o of this.fighters) {
-      if (o.dead) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: o.z + t * 0.9 }))) continue;
+      if (o.dead) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { ...bent(o, 0.9), z: o.z + t * 0.9 }))) continue;
       const k = w.blast * (1 - d / w.radius), l = R.strike(o, Math.random() < 0.5 ? 'legL' : 'legR', k * 0.35, { blast: true }), r = o.dead ? l : R.strike(o, 'body', k * 0.8, { blast: true }); if (l?.wounded && !r.killed) r.wounded = true, r.zone = l.zone; this.hurt(b.by, o, r, { x: o.x, y: o.y, z: mid }, b.kind); this.shove(o, o.x - x, o.y - y, R.SHOVE.blast * (1 - d / w.radius));
     }
   }

@@ -1,7 +1,7 @@
 // A hunter played by the computer. It knows only what it sees and hears: light, noise and walls count for it as for you.
 import * as R from './rules.js';
 import { TALL } from './level.js';
-import { eyeOf, tallOf, wrap } from './sim.js';
+import { bent, eyeAt, eyeOf, tallOf, wrap } from './sim.js';
 import { Recoil } from './recoil.js'; import { STYLES } from './mind.js'; import { ambush, lob, sites, thrower, work } from './tactics.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
 export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
@@ -64,11 +64,11 @@ export class Bot {
 
   // what it sees, ten times a second
   eyes(dt) {
-    const S = this.sim, f = this.f, me = { x: f.x, y: f.y, z: eyeOf(f) }; let best = null;
+    const S = this.sim, f = this.f, E = eyeAt(f), me = { x: E.x, y: E.y, z: eyeOf(f) }; let best = null;
     for (const o of S.fighters) {
       if (o === f || o.dead) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
       const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
-      if (field && d < 1800) { const mid = S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.6 }); sees = mid || S.level.sees(me, { x: o.x, y: o.y, z: o.z + t * 0.92 }); if (sees) this.part = mid ? 0.62 : 0.92; }
+      if (field && d < 1800) { const mid = S.level.sees(me, { ...bent(o, 0.6), z: o.z + t * 0.6 }); sees = mid || S.level.sees(me, { ...bent(o, 0.92), z: o.z + t * 0.92 }); if (sees) this.part = mid ? 0.62 : 0.92; }
       // the small eyes: what the picture has shown fades within a second, nothing else counts
       if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0)) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6);
@@ -119,7 +119,7 @@ export class Bot {
         else if (f.weapon !== 'shotgun' && R.has(f, 'shells') > 0) c.weapon = 'shotgun'; else if (f.weapon === 'fist' && R.has(f, 'bullets') > 0) c.weapon = 'pistol';
       }
     }
-    if (this.peek && S.t < this.peek.t && this.state !== 'fight' && !f.busy) { c.lean = this.peek.way; c.fwd = c.side = 0; this.dir = null; c.run = false; } if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
+    if (this.peek && S.t < this.peek.t && !f.busy) { c.lean = this.peek.way; c.fwd = c.side = 0; this.dir = null; c.run = false; } if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
     if (this.glance && (this.glance.t -= dt) > 0 && this.state !== 'fight') this.look = this.glance.a;
     // a noise not far away: now and then a grenade instead of a visit
     if (this.state === 'check' && this.goal && S.t - this.heardAt < 2) this.bomb(this.goal, 0.75, 6);
@@ -155,7 +155,7 @@ export class Bot {
     // out of sight: a grenade after them, a little further the way they went
     if (!o) { const gone = S.t - this.last.t, L = this.last; if (this.job) return; if (gone > 0.3) { const k = S.level.sees({ x: L.x, y: L.y, z: eyeOf(f) }, { x: L.x + (L.vx || 0) * 0.6, y: L.y + (L.vy || 0) * 0.6, z: eyeOf(f) }) ? 0.6 : 0; if (this.bomb({ x: L.x + (L.vx || 0) * k, y: L.y + (L.vy || 0) * k }, 0.85, 4)) return; }
       if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y }; this.go('search'); } return; }
-    const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), sh = R.has(f, 'shells'), bu = R.has(f, 'bullets'); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
+    const E = eyeAt(f), at = bent(o, this.part || 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy), sh = R.has(f, 'shells'), bu = R.has(f, 'bullets'); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 1.3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
     const fly = R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, part = f.weapon === 'rocket' && this.part < 0.9 ? 0.12 : this.part || 0.62;       // (rockets go to the feet; what flies is aimed ahead)
     this.look = Math.atan2(dy + (o.vy || 0) * lead, dx + (o.vx || 0) * lead) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * part), d) + this.err[1] * sharp * 0.6;

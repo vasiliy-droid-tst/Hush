@@ -37,7 +37,7 @@ export const fitted = (f, name, w = f.weapon) => { const e = EXTRAS[name]; retur
 export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f, 'long', k) ? Math.round(m * 1.5) : m; };
 export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.2 : 1);
 export const steps = f => f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
-export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4 && f.lean < 0.3;       // is its laser to be seen
+export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4;       // is its laser to be seen
 const heavy = (f, k) => fitted(f, 'silencer', k) || fitted(f, 'long', k) || fitted(f, 'grenade', k) ? 1.2 : 1;
 // what does not go into the magazine goes back into the pocket
 export function trim(f) { for (const k in f.mag) { const w = WEAPONS[k], over = f.mag[k] - magOf(f, k); if (over > 0 && w.ammo) { f.mag[k] -= over; f[w.ammo] += over; } } return f; }
