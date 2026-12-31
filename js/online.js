@@ -8,7 +8,7 @@ const fitNo = f => R.SLOTS.gun.indexOf(f.fit.gun) + 1 + 8 * (R.SLOTS.self.indexO
 const num = (v, a = -1, b = 1) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 
 // ---- one command (what is pressed during one step), as a short list
-const BITS = ['run', 'crouch', 'fire', 'aim', 'firePressed', 'use', 'usePressed', 'reload', 'lure', 'done', 'night', 'sight', 'grenade', 'mine'];
+const BITS = ['run', 'crouch', 'fire', 'aim', 'firePressed', 'use', 'usePressed', 'reload', 'lure', 'done', 'night', 'sight', 'mine'];
 export const packCmd = c => [BITS.reduce((s, k, i) => s | (c[k] ? 1 << i : 0), 0), Math.round((c.fwd || 0) * 100), Math.round((c.side || 0) * 100), Math.round((c.yaw || 0) * 1e4), Math.round((c.pitch || 0) * 1e4), Math.round(c.lean || 0), c.weapon ? GUNS.indexOf(c.weapon) + 1 : 0, c.heal === 'limbs' ? 2 : c.heal ? 1 : 0, c.take ? TAKE.indexOf(c.take) + 1 : 0];
 export function openCmd(a) {
   if (!Array.isArray(a)) a = []; const c = { fwd: num(a[1] / 100), side: num(a[2] / 100), yaw: num(a[3] / 1e4, -1e4, 1e4), pitch: num(a[4] / 1e4, -1.4, 1.4), lean: num(a[5]) }; BITS.forEach((k, i) => { c[k] = !!(a[0] >> i & 1); });
@@ -16,7 +16,7 @@ export function openCmd(a) {
 }
 // ---- what everybody can see of a fighter
 const packF = f => [f.id, r2(f.x), r2(f.y), r2(f.z), r3(f.yaw), r3(f.pitch), r2(f.low), r2(f.aim), r2(f.spin), r3(f.phase), r2(f.vx || 0), r2(f.vy || 0), r2(f.speed), GAITS.indexOf(f.gait), GUNS.indexOf(f.weapon), GUNS.indexOf(f.special), r2(f.mag[f.weapon] ?? 1), Math.ceil(f.hp), (f.dead ? 1 : 0) | (f.wounds.legR >= R.WOUND ? 2 : 0) | (f.wounds.legL >= R.WOUND ? 4 : 0), f.busy ? BUSY.indexOf(f.busy.k) + 1 : 0, r2(f.busy?.t || 0), r2(f.busy?.all || 1), fitNo(f), r2(f.carry), r2(f.lean), r2(f.lx || 0), r2(f.ly || 0)];
-const goods = f => ({ mag: { ...f.mag }, special: f.special, spare: f.spare, fit: { ...f.fit }, battery: Math.round(f.battery), grenades: f.grenades, mines: f.mines, bullets: f.bullets, shells: f.shells, medkits: f.medkits, lures: f.lures, armour: f.armour });
+const goods = f => ({ mag: { ...f.mag }, special: f.special, spare: f.spare, fit: { ...f.fit }, battery: Math.round(f.battery), mines: f.mines, bullets: f.bullets, shells: f.shells, medkits: f.medkits, lures: f.lures, armour: f.armour });
 // everything about yourself
 const SKIP = new Set(['id', 'name', 'color', 'door', 'doorT', 'tall', 'see', 'peek']);
 function packMe(f) { const o = {}; for (const k in f) { const v = f[k]; if (SKIP.has(k) || v === undefined) continue; o[k] = k === 'busy' && v ? { ...v, body: v.body ? v.body.id : 0 } : k === 'looting' ? (v ? v.id : 0) : v && typeof v === 'object' ? { ...v } : v; } return o; }

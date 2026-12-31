@@ -53,4 +53,9 @@ body.touch #mags{margin:3px 0 2px}@media(max-height:440px){body.touch #ammo{righ
 #touch #bSight{right:calc(254px + var(--sr));top:calc(64px + var(--st));width:52px;height:52px}#sightRow,#shoveRow{margin:14px 0 2px}#sightSays,#shoveSays{color:var(--dim);font-size:13px;flex:1;padding-left:10px}
 /* a blow to the head: only the middle of the picture stays clear */
 #edge{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none;-webkit-mask-image:radial-gradient(ellipse farthest-corner at center,transparent 28%,#000 58%);mask-image:radial-gradient(ellipse farthest-corner at center,transparent 28%,#000 58%)}
-#touch #bGren,#touch #bMine{display:none;right:calc(254px + var(--sr));width:58px;height:52px}#touch #bGren{top:calc(124px + var(--st))}#touch #bMine{top:calc(184px + var(--st))}
+#touch #bMine{display:none;right:calc(254px + var(--sr));width:58px;height:52px}#touch #bMine{top:calc(124px + var(--st))}
+/* the special sight: how long it lasts still; and what brought you down */
+#power{left:50%;top:calc(40px + var(--st));transform:translateX(-50%);display:none;align-items:center;gap:9px;font-size:13px;color:#ff9ad2;white-space:nowrap}#power.on{display:flex}#power i{width:170px;height:8px;background:#000a;border-radius:4px;overflow:hidden}#power b{display:block;height:100%;background:#e0569f}#power em{font-style:normal;min-width:32px;font-variant-numeric:tabular-nums}
+#power.rest{color:var(--dim)}#power.rest i{height:4px}#power.rest b{background:#8c7d8a}#power.low{color:#ff7a5c}#power.low b{background:var(--bad);animation:ebb .5s infinite alternate}@keyframes ebb{to{opacity:.35}}
+#fell{left:50%;top:54%;transform:translateX(-50%);display:none;text-align:center;background:#14110ee0;border:1px solid #6a3226;border-radius:8px;padding:12px 24px;max-width:90vw}#fell b{display:block;font-size:20px;font-weight:600}#fell span{color:#ff9a7c}
+@media(max-width:560px){#power{top:calc(66px + var(--st))}body.touch #power{top:calc(122px + var(--st))}#power i{width:92px}#log{top:calc(90px + var(--st))}body.touch #log{top:calc(146px + var(--st))}}

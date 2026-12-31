@@ -46,6 +46,8 @@ export const VOICES = {
   rifle: [3, v => new Cut(0.62, v + 211).air(0, 0.03, 8000, 3000, 2, { fall: 4 }).tone(0, 0.16, 260 + v * 8, 74, 1.4, { fall: 4.5, shape: 0.5 }).air(0.001, 0.2, 3400, 480, 1.9, { fall: 5.5 }).latch(0.055, 700 + v * 20, 0.55).ring(0.01, 445, 0.3, 0.14).air(0.05, 0.55, 1100, 240, 0.5, { fall: 4.5 }).done(0.55, 2)],
   // rocket launcher: a cough in the tube, then the motor catches and leaves
   rocket: [1, v => new Cut(1.25, 41).tone(0, 0.2, 150, 48, 1.5, { fall: 4 }).air(0, 0.14, 1500, 300, 1.5, { fall: 5 }).ring(0.01, 210, 0.35, 0.2).latch(0.045, 620, 0.35).air(0.07, 1.15, 900, 2600, 1.1, { mode: 1, q: 0.8, fall: 3.4, rise: 0.09 }).air(0.07, 1.1, 320, 170, 1.7, { fall: 3.5, rise: 0.07 }).tone(0.08, 0.9, 88, 128, 0.4, { shape: 0.8, fall: 4, rise: 0.1, rough: 0.6, by: 0.21 }).done(0.45, 1.6)],
+  // grenade launcher: a hollow knock in a wide tube, then the drum turns on by one
+  launcher: [2, v => new Cut(0.62, v + 221).tone(0, 0.22, 300 + v * 12, 96, 1.6, { fall: 5, bend: 0.6 }).tone(0, 0.14, 128, 60, 1, { fall: 4 }).air(0, 0.09, 1300, 420, 1.1, { mode: 1, q: 1.6, fall: 4 }).ring(0.006, 262 + v * 9, 0.3, 0.22, 3).latch(0.24, 560 + v * 30, 0.55).latch(0.33, 430, 0.4).done(0.42, 1.5)],
   // arc rifle: a tearing arc with a hum under it
   plasma: [4, v => new Cut(0.34, v + 51).sparks(0, 0.24, 1.5, 1500, 2.5).tone(0, 0.16, 760 + v * 45, 210, 0.7, { shape: 0.6, fall: 4, rough: 1.4, by: 0.73 }).tone(0, 0.22, 118, 92, 0.8, { shape: 0.5, fall: 3.5 }).air(0, 0.1, 4200, 1500, 0.8, { mode: 1, q: 1.4, fall: 5 }).tone(0.03, 0.26, 2900 - v * 90, 1900, 0.09, { fall: 4 }).done(0.31, 1.4)],
   // the blast: a crack, the floor moves, pieces come down

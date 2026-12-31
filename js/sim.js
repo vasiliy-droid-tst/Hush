@@ -105,7 +105,6 @@ export class Sim {
       else if (c.reload) this.reload(f);
       else if (c.heal && f.medkits > 0 && (c.heal === 'limbs' ? R.hurtArms(f) + R.hurtLegs(f) > 0 : f.hp < 100)) { f.busy = { k: 'heal', what: c.heal, t: R.HEAL, all: R.HEAL }; this.noise(f.x, f.y, f.z + 40, R.LOUD.heal, 'heal', f); }
       else if (c.lure && f.lures > 0) { f.lures--; const cp = Math.cos(f.pitch); if (!this.guest) this.lures.push({ x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * 430, vy: sn * cp * 430, vz: 130 - Math.sin(f.pitch) * 430, t: 0, by: f, id: this.next++ }); this.tell({ t: 'threw', f }); }
-      else if (c.grenade && f.grenades > 0 && R.fitted(f, 'grenade') && f.cool <= 0 && !f.carry) { f.grenades--; f.cool = 0.9; const cp = Math.cos(f.pitch), G = R.GRENADE; if (!this.guest) this.lures.push({ kind: 'grenade', x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * G.fly, vy: sn * cp * G.fly, vz: G.up - Math.sin(f.pitch) * G.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 900, 'launch', f); this.tell({ t: 'threw', f }); }
       else if (c.mine && f.mines > 0 && f.cool <= 0 && !f.carry) { f.mines--; f.cool = 0.9; const cp = Math.cos(f.pitch), M = R.MINE; if (!this.guest) this.lures.push({ kind: 'mine', n: [0, 0, 1], x: E.x, y: E.y, z: eyeOf(f) - 6, vx: cs * cp * M.fly, vy: sn * cp * M.fly, vz: M.up - Math.sin(f.pitch) * M.fly, t: 0, by: f, id: this.next++ }); this.noise(f.x, f.y, f.z + 40, 600, 'launch', f); this.tell({ t: 'threw', f }); }
       else if (c.usePressed && !still) this.use(f, c);
       else if (c.use && !still && !f.looting) { const d = this.bodyNear(f); if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
@@ -154,6 +153,7 @@ export class Sim {
     if (this.guest) return; const sway = R.stray(f), hits = new Map(), then = this.then(f), E = eyeAt(f);
     for (let i = 0; i < (w.pellets || 1); i++) {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
+      if (w.lobs) { const G = R.GRENADE, cp = Math.cos(p); this.lures.push({ kind: 'grenade', x: E.x, y: E.y, z: z - 3, vx: Math.cos(a) * cp * G.fly, vy: Math.sin(a) * cp * G.fly, vz: G.up - Math.sin(p) * G.fly, t: 0, by: f, id: this.next++ }); continue; }
       if (w.fly) { this.bolts.push({ kind: f.weapon, x: E.x, y: E.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
       const wall = this.level.cast(E.x, E.y, z, E.x + dx, E.y + dy, z + dz), h = this.body(f, E.x, E.y, z, dx, dy, dz, wall.t, !!w.reach, then); if (!w.reach) this.shotAt(E, z, dx, dy, dz, h ? h.t : wall.t);
       // the coloured trail everybody sees (a silencer leaves none; a blast of shot: four trails, not all)

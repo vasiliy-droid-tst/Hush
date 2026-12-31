@@ -37,13 +37,13 @@ export function ambush(b) {
   return null;
 }
 
-// the gun that carries its grenade thrower: the one in the hands, or one it has to take out first
-export const thrower = f => [f.weapon, 'shotgun', f.special].find(k => k && (k === f.weapon || R.guns(f).includes(k)) && R.fitted(f, 'grenade', k));
+// how high to hold the launcher so that a grenade comes down at a point d away and h higher than the muzzle (pitch: down is positive)
+export const arc = (d, h) => { const G = R.GRENADE; let q = 0; for (let i = 0; i < 4; i++) { const t = d / (G.fly * Math.cos(q)); q = Math.asin(Math.max(-0.7, Math.min(0.7, (h / t + 350 * t - G.up) / G.fly))); } return -q; };
 // a throw being worked out: it stands still, tries angles in its head (two each step), aims, lets go
 export const lob = (b, kind, p) => { b.job = { kind, x: p.x, y: p.y, z: p.z ?? b.sim.level.sectorAt(p.x, p.y).floor, i: 0, best: null, t: b.sim.t, sx: b.f.x, sy: b.f.y }; };
 const ANGLES = Array.from({ length: 18 }, (_, i) => -0.85 + i * 0.075);
 export function work(b, c) {
-  const S = b.sim, f = b.f, J = b.job, end = () => { b.job = null; }, ready = J.kind === 'mine' ? f.mines > 0 : f.grenades > 0 && thrower(f);
+  const S = b.sim, f = b.f, J = b.job, end = () => { b.job = null; }, ready = J.kind === 'mine' ? f.mines > 0 : R.grenades(f) > 0;
   if (!ready || S.t - J.t > 4.5 || far2(f, { x: J.sx, y: J.sy }) > 40) return end();
   c.fwd = c.side = 0; c.run = c.aim = c.fire = c.firePressed = c.reload = false; delete c.heal; delete c.weapon; b.dir = null; b.look = Math.atan2(J.y - f.y, J.x - f.x);
   for (let n = 0; n < 2 && J.i < ANGLES.length; n++) {
@@ -51,6 +51,6 @@ export function work(b, c) {
     const off = Math.hypot(e.x - J.x, e.y - J.y, e.z - J.z) + (J.kind === 'mine' || S.level.sees({ x: e.x, y: e.y, z: e.z + 6 }, { x: J.x, y: J.y, z: J.z + 30 }) ? 0 : 300); if (!J.best || off < J.best.off) J.best = { off, pitch };
   }
   if (J.i < ANGLES.length) return; if (!J.best || J.best.off > (J.kind === 'mine' ? 60 : 85)) return end();
-  b.tilt = J.best.pitch; if (J.kind === 'grenade' && ready !== f.weapon) { if (!f.busy) c.weapon = ready; return; } if (f.busy || f.carry || f.cool > 0) return;
-  if (Math.abs(wrap(b.look - f.yaw)) < 0.04 && Math.abs(b.tilt - f.pitch) < 0.04) { c[J.kind] = true; if (J.kind === 'mine') b.mined.push({ x: J.x, y: J.y }); end(); }
+  b.tilt = J.best.pitch; if (J.kind === 'grenade' && f.weapon !== 'launcher') { if (!f.busy) c.weapon = 'launcher'; return; } if (f.busy || f.carry || f.cool > 0) return;
+  if (Math.abs(wrap(b.look - f.yaw)) < 0.04 && Math.abs(b.tilt - f.pitch) < 0.04) { if (J.kind === 'mine') c.mine = true; else c.fire = c.firePressed = true; if (J.kind === 'mine') b.mined.push({ x: J.x, y: J.y }); end(); }
 }

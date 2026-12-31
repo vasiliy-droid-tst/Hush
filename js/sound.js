@@ -4,7 +4,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 import { fitted } from './rules.js';
 import { VOICES, RATE, voice } from './voices.js';
 // the weapons: which voice, how strong
-const ARMS = { pistol: ['pistol', 1], shotgun: ['shotgun', 1], double: ['double', 1], chain: ['chain', 0.8], rocket: ['rocket', 1], plasma: ['plasma', 0.6], smg: ['smg', 0.7], rifle: ['rifle', 0.95], saw: ['saw', 0.55], sawidle: ['sawidle', 0.4], boom: ['boom', 1.2], splash: ['splash', 0.45], thump: ['fist', 0.8], dry: ['dry', 0.6], swap: ['swap', 0.35] };
+const ARMS = { pistol: ['pistol', 1], shotgun: ['shotgun', 1], double: ['double', 1], chain: ['chain', 0.8], rocket: ['rocket', 1], plasma: ['plasma', 0.6], smg: ['smg', 0.7], rifle: ['rifle', 0.95], launcher: ['launcher', 0.9], saw: ['saw', 0.55], sawidle: ['sawidle', 0.4], boom: ['boom', 1.2], splash: ['splash', 0.45], thump: ['fist', 0.8], dry: ['dry', 0.6], swap: ['swap', 0.35] };
 const KINDS = { open: ['DOROPN', 0.7], close: ['DORCLS', 0.7], shut: ['DORCLS', 0.3], lift: ['PSTART', 0.7], take: ['ITEMUP', 0.4], tele: ['TELEPT', 0.7], tink: ['TINK', 0.6], click: ['TINK', 1.2] };
 export class Sound {
   constructor(wad, nav) { this.wad = wad; this.nav = nav; this.buf = new Map(); this.me = null; this.vol = +(localStorage.getItem('hush.vol') ?? 0.8); }
