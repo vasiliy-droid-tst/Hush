@@ -6,6 +6,9 @@ import { Recoil } from './recoil.js'; import { STYLES } from './mind.js'; import
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
 export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
 
+// how well each gun suits a distance: [up to here, 0..1]
+const SUITS = { pistol: [[260, 0.5], [450, 0.4], [1e9, 0.25]], revolver: [[130, 0.45], [1e9, 0.7]], shotgun: [[210, 1], [300, 0.75], [380, 0.35], [1e9, 0.1]], double: [[130, 1], [190, 0.9], [300, 0.35], [1e9, 0.06]], smg: [[90, 0.7], [330, 0.9], [450, 0.55], [1e9, 0.35]], rifle: [[150, 0.65], [1e9, 0.85]], plasma: [[130, 0.6], [600, 0.85], [1e9, 0.4]],
+  launcher: [[230, 0], [620, 0.86], [1e9, 0.02]], sniper: [[260, 0.05], [1e9, 0.95]], rocket: [[240, 0], [900, 0.9], [1e9, 0.2]], chain: [[170, 0.5], [650, 0.9], [1e9, 0.4]], saw: [[110, 0.95], [1e9, 0.03]] };
 export class Bot {
   constructor(sim, f, skill = {}) {
     this.sim = sim; this.f = f; this.k = { ...SKILL, ...skill }; this.state = 'patrol'; this.t = 0; this.wait = 1; this.path = null; this.aware = new Map(); this.foe = null; this.last = null; this.look = f.yaw; this.pitch = 0; this.sense = 0; this.locked = 0; this.err = [0, 0]; this.errT = 0; this.stuck = 0; this.press = 0;
@@ -90,13 +93,13 @@ export class Bot {
       // its special sight, as Qwen wants it: off, on, or whenever something stirs near by
       const n = this.log.at(-1), stir = Math.max(this.stirT ?? -99, n && Math.hypot(n.x - f.x, n.y - f.y) < 900 ? n.t : -99, this.foe ? S.t : -99), want = this.sightWish === 'on' || (this.sightWish === 'alert' && S.t - stir < 4.5); if (want !== f.sight && (!want || f.power > 2)) { c.sight = true; this.blinkT = S.t + 0.6; if (want) this.wake = true; }
     } if (this.also && this.state !== 'fight') this.extra(c); if (f.fit.self === 'goggles' && !(this.eyed && this.led) && (this.lampT = (this.lampT || 0) - dt) <= 0) { this.lampT = 1; const l = S.lightAt(f), want = this.state !== 'patrol' && l < 110; if (want !== f.night && (f.night || f.battery > 0)) c.night = true; } if ((this.sense -= dt) <= 0) { this.eyes(0.1); this.sense += 0.1; if (S.level.sectorAt(f.x, f.y).lift) this.mine = S.t; } this.press -= dt;
-    const w = R.WEAPONS[f.weapon], rounds = R.has(f, 'bullets') + R.has(f, 'shells'), hurt = f.hp < 45 || R.hurtLegs(f) > 1; this.wait -= dt;
+    const w = R.WEAPONS[f.weapon], rounds = R.guns(f).reduce((n, g) => n + (g === 'fist' || g === f.special ? 0 : f.mag[g]), 0) + ['bullets', 'shells', 'rounds', 'cells'].reduce((n, k) => n + (R.guns(f).some(g => R.WEAPONS[g].ammo === k) ? f[k] : 0), 0), hurt = f.hp < 45 || R.hurtLegs(f) > 1; this.wait -= dt;
     if (this.state === 'fight') this.fight(c, dt);
     else {
       const calm = S.t - (this.last?.t ?? -99) > 3.5;
       if (this.state === 'patrol' && !this.path && this.wait <= 0) {
         // short of shots: the fallen have some
-        const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.has(b, 'bullets') + R.has(b, 'shells') > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
+        const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.useful(f, b) > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
         this.trap = null; const W = this.way, O = this.order && !this.order.done ? this.order : null; this.lurk = false;
         if (b && !O) { this.goal = { x: b.x, y: b.y, z: b.z, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y, body: O.body }; } else { const p = S.nav.places; let g; for (let i = 0; i < 6; i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; } this.goal = { x: g[0], y: g[1], z: g[2] };
           // a mine to spare: to a place from where it can mine a doorway or passage
@@ -112,13 +115,12 @@ export class Bot {
       } else if (this.sweep) { c.crouch = true; this.look = this.base + Math.sin(this.t * 1.1) * 1.7; if (this.t > 5.5) { this.last = null; this.hold = undefined; this.go('patrol'); } }
       else if (this.state === 'patrol' && this.base !== undefined && !this.path) this.look = this.base + Math.sin(this.t * 0.8) * 0.9;
       if (this.lurk && !this.path && this.state === 'patrol') c.crouch = true; if (this.toss && !f.busy) { this.toss = false; c.lure = true; }
-      if (this.rob) { if (R.has(this.rob, 'bullets') + R.has(this.rob, 'shells') <= 0 || Math.hypot(this.rob.x - f.x, this.rob.y - f.y) > 70) this.rob = null; else if (f.looting) { c.take = 'all'; this.rob = null; } else { c.use = true; c.fwd = c.side = 0; this.wait = 1; this.path = null; } }
+      if (this.rob) { if (R.useful(f, this.rob) <= 0 || Math.hypot(this.rob.x - f.x, this.rob.y - f.y) > 70) this.rob = null; else if (f.looting) { c.take = 'all'; this.rob = null; } else { c.use = true; c.fwd = c.side = 0; this.wait = 1; this.path = null; } }
       if (this.eyed && this.led && calm && !f.busy && !this.rob) { const g = this.gunWish; if (g !== 'any' && g !== f.weapon && R.guns(f).includes(g) && R.rounds(f, g) > 0) c.weapon = g; else if (w.mag && !f.mag[f.weapon] && f[w.ammo] > 0) c.reload = true; }
       else if (calm && !f.busy && !this.rob) {
         if (f.medkits && (hurt || R.hurtLegs(f)) && this.state !== 'check') { c.heal = R.hurtLegs(f) && f.hp > 40 ? 'limbs' : 'health'; if (f.hp >= 100) c.heal = 'limbs'; }
         else if (w.mag && f.mag[f.weapon] < R.magOf(f, f.weapon) && f[w.ammo] > 0) c.reload = true;
-        else if (f.spare > 0 && f.weapon !== f.special && f.mag[f.special] < R.WEAPONS[f.special].mag * 0.5) c.weapon = f.special;       // (quiet now: load the big one)
-        else if (f.weapon !== 'shotgun' && R.has(f, 'shells') > 0) c.weapon = 'shotgun'; else if (f.weapon === 'fist' && R.has(f, 'bullets') > 0) c.weapon = 'pistol';
+        else { const low = R.guns(f).find(g => g !== 'fist' && g !== f.weapon && f.mag[g] < R.magOf(f, g) * 0.5 && f[R.WEAPONS[g].ammo] > 0), own = [f.main, f.sidearm, f.special].find(g => g && R.rounds(f, g) > 0); if (low) c.weapon = low; else if (own && f.weapon !== own) c.weapon = own; }       // (quiet now: load the others too, then the main gun)
       }
     }
     if (this.peek && S.t < this.peek.t && !f.busy) { c.lean = this.peek.way; c.fwd = c.side = 0; this.dir = null; c.run = false; } if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
@@ -143,13 +145,10 @@ export class Bot {
     const f = this.f, w = R.WEAPONS[f.weapon], a = this.also; if (this.sim.t - this.alsoT > 5) { this.also = null; return; } if (f.busy) return; this.also = null;
     if (a === 'reload') c.reload = true; else if (a === 'repair') c.heal = R.hurtLegs(f) && f.hp > 40 || f.hp >= 100 ? 'limbs' : 'health'; else if (a === 'night') c.night = true; else if (a === 'mine') c.mine = true; else if (a.startsWith('peek')) this.peek = { way: a === 'peek left' ? -1 : 1, t: this.sim.t + 3.2 };
   }
-  // which gun for this distance. What is already in the hands gets the benefit of the doubt: changing takes a second
-  gun(d, sh, bu) {
-    const f = this.f, s = f.special, own = s && R.WEAPONS[s].ammo === 'spare', m = s ? s === 'double' || (own && (sh || bu) && d < 380) ? f.mag[s] : R.left(f) : 0,       // (no loading of heavy things in somebody's face)
-      mine = f.weapon === s, k = mine ? 1.35 : 1;
-    if (s === 'double' && m + f.shells > 0 && d < 190 * k) return s;
-    if (m > 0 && ((s === 'saw' && d < (sh || bu ? 110 : 900) * k) || (s === 'chain' && d > 170 / k && d < 650 * k) || (s === 'rocket' && d > 240 / k && d < 900) || (s === 'smg' && d < 330 * k && (mine || d > 90)) || (s === 'rifle' && d > 150 / k) || (s === 'sniper' && d > 260 / k) || (s === 'revolver' && d > 170 / k) || (s === 'launcher' && d > 230 / k && d < 620 * k) || (s === 'plasma' && d < 600 * k && (mine || d > 130)))) return s;
-    return sh && (d < (f.weapon === 'shotgun' ? 300 : 210) || !bu) ? 'shotgun' : bu ? 'pistol' : 'fist';
+  // which gun for this distance: how well each one suits it. What is in the hands gets the benefit of the doubt: changing takes a second,
+  // and nobody loads a gun in somebody's face while another one is ready
+  gun(d) {
+    const f = this.f; let best = 'fist', top = d < 60 ? 0.3 : 0.01; for (const g of R.guns(f)) if (g !== 'fist' && R.rounds(f, g) > 0) { const v = SUITS[g].find(([to]) => d < to)[1] * (f.mag[g] > 0 ? 1 : d < 380 ? 0.3 : 0.75) * (g === f.weapon ? 1.3 : 1); if (v > top) { top = v; best = g; } } return best;
   }
 
   fight(c, dt) {
@@ -157,11 +156,11 @@ export class Bot {
     // out of sight: a grenade after them, a little further the way they went
     if (!o) { const gone = S.t - this.last.t, L = this.last; if (this.job) return; if (gone > 0.3) { const k = S.level.sees({ x: L.x, y: L.y, z: eyeOf(f) }, { x: L.x + (L.vx || 0) * 0.6, y: L.y + (L.vy || 0) * 0.6, z: eyeOf(f) }) ? 0.6 : 0; if (this.bomb({ x: L.x + (L.vx || 0) * k, y: L.y + (L.vy || 0) * k }, 0.85, 4)) return; }
       if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y, z: L.z }; this.go('search'); } return; }
-    const E = eyeAt(f), at = bent(o, this.part || 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy), sh = R.has(f, 'shells'), bu = R.has(f, 'bullets'); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
+    const E = eyeAt(f), at = bent(o, this.part || 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 1.3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
     const lobs = f.weapon === 'launcher', fly = lobs ? R.GRENADE.fly : R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, part = f.weapon === 'rocket' && this.part < 0.9 ? 0.12 : this.part || 0.62;       // (rockets go to the feet; what flies is aimed ahead)
     this.look = Math.atan2(dy + (o.vy || 0) * lead, dx + (o.vx || 0) * lead) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - (o.z + tallOf(o) * part), d) + this.err[1] * sharp * 0.6; if (lobs) this.pitch = arc(Math.max(60, d), o.z + tallOf(o) * 0.45 - eyeOf(f) + 6) + this.err[1] * sharp * 0.6;
-    const g = this.gunWish, want = this.eyed && this.led && g !== 'any' && R.guns(f).includes(g) && R.rounds(f, g) > 0 && (g === f.weapon || d > 200) ? g : this.gun(d, sh, bu), w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
+    const g = this.gunWish, want = this.eyed && this.led && g !== 'any' && R.guns(f).includes(g) && R.rounds(f, g) > 0 && (g === f.weapon || d > 200) ? g : this.gun(d), w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;
     // holding its fire: it lies low and keeps the gun on them, until they are close, or it has been hit, or too long
     if (this.holding) { if (d < 260 || S.t - this.heldAt > 14) { this.holding = false; this.stance = null; } else { c.crouch = true; c.aim = d > 170 && !f.busy; return; } }
     // somebody who stays put a good way off: a grenade
@@ -170,12 +169,12 @@ export class Bot {
     const barred = f.team !== null && S.fighters.some(m => R.mates(f, m) && !m.dead && Math.hypot(m.x - f.x, m.y - f.y) < d && Math.abs(wrap(Math.atan2(m.y - f.y, m.x - f.x) - f.yaw)) < Math.max(0.04, 20 / Math.hypot(m.x - f.x, m.y - f.y))); if (barred && !this.sideK) this.sideK = Math.random() < 0.5 ? 1 : -1;
     const on = !barred && Math.abs(wrap(this.look - f.yaw)) < Math.max(0.05, 14 / d) && this.locked > this.k.react * (f.daze ? 1.2 : 1);
     if (w.reach) { this.close(c, dt, o, d); c.run = d > 120; if (d < w.reach - 5 && on) c.firePressed = c.fire = true; return; }
-    // only shells left and too far for them: get nearer, out of the line of fire if there is a way round
-    if (f.weapon === 'shotgun' && !bu && d > 330 && !f.busy) { this.close(c, dt, o, d); c.run = f.stamina > 30; return; }
+    // nothing better than shells, and too far for them: get nearer, out of the line of fire if there is a way round
+    if ((f.weapon === 'shotgun' || f.weapon === 'double') && want === f.weapon && d > 330 && !f.busy) { this.close(c, dt, o, d); c.run = f.stamina > 30; return; }
     c.aim = !f.busy && f.mag[f.weapon] > 0 && d > 170;
     if (on && !f.carry && f.cool <= 0 && f.mag[f.weapon] > 0 && (f.aim > 0.8 || !c.aim)) { if (w.auto) { if ((f.weapon !== 'rifle' && f.weapon !== 'pistol') || d < 160 || f.heat < 0.3 || (f.heat < 0.6 && f.ease)) { c.fire = true; f.ease = f.heat < 0.55; } } else if ((f.weapon === 'rocket' || lobs) && d < 200) { /* too near */ } else if (Math.random() < (f.weapon === 'revolver' ? 0.12 : 0.3)) c.firePressed = true; }
     if (w.spin && on && !f.busy) c.fire = true;
-    if (!f.mag[f.weapon]) { if (f.weapon === 'shotgun' && f.mag.pistol) c.weapon = 'pistol'; else c.reload = true; }
+    if (!f.mag[f.weapon] && want === f.weapon) c.reload = true;
     // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
     // (rooted to one spot for long: then it moves, even if that costs it the sight of the other)

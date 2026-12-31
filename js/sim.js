@@ -105,7 +105,7 @@ export class Sim {
     }
     if (f.looting && (Math.hypot(f.looting.x - f.x, f.looting.y - f.y) > 64 || c.done)) f.looting = null;
     if (f.looting && (c.take === 'fitGun' || c.take === 'fitSelf') && !this.guest) { const slot = c.take === 'fitGun' ? 'gun' : 'self', b = f.looting; if (b.fit[slot] && !f.busy) { const t = R.FIT * R.slow(f); f.busy = { k: 'fit', slot, body: b, t, all: t }; f.looting = null; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
-    else if (f.looting && c.take && !this.guest) { const swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own special weapon for theirs, unless it is spent)
+    else if (f.looting && c.take && !this.guest) { const swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own guns for theirs, unless the specialty gun is spent)
       for (const k of c.take === 'all' ? [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, f.looting, k); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
     const E = eyeAt(f); if (!f.busy) {
       if (c.weapon && c.weapon !== f.weapon && R.guns(f).includes(c.weapon)) { const t = R.switchTime(f, c.weapon); f.busy = { k: 'swap', to: c.weapon, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.swap, 'swap', f); }
