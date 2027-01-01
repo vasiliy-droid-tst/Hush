@@ -28,7 +28,7 @@ export class Bot {
     if (e.kind === 'lift' && S.level.sectorAt(e.x, e.y, e.z).by === f) return;       // (it has walked over the line that starts this lift)
     if (!e.by && (e.kind === 'open' || e.kind === 'close' || e.kind === 'lift') && this.mine > S.t - (e.kind === 'lift' ? 16 : 7) && (e.kind !== 'lift' || h.d < 500)) return;       // its own door or lift
     const near = 1 - h.d / reach, err = 30 + h.d * 0.18; if (this.state === 'fight') return;
-    this.log.push({ kind: e.kind, x: e.x + rnd() * err, y: e.y + rnd() * err, t: S.t }); if (this.log.length > 8) this.log.shift();
+    this.log.push({ kind: e.kind, x: e.x + rnd() * err, y: e.y + rnd() * err, z: e.z, t: S.t, who: !!(e.from || e.by) && !R.mates(f, e.from) && !R.mates(f, e.by) });       // (who: somebody else's, worth a report to the captain) if (this.log.length > 8) this.log.shift();
     if (e.kind !== 'lift' && e.kind !== 'lure') this.recall(e.x + rnd() * err, e.y + rnd() * err);
     if (this.led && S.t > (this.wrote || 0)) { this.wrote = S.t + 4; this.note(`heard ${R.WEAPONS[e.kind] ? 'a shot' : e.kind === 'step' ? (e.loud > 800 ? 'running steps' : 'steps') : e.kind === 'lure' ? 'a rattle' : e.kind} ${Math.round(h.d / 32)} m away`); }
     const keen = e.loud >= 1500 || ['pain', 'die', 'breath'].includes(e.kind) ? 2 : near > 0.25 ? 1 : 0.5;
@@ -68,7 +68,7 @@ export class Bot {
   assign(job, how, p, stance, face) {
     this.stance = stance; this.face = face || null; if (job === 'fallback') { if (this.sim.t > (this.fled ?? -99) + 6) { this.fled = this.sim.t; this.run(p); } return; } if (this.state === 'fight' || S0(this) || this.sim.t < this.flee) return;
     if (this.state !== 'patrol' && this.last && this.sim.t - this.last.t < 3) return;       // (still on somebody's heels itself)
-    this.go('patrol'); this.lurk = false; this.order = { do: how, x: p.x, y: p.y, z: p.z };
+    this.go('patrol'); this.lurk = false; this.order = { do: how, x: p.x, y: p.y, z: p.z, round: ['flank', 'strike', 'guard'].includes(job) && face ? face : null };       // (round: a wide way about the one reported)
   }
   // away from a fight, back turned, for a few seconds
   run(p) { this.flee = this.sim.t + 3.5; this.order = { do: 'run', x: p.x, y: p.y, z: p.z }; this.foe = null; this.go('patrol'); }
@@ -203,7 +203,7 @@ export class Bot {
   }
 
   // ---- walking a planned way
-  plan(x, y, z) { const p = this.sim.nav.path(this.f.x, this.f.y, x, y, this.f.z, z, this.room); if (p && this.sim.level.three) this.aboard(p); this.path = p; this.at = 0; this.stuck = 0; this.mark = [this.f.x, this.f.y]; return !!p; }
+  plan(x, y, z) { const N = this.sim.nav, V = this.order?.round, free = V && this.state === 'patrol' && !this.room && this.order.x === x && this.order.y === y ? N.without?.(V, 240) : null, p = (free && N.path(this.f.x, this.f.y, x, y, this.f.z, z, free)) || N.path(this.f.x, this.f.y, x, y, this.f.z, z, this.room); if (p && this.sim.level.three) this.aboard(p); this.path = p; this.at = 0; this.stuck = 0; this.mark = [this.f.x, this.f.y]; return !!p; }
   // (levels with floors above floors: well onto a lift, not only with the rim of the feet)
   aboard(p) { const L = this.sim.level, m = 24; for (const q of p) { const s = L.sectorAt(...q); if (!s.lift) continue; q[0] = clamp(q[0], Math.min(s.x0 + m, s.mid.x), Math.max(s.x1 - m, s.mid.x)); q[1] = clamp(q[1], Math.min(s.y0 + m, s.mid.y), Math.max(s.y1 - m, s.mid.y)); } }
   follow(c, dt) {

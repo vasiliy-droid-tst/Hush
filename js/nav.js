@@ -92,6 +92,8 @@ export class Nav {
   }
   // the squares a large body fits on, as the level stands now (half as broad as r, as high as tall)
   roomy(r, tall) { const L = this.level, O = new Uint8Array(this.M); for (let i = 0; i < this.N; i++) if (this.ok[i]) { const [x, y, z] = this.at(i), s = this.sec[i]; if (s.ceil - s.floor < tall) continue; O[i] = L.near(x, y).some(l => { const q = Math.max(0, Math.min(1, ((x - l.x1) * l.dx + (y - l.y1) * l.dy) / (l.len * l.len))); return Math.hypot(x - l.x1 - l.dx * q, y - l.y1 - l.dy * q) < r && L.blocks(l, z, tall); }) ? 0 : 1; } return O; }
+  // the squares one may walk on, but for those near a place
+  without(q, far) { const o = Uint8Array.from(this.ok); for (let i = 0; i < o.length; i++) if (o[i]) { const a = this.at(i); if (Math.hypot(a[0] - q.x, a[1] - q.y) < far) o[i] = 0; } return o; }
   path(x, y, tx, ty, z = null, tz = null, only = null) {      // [[x, y, z], …] or null; only: on these squares
     const a = this.cell(x, y, only || this.ok, z), b = this.cell(tx, ty, only || this.ok, tz); if (a < 0 || b < 0) return null; this.spread(a, this.walk, { until: b, only }); if (this.dist[b] > 1e8) return null;
     const out = [this.at(b)]; for (let i = this.from[b]; i >= 0 && i !== a; i = this.from[i]) out.push(this.at(i)); return out.reverse();
