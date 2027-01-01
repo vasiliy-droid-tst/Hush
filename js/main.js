@@ -113,7 +113,7 @@ async function load() {
   { const q = $('oRifle'); for (const [k, r] of Object.entries(RIFLES)) q.append(new Option(r.name, k));
     // a look may bring its own name (title): shown on this device wherever the rifle is named
     const plain = R.WEAPONS.rifle.name, hushed = R.EXTRAS.silencer.about, named = k => { const t = RIFLES[k]?.title || plain; R.WEAPONS.rifle.name = t; R.EXTRAS.silencer.about = hushed.replace(plain, t); return k; };
-    q.value = named(M.dress(localStorage.getItem('hush.rifle') ?? 'green')); q.onchange = () => { localStorage.setItem('hush.rifle', named(M.dress(q.value))); shapes.delete('rifle'); choose(); }; } $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind2', held.kind); };
+    q.value = named(M.dress(localStorage.getItem('hush.rifle2') ?? 'base')); q.onchange = () => { localStorage.setItem('hush.rifle2', named(M.dress(q.value))); shapes.delete('rifle'); choose(); }; } $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind2', held.kind); };
   $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + (k === 'hands' ? 'hands2' : k), held[k] ? '1' : '0'); }; }
   places(); minds();
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
@@ -391,7 +391,7 @@ function parts(f, w, J, light) {
   if (on(under) && under !== 'laser' && M.hang(w)) { const [x, z] = M.hang(w); add(under, mul(J[0], tr(x, 0, z))); }
   if (R.fitted(f, 'laser', w)) { const [x, z] = M.FITS.laser[w]; add('laser', mul(J[0], tr(x, 0, z))); }
   if (f.fit.self === 'mines' && M.FITS.laser[w]) { const [x, z] = M.FITS.laser[w], [y, up] = M.FITS.mines[w]; add('mines', mul(J[0], tr(x - 3, y, z + up))); }
-  if (on(f.fit.mag) && M.below(w) && !(f.fit.mag === 'quick' && ['shotgun', 'chain', 'plasma'].includes(w))) { const [x, z, a] = M.below(w); add(f.fit.mag, all(['shotgun'].includes(w) ? J[0] : J[2], tr(x, 0, z), ry(a))); } return out;
+  if (on(f.fit.mag) && M.below(w) && !(f.fit.mag === 'quick' && ['shotgun', 'chain', 'plasma'].includes(w))) { const [x, z, a] = M.below(w, f.fit.mag); add(f.fit.mag, all(['shotgun'].includes(w) ? J[0] : J[2], tr(x, 0, z), ry(a))); } return out;
 }
 // the glass of a sniper scope flashes towards whoever it is aimed at
 function flash(f, cam, out) { const p = muzzles.get(f); if (!p) return; const E = eyeAt(f), q = [E.x + (p[0] - E.x) * 0.3, E.y + (p[1] - E.y) * 0.3, eyeOf(f) + 2], far = Math.hypot(q[0] - cam.x, q[1] - cam.y); out.push({ mesh: view.mesh('+glint', () => M.extra('glint')), joints: [all(tr(...q), rz(Math.atan2(cam.y - q[1], cam.x - q[0])), sc(Math.max(1, far * 0.006) * (0.85 + 0.15 * Math.sin(now * 9 + f.id))))], light: 255 }); }
