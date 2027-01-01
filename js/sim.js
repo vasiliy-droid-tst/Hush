@@ -135,13 +135,13 @@ export class Sim {
       else if (c.usePressed && !still) this.use(f, c);
       else if (c.use && !still && !f.looting) { const m = this.downNear(f), d = this.bodyNear(f); if (m) { f.busy = { k: 'help', body: m, t: R.HELP.time, all: R.HELP.time }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } else if (d) { const t = R.SEARCH * R.slow(f); f.busy = { k: 'search', body: d, t, all: t }; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
       const w = W[f.weapon], held = c.fire && (w.auto || f.weapon === 'fist'), full = !w.mag || f.mag[f.weapon] > 0;
-      if (!f.busy && !f.carry && !swing && f.cool <= 0 && (c.firePressed || f.wish || (held && full)) && (!w.spin || f.spin >= 1 || !full)) { f.wish = 0; this.fire(f); }
+      if (!f.busy && !f.carry && !swing && f.cool <= 0 && (c.firePressed || f.wish || (held && full))) { f.wish = 0; this.fire(f); }
     }
   }
-  // the chaingun has to turn before it fires; the saw hums as long as it is in the hands
+  // (brace: firing the machine gun slows whoever walks, after so many seconds fully; f.spin 0..1); the saw hums as long as it is in the hands
   engines(f, c, dt) {
-    const w = R.WEAPONS[f.weapon], on = !!w.spin && c.fire && !f.busy && !f.carry && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.spin || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
-    if (!on && !(w.idle && !f.busy && f.mag[f.weapon] > 0 && f.cool <= 0)) { f.hum = 0; return; } if ((f.hum = (f.hum || 0) - dt) > 0) return; f.hum = on ? 0.3 : 0.45; this.noise(f.x, f.y, f.z + 40, on ? R.LOUD.spin : w.idle, on ? 'spin' : 'sawidle', f);
+    const w = R.WEAPONS[f.weapon], on = !!w.brace && c.fire && !f.busy && !f.carry && f.mag[f.weapon] > 0; f.spin = clamp(f.spin + (on ? 1 : -1.5) * dt / (w.brace || 0.4), 0, 1); f.heat = Math.max(0, f.heat - dt * (c.fire ? 0.1 : 1.6));
+    if (!(w.idle && !f.busy && f.mag[f.weapon] > 0 && f.cool <= 0)) { f.hum = 0; return; } if ((f.hum = (f.hum || 0) - dt) > 0) return; f.hum = 0.45; this.noise(f.x, f.y, f.z + 40, w.idle, 'sawidle', f);
   }
   apart(f) { for (const o of this.fighters) if (o !== f && !o.dead && Math.abs(o.z - f.z) < 50) { const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy); if (d < 32 && d > 0.01) this.level.move(f, dx / d * (32 - d), dy / d * (32 - d), tallOf(f)); } }
   bodyNear(f, far = 52) { let best = null, bd = far; for (const b of this.fighters) if (b.dead && !b.down && b.deadT > 1 && Math.abs(b.z - f.z) < 40) { const d = Math.hypot(b.x - f.x, b.y - f.y); if (d < bd) { bd = d; best = b; } } return best; }

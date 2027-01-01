@@ -45,7 +45,6 @@ export class Sound {
     if (e.kind === 'step') { const own = e.by === this.me, v = e.loud > 500 ? 1 : e.loud > 100 ? 0.6 : 0.16, o = this.route(e, (own ? 0.55 : 1.5) * v); if (!o) return; this.hiss(o, 0.09, e.loud > 500 ? 420 : 300, 1, { decay: 3 }); this.hiss(o, 0.04, 1900, 0.35, { type: 'bandpass', decay: 4 }); this.tone(o, 210 + Math.random() * 60, 150, 0.07, 0.16, { type: 'triangle' }); if (e.loud > 260 && e.loud < 600) this.hiss(o, 0.22, 700, 0.35, { type: 'bandpass', decay: 1.5, delay: 0.08 }); return; }
     const o = this.route(e, 1); if (!o) return;
     if (e.kind === 'hum') { this.tone(o, 190, 194, 0.8, 0.035, { type: 'triangle' }); this.tone(o, 2900, 2905, 0.8, 0.006); return; }
-    if (e.kind === 'spin') { this.tone(o, 70 + 90 * e.by.spin, 100 + 110 * e.by.spin, 0.32, 0.16, { type: 'sawtooth' }); this.hiss(o, 0.3, 900 + 900 * e.by.spin, 0.25, { type: 'bandpass', q: 2, decay: 0.6 }); }
     // robots: a blow rings, a fall runs down and crashes, a landing thuds
     if (e.kind === 'pain') { this.tone(o, 620 + Math.random() * 300, 560, 0.16, 0.22, { type: 'square' }); this.tone(o, 1730, 1650, 0.28, 0.14, { type: 'triangle' }); this.hiss(o, 0.09, 2600, 0.7, { type: 'bandpass', q: 1.5, decay: 4 }); }
     if (e.kind === 'die') { this.tone(o, 520, 38, 1.1, 0.3, { type: 'sawtooth' }); this.tone(o, 260, 30, 1.25, 0.22, { type: 'square' }); for (const d of [0.7, 0.82, 1.0]) { this.hiss(o, 0.25, 260, 1.4, { decay: 2.5, delay: d }); this.tone(o, 900 - d * 300, 700, 0.2, 0.12, { type: 'triangle', delay: d }); } }

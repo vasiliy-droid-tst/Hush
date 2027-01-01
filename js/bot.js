@@ -8,7 +8,7 @@ export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
 
 // how well each gun suits a distance: [up to here, 0..1]
 const SUITS = { pistol: [[260, 0.5], [450, 0.4], [1e9, 0.25]], revolver: [[130, 0.45], [1e9, 0.7]], shotgun: [[210, 1], [300, 0.75], [380, 0.35], [1e9, 0.1]], double: [[130, 1], [190, 0.9], [300, 0.35], [1e9, 0.06]], smg: [[90, 0.7], [330, 0.9], [450, 0.55], [1e9, 0.35]], rifle: [[150, 0.65], [1e9, 0.85]], plasma: [[130, 0.6], [600, 0.85], [1e9, 0.4]],
-  launcher: [[230, 0], [620, 0.86], [1e9, 0.02]], sniper: [[260, 0.05], [1e9, 0.95]], rocket: [[240, 0], [900, 0.9], [1e9, 0.2]], chain: [[170, 0.5], [650, 0.9], [1e9, 0.4]], saw: [[110, 0.95], [1e9, 0.03]] };
+  launcher: [[230, 0], [620, 0.86], [1e9, 0.02]], sniper: [[260, 0.05], [1e9, 0.95]], rocket: [[240, 0], [900, 0.9], [1e9, 0.2]], chain: [[130, 0.6], [400, 0.85], [650, 0.5], [1e9, 0.25]], saw: [[110, 0.95], [1e9, 0.03]] };
 export class Bot {
   constructor(sim, f, skill = {}) {
     this.sim = sim; this.f = f; this.k = { ...SKILL, ...skill }; this.state = 'patrol'; this.t = 0; this.wait = 1; this.path = null; this.aware = new Map(); this.foe = null; this.last = null; this.look = f.yaw; this.pitch = 0; this.sense = 0; this.locked = 0; this.err = [0, 0]; this.errT = 0; this.stuck = 0; this.press = 0;
@@ -191,8 +191,7 @@ export class Bot {
     // nothing better than shells, and too far for them: get nearer, out of the line of fire if there is a way round
     if ((f.weapon === 'shotgun' || f.weapon === 'double') && want === f.weapon && d > 330 && !f.busy) { this.close(c, dt, o, d); c.run = f.stamina > 30; return; }
     c.aim = !f.busy && f.mag[f.weapon] > 0 && d > 170;
-    if (on && !f.carry && f.cool <= 0 && f.mag[f.weapon] > 0 && (f.aim > 0.8 || !c.aim)) { if (w.auto) { if ((f.weapon !== 'rifle' && f.weapon !== 'pistol') || d < 160 || f.heat < 0.3 || (f.heat < 0.6 && f.ease)) { c.fire = true; f.ease = f.heat < 0.55; } } else if ((f.weapon === 'rocket' || lobs) && d < 200 && !f.big) { /* too near */ } else if (Math.random() < (f.weapon === 'revolver' ? 0.12 : 0.3)) c.firePressed = true; }
-    if (w.spin && on && !f.busy) c.fire = true;
+    if (on && !f.carry && f.cool <= 0 && f.mag[f.weapon] > 0 && (f.aim > 0.8 || !c.aim)) { if (w.auto) { if (!['rifle', 'pistol', 'chain'].includes(f.weapon) || d < 160 || f.heat < 0.3 || (f.heat < 0.6 && f.ease)) { c.fire = true; f.ease = f.heat < 0.55; } } else if ((f.weapon === 'rocket' || lobs) && d < 200 && !f.big) { /* too near */ } else if (Math.random() < (f.weapon === 'revolver' ? 0.12 : 0.3)) c.firePressed = true; }
     if (!f.mag[f.weapon] && want === f.weapon) c.reload = true;
     // small steps: nearer with the shotgun, away when hurt, else to the side; crouched at long range
     if ((this.sideT = (this.sideT || 0) - dt) <= 0) { this.sideT = 0.7 + Math.random() * 1.3; this.sideK = Math.random() < 0.35 ? 0 : Math.random() < 0.5 ? 1 : -1; }
