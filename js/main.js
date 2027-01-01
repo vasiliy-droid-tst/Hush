@@ -391,7 +391,7 @@ function parts(f, w, J, light) {
   if (on(under) && under !== 'laser' && M.hang(w)) { const [x, z] = M.hang(w); add(under, mul(J[0], tr(x, 0, z))); }
   if (R.fitted(f, 'laser', w)) { const [x, z] = M.FITS.laser[w]; add('laser', mul(J[0], tr(x, 0, z))); }
   if (f.fit.self === 'mines' && M.FITS.laser[w]) { const [x, z] = M.FITS.laser[w], [y, up] = M.FITS.mines[w]; add('mines', mul(J[0], tr(x - 3, y, z + up))); }
-  if (on(f.fit.mag) && M.below(w) && !(f.fit.mag === 'quick' && ['shotgun', 'chain', 'plasma'].includes(w))) { const [x, z, a] = M.below(w, f.fit.mag); add(f.fit.mag, all(['shotgun'].includes(w) ? J[0] : J[2], tr(x, 0, z), ry(a))); } return out;
+  if (on(f.fit.mag) && M.below(w) && !(f.fit.mag === 'quick' && ['shotgun', 'chain', 'plasma'].includes(w))) { const [x, z, a] = M.below(w, f.fit.mag); const [name, k, up] = f.fit.mag === 'long' ? M.larger(w) : ['quick', 1, 0]; add(name, all(['shotgun'].includes(w) ? J[0] : J[2], tr(x, 0, z), ry(a), tr(0, 0, up), sc(k))); } return out;
 }
 // the glass of a sniper scope flashes towards whoever it is aimed at
 function flash(f, cam, out) { const p = muzzles.get(f); if (!p) return; const E = eyeAt(f), q = [E.x + (p[0] - E.x) * 0.3, E.y + (p[1] - E.y) * 0.3, eyeOf(f) + 2], far = Math.hypot(q[0] - cam.x, q[1] - cam.y); out.push({ mesh: view.mesh('+glint', () => M.extra('glint')), joints: [all(tr(...q), rz(Math.atan2(cam.y - q[1], cam.x - q[0])), sc(Math.max(1, far * 0.006) * (0.85 + 0.15 * Math.sin(now * 9 + f.id))))], light: 255 }); }
