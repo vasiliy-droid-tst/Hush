@@ -9,7 +9,11 @@ export function record(store, id, r) {
   all[id] = now; try { store.setItem(KEY, JSON.stringify(all)); } catch {} return { ...now, first: !old, faster: !!old && t < num(old.t) };
 }
 // the mission to go on with: the first one not done yet, or none
-export const nextOf = (list, done) => list.find(m => !done[m.id]) || null;
+export const nextOf = (list, done) => list.find(m => !done[m.id] && !m.secret) || null;
+// the secret missions somebody here has found the way to
+const FOUND = 'hush.found';
+export const found = store => { try { const l = JSON.parse(store.getItem(FOUND)); return Array.isArray(l) ? l.filter(v => typeof v === 'string') : []; } catch { return []; } };
+export const find = (store, id) => { const l = found(store); if (!l.includes(id)) try { store.setItem(FOUND, JSON.stringify([...l, id])); } catch {} };
 const put = (tag, text, c) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (c) e.className = c; return e; };
 
 // the screen itself. how: { list() → missions, room() → '' alone | 'host' | 'guest', here() → { id, on } the mission that is under way, start(id) → promise, menu() }
@@ -22,14 +26,14 @@ export class Board {
   async begin(id, b) { b.disabled = true; const t = b.textContent; b.textContent = 'Loading …'; const ok = await this.how.start(id).catch(() => false); if (!ok && this.open) { b.disabled = false; b.textContent = t; } }
   // after a mission. r: { id, won, why, t, down, guards, seen, s, of, rec }
   result(r) {
-    const L = this.how.list(), m = L.find(q => q.id === r.id), next = r.won && L.find(q => q.id === m.next), box = put('div'); box.append(put('small', r.won ? 'Finished' : r.why), put('h1', m.name)); const T = put('table'); const row = (a, b, c) => { const tr = put('tr'); tr.append(put('td', a), put('td', b), put('td', c || '')); T.append(tr); };
+    const L = this.how.list(), m = L.find(q => q.id === r.id), next = r.won && L.find(q => q.id === (r.next || m.next)), box = put('div'); box.append(put('small', r.won ? 'Finished' : r.why), put('h1', m.name)); const T = put('table'); const row = (a, b, c) => { const tr = put('tr'); tr.append(put('td', a), put('td', b), put('td', c || '')); T.append(tr); };
     row('Time', clock(r.t), !r.won ? '' : r.rec.first ? 'first time' : r.rec.faster ? 'your best so far' : `best ${clock(r.rec.t)}`); row('Guards down', `${r.down} of ${r.guards}`); row('Noticed you', r.seen ? `${r.seen} guard${r.seen > 1 ? 's' : ''}` : 'nobody', r.won && !r.seen ? 'like a ghost' : ''); row('Secrets', `${r.s} of ${r.of}`, r.won && r.rec.s > r.s ? `best ${r.rec.s}` : r.of && r.s === r.of ? 'all of them' : ''); box.append(T);
-    if (next) box.append(put('small', 'Next'), put('h2', next.name), put('p', next.about, 'about')); else if (r.won) box.append(put('p', 'That was the last mission so far.'));
+    if (next) box.append(put('small', next.secret ? 'You found the hidden way out' : 'Next'), put('h2', next.name), put('p', next.about, 'about')); else if (r.won) box.append(put('p', 'That was the last mission so far.'));
     const again = ['Once more', e => this.begin(r.id, e.target), !r.won], board = ['Mission board', () => this.board(), r.won && !next], menu = ['Main menu', () => this.close()]; box.append(next ? this.buttons(['Next mission', e => this.begin(next.id, e.target), true], again, board, menu) : r.won ? this.buttons(board, again, menu) : this.buttons(again, board, menu)); this.fill(box);
   }
   board(id) {
     const L = this.how.list(), D = records(localStorage), here = this.how.here(), room = this.how.room(), on = L.find(m => m.id === id) || (here.on && L.find(m => m.id === here.id)) || nextOf(L, D) || L[0], box = put('div'), n = L.filter(m => D[m.id]).length; box.append(put('small', `${n} of ${L.length} done`), put('h1', 'Mission board')); const G = put('div', undefined, 'list');
-    for (const m of L) { const d = D[m.id], b = put('button', undefined, (m === on ? 'on ' : '') + (d ? 'did' : '')); b.type = 'button'; b.append(put('b', m.name), put('span', d ? `Done. Best ${clock(num(d.t))}, secrets ${num(d.s)} of ${num(d.of)}${d.q ? ', once unnoticed' : ''}` : m === nextOf(L, D) ? 'Your next one' : 'Not done yet')); b.onclick = () => this.board(m.id); G.append(b); }
+    for (const m of L) { const d = D[m.id], b = put('button', undefined, (m === on ? 'on ' : '') + (d ? 'did' : '')); b.type = 'button'; b.append(put('b', m.name), put('span', d ? `Done. Best ${clock(num(d.t))}, secrets ${num(d.s)} of ${num(d.of)}${d.q ? ', once unnoticed' : ''}` : m === nextOf(L, D) ? 'Your next one' : 'Not done yet')); b.onclick = () => this.board(m.id); G.append(b); } if (this.how.unfound?.()) { const q = put('button', undefined, 'un'); q.type = 'button'; q.disabled = true; q.append(put('b', 'A secret mission'), put('span', 'One of the missions has a hidden way out')); G.append(q); }
     const going = here.on && here.id === on.id; box.append(G, put('p', on.about)); if (room === 'guest') box.append(put('p', 'The host chooses the mission.')); box.append(this.buttons(...(room === 'guest' ? [] : [[room === 'host' ? 'Play this one next' : going ? 'Go on' : 'Begin', e => this.begin(on.id, e.target), true]]), ['Main menu', () => this.close()])); this.fill(box);
   }
   fill(box) { this.el.replaceChildren(box); this.show(); this.el.querySelector('.main')?.focus({ preventScroll: true }); }

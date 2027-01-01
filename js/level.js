@@ -6,7 +6,7 @@ const DOOR = { 1: 'use', 26: 'use', 27: 'use', 28: 'use', 31: 'stay', 32: 'stay'
 const SWITCH = { 103: 'open', 133: 'open', 135: 'open', 137: 'open', 62: 'lift', 123: 'lift' };
 const WALK = { 88: 'lift', 120: 'lift' };
 // missions (mission.js) only: doors that need a key, doors opened by walking past, floors that sink for good, the way out
-const LOCK = { 26: 'blue', 32: 'blue', 27: 'yellow', 34: 'yellow', 28: 'red', 33: 'red' }, PRESS = { ...SWITCH, 23: 'sink', 71: 'sink', 102: 'sink', 63: 'open', 7: 'stairs', 20: 'rise', 11: 'exit', 51: 'exit' }, PASS = { ...WALK, 2: 'open', 109: 'open', 38: 'sink', 19: 'sink', 36: 'sink', 58: 'rise' };
+const LOCK = { 26: 'blue', 32: 'blue', 27: 'yellow', 34: 'yellow', 28: 'red', 33: 'red' }, PRESS = { ...SWITCH, 23: 'sink', 71: 'sink', 102: 'sink', 63: 'open', 7: 'stairs', 20: 'rise', 61: 'open', 112: 'open', 114: 'open', 11: 'exit', 51: 'exit' }, PASS = { ...WALK, 2: 'open', 109: 'open', 38: 'sink', 19: 'sink', 36: 'sink', 58: 'rise', 22: 'rise', 105: 'open', 107: 'close' }, SHOT = { 46: 'open' };       // (105, 114: in the original such a door shuts again after a while; here it stays open, so nobody is locked in. 107: slams shut behind you. SHOT: opened by hitting it)
 // (how far a floor sinks: to the lowest floor beside it, or to the highest, or to 8 above that)
 const DEEP = { 23: 0, 38: 0, 19: 1, 102: 1, 71: 2, 36: 2 };
 export const NOT = 0xffff;
@@ -36,7 +36,7 @@ export class Level {
     this.doors = new Set(); this.lifts = new Set();
     for (const l of this.lines) {
       if (DOOR[l.sp] && l.back) { this.doors.add(l.back); l.back.stay = DOOR[l.sp] === 'stay'; }
-      const k = this.SWITCH[l.sp] || this.WALK[l.sp]; if (k && k !== 'exit') for (const s of this.sectors) if (s.tag === l.tag && l.tag) { if (k === 'stairs') { this.stairs(s); continue; } if (k === 'rise') { s.rise = true; if (l.sp === 20) { s.upTo = Math.min(...this.around(s).map(q => q.floor0).filter(f => f > s.floor0)); s.barred = true; s.fpic = l.front.fpic; s.sp = 0; /* (in the original it changes when it comes up: here it is a platform from the start, not acid) */ } else s.upTo = s.floor0 + 24; continue; } (k === 'lift' || k === 'sink' ? this.lifts : this.doors).add(s); if (k === 'sink') { s.sink = s.barred = true; s.deep = DEEP[l.sp]; } } if (mission && LOCK[l.sp] && l.back) l.back.barred = true;
+      const k = this.SWITCH[l.sp] || this.WALK[l.sp] || (mission && SHOT[l.sp]); if (k && k !== 'exit') for (const s of this.sectors) if (s.tag === l.tag && l.tag) { if (k === 'stairs') { this.stairs(s); continue; } if (k === 'rise') { s.rise = true; if (l.sp === 20 || l.sp === 22) { if (s.upTo) continue; s.upTo = Math.min(...this.around(s).map(q => q.floor0).filter(f => f > s.floor0)); s.barred = true; s.fpic = l.front.fpic; s.sp = 0; /* (in the original it changes when it comes up: here it is a platform from the start, not acid) */ } else s.upTo = s.floor0 + 24; continue; } (k === 'lift' || k === 'sink' ? this.lifts : this.doors).add(s); if (k === 'sink') { s.sink = s.barred = true; s.deep = DEEP[l.sp]; } } if (mission && LOCK[l.sp] && l.back) l.back.barred = true;
     }
     for (const s of this.doors) { s.door = true; s.openTo = Math.min(...this.around(s).map(q => q.ceil)) - 4; s.byHand = this.lines.some(l => DOOR[l.sp] && l.back === s); }
     // a mission with 'acid': every pool burns, and nobody of the computer's walks into one (nav.js)
@@ -187,6 +187,10 @@ export class Level {
     else s.mover = { door: true, dir: 1, speed, quiet, wait: 0, stay };
     this.on?.({ t: s.mover.dir > 0 ? 'open' : 'close', sec: s, quiet }); return true;
   }
+  // slams shut behind somebody, and only another switch opens it again
+  slam(s) { if (s.ceil <= s.floor + 1 || (s.mover && s.mover.dir < 0)) return false; s.barred = true; s.mover = { door: true, dir: -1, speed: 140, wait: 0 }; this.on?.({ t: 'close', sec: s }); return true; }
+  // a shot has hit this line: some open a hidden door
+  struck(l) { let any = false; if (this.mission && l && SHOT[l.sp]) for (const s of this.sectors) if (s.tag === l.tag && s.barred) { s.barred = false; any = this.moveDoor(s, false, true) || any; } return any; }
   callLift(s) { if (s.mover) return false; s.mover = { lift: true, dir: -1, speed: 110, wait: 0 }; this.on?.({ t: 'lift', sec: s }); return true; }
   sinks(s) { if (s.mover || s.floor <= s.downTo) return false; s.mover = { sink: true, dir: -1, speed: 40, wait: 0 }; this.on?.({ t: 'lift', sec: s }); return true; }
   // stairs that build themselves: from room to room with the same floor picture, each 8 higher than the one before
@@ -195,7 +199,7 @@ export class Level {
   crossed(o, px, py) {      // somebody walked from (px, py) to where they are: lifts that notice feet
     for (const l of this.near(o.x, o.y)) if (this.WALK[l.sp]) {
       const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (o.x - l.x1) * l.dy - (o.y - l.y1) * l.dx; if (a > 0 === b > 0) continue;
-      const q = ((o.x - l.x1) * l.dx + (o.y - l.y1) * l.dy) / (l.len * l.len); if (q < 0 || q > 1) continue; if (this.WALK[l.sp] === 'open') { if (!o.guard) for (const s of this.sectors) if (s.tag === l.tag && s.barred) { s.barred = false; this.moveDoor(s, false, true); } continue; }       // (guards do not open what is hidden)
+      const q = ((o.x - l.x1) * l.dx + (o.y - l.y1) * l.dy) / (l.len * l.len); if (q < 0 || q > 1) continue; if (this.WALK[l.sp] === 'close') { if (!o.guard) for (const s of this.sectors) if (s.tag === l.tag) this.slam(s); continue; } if (this.WALK[l.sp] === 'open') { if (!o.guard) for (const s of this.sectors) if (s.tag === l.tag && s.barred) { s.barred = false; this.moveDoor(s, false, true); } continue; }       // (guards do not open what is hidden)
       if (this.WALK[l.sp] === 'sink' || this.WALK[l.sp] === 'rise') { if (!o.guard) for (const s of this.sectors) if (s.tag === l.tag) this.WALK[l.sp] === 'sink' ? this.sinks(s) : this.rises(s); continue; }
       for (const s of this.sectors) if (s.tag === l.tag) { if (this.callLift(s)) s.by = o; }
     }

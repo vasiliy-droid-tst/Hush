@@ -23,10 +23,10 @@ export class Sim {
     this.tele = level.lines.filter(l => l.sp === 97).map(l => ({ l, to: level.things.find(t => t.type === 14 && level.sectorAt(t.x, t.y).tag === l.tag) })).filter(t => t.to);
   }
   // the acid pits of this map: burning ground with no way back to where the fight is (nav.home)
-  get acid() { if (this.pits) return this.pits; const N = this.nav, L = this.level, on = new Set(); for (const i of N.places) if (i < N.N) on.add(L.sectorAt(...N.at(i))); return this.pits = new Set(L.sectors.filter(s => R.ACID.kinds.includes(s.sp & 31) && !on.has(s))); }
+  get acid() { if (this.pits) return this.pits; const N = this.nav, L = this.level, on = new Set(); for (const i of N.places) if (i < N.N) on.add(L.sectorAt(...N.at(i))); return this.pits = new Set(L.sectors.filter(s => R.ACID.kinds.includes(s.sp & 31) && (!on.has(s) || L.wade?.includes(s.i)))); }
   burn(f, dt) {
     if (this.guest || f.dead) return; if (f.suit > 0) { f.burnT = 0.1; return; } if (this.level.three) { if ((f.pitT = (f.pitT || 0) - dt) <= 0) { f.pitT = 0.5; f.pit = f.vz || !this.nav.lost(f.x, f.y, f.z) ? 0 : (f.pit || 0) + 0.5; } if (!this.level.hot(f.x, f.y, f.z) && !(f.pit > 8)) { /* (after eight seconds in a pit without a way out it burns too, or the round would never end) */ f.burnT = 0.1; return; } } else { if (!this.acid.size) return; const s = this.level.sectorAt(f.x, f.y, f.z); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; } }
-    if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', this.level.mission === 'acid' ? R.ACID.mild : R.ACID.dmg, { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
+    if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', this.level.burn || (this.level.mission === 'acid' ? R.ACID.mild : R.ACID.dmg), { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
   }
   on(fn) { this.listeners.push(fn); }
   tell(e) { if (this.silent || (this.guest && e.t !== 'noise' && e.t !== 'fire')) return; for (const f of this.listeners) f(e); }
@@ -152,7 +152,7 @@ export class Sim {
     if (this.bodyNear(f) || this.downNear(f)) f.tap = 0.3; else this.open(f);
   }
   open(f) {
-    const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how?.startsWith('locked')) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.tell({ t: 'locked', f, key: how.slice(7) }); } if (how === 'exit') this.mission?.finish(f); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
+    const l = this.level.reach(f, f.yaw); if (!l) return; f.door = l.back; f.doorT = this.t; if (this.guest) return; const how = this.level.use(l, f.low > 0.5); if (how?.startsWith('locked')) { this.noise(f.x, f.y, f.z + 40, R.LOUD.dry, 'dry', f); this.tell({ t: 'locked', f, key: how.slice(7) }); } if (how === 'exit') this.mission?.finish(f, l.sp === 51); if (how === 'switch') this.tell({ t: 'switch', l, x: f.x, y: f.y, z: f.z + 40 });
   }
   teleport(f, px, py) {
     // (level3.js: a place to walk into; who has just come out of one has to leave it first)
@@ -186,7 +186,7 @@ export class Sim {
       const a = f.yaw + rnd() * sway, p = f.pitch + rnd() * sway * 0.7, r = w.reach || 2600, dx = Math.cos(a) * Math.cos(p) * r, dy = Math.sin(a) * Math.cos(p) * r, dz = -Math.sin(p) * r;
       if (w.lobs) { const G = R.GRENADE, cp = Math.cos(p); this.lures.push({ kind: 'grenade', x: E.x, y: E.y, z: z - 3, vx: Math.cos(a) * cp * G.fly, vy: Math.sin(a) * cp * G.fly, vz: G.up - Math.sin(p) * G.fly, t: 0, by: f, id: this.next++ }); continue; }
       if (w.fly) { this.bolts.push({ kind: f.weapon, x: E.x, y: E.y, z: z - 5, vx: dx / r * w.fly, vy: dy / r * w.fly, vz: dz / r * w.fly, yaw: a, by: f, t: 0, id: this.next++ }); continue; }
-      const wall = this.level.cast(E.x, E.y, z, E.x + dx, E.y + dy, z + dz), h = this.body(f, E.x, E.y, z, dx, dy, dz, wall.t, !!w.reach, then); if (!w.reach) this.shotAt(E, z, dx, dy, dz, h ? h.t : wall.t);
+      const wall = this.level.cast(E.x, E.y, z, E.x + dx, E.y + dy, z + dz), h = this.body(f, E.x, E.y, z, dx, dy, dz, wall.t, !!w.reach, then); if (!w.reach) this.shotAt(E, z, dx, dy, dz, h ? h.t : wall.t); if (!h && !w.reach) this.struck(f, wall);
       // the coloured trail everybody sees (a silencer leaves none; a blast of shot: four trails, not all)
       if (!w.reach && i < 4 && !R.fitted(f, 'silencer')) { const q = h || { x: E.x + dx * wall.t, y: E.y + dy * wall.t, z: z + dz * wall.t }; this.tell({ t: 'trace', f, w: f.weapon, x: E.x, y: E.y, z, tx: q.x, ty: q.y, tz: q.z }); }
       if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
@@ -250,11 +250,13 @@ export class Sim {
   stain(x, y, z, r) { this.blood.push({ x, y, z, r }); if (this.blood.length > 150) this.blood.shift(); }
 
   // ---- rockets and plasma
+  // a player's shot into a wall: some walls answer (missions)
+  struck(f, c) { if (!this.guest && this.mission && c.line && !f?.guard && this.level.struck(c.line)) this.tell({ t: 'switch', l: c.line, x: c.x, y: c.y, z: c.z }); }
   flying(dt) {
     for (const b of this.bolts) {
       b.t += dt; const w = R.WEAPONS[b.kind], dx = b.vx * dt, dy = b.vy * dt, dz = b.vz * dt, c = this.level.cast(b.x, b.y, b.z, b.x + dx, b.y + dy, b.z + dz), h = this.body(b.by, b.x, b.y, b.z, dx, dy, dz, c.t, false, null, b.kind === 'rocket' ? 3 : 2);
       if (!h && !c.what) { b.x += dx; b.y += dy; b.z += dz; if (b.t > 6) b.gone = true; continue; }
-      b.gone = true; const q = h || c, s = Math.hypot(dx, dy, dz) || 1, x = q.x - dx / s * 6, y = q.y - dy / s * 6, z = q.z - dz / s * 6;
+      b.gone = true; if (!h) this.struck(b.by, c); const q = h || c, s = Math.hypot(dx, dy, dz) || 1, x = q.x - dx / s * 6, y = q.y - dy / s * 6, z = q.z - dz / s * 6;
       if (h && !R.mates(b.by, h.f)) { const r = R.strike(h.f, h.zone, w.dmg, { blast: !!w.blast }); if (r) this.hurt(b.by, h.f, r, h, b.kind); }
       if (w.blast) this.boom(x, y, z, w, b); else if (c.what !== 'sky' || h) { this.tell({ t: 'splash', x, y, z }); this.noise(x, y, z, R.LOUD.splash, 'splash', null, b.by); }
     }

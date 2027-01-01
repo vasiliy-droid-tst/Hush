@@ -9,7 +9,9 @@ export const here = t => (t.flags & 2) && !(t.flags & 16);       // (as in the o
 export const startOf = level => { const t = level.things.find(t => t.type === 1); return [t.x, t.y, t.a * Math.PI / 180]; };
 // together: the level's own places for the second, third and fourth player; for more, or for who comes later, the nearest free ground
 export const startsOf = level => [1, 2, 3, 4].map(k => level.things.find(t => t.type === k)).filter(Boolean).map(t => [t.x, t.y, t.a * Math.PI / 180]);
-export function beside(sim, x, y) { const N = sim.nav, z = sim.level.sectorAt(x, y).floor; let best = null, d0 = 1e9; for (const i of N.places) { const p = N.at(i), d = Math.hypot(p[0] - x, p[1] - y); if (d < d0 && Math.abs(p[2] - z) < 30 && !sim.fighters.some(f => Math.hypot(f.x - p[0], f.y - p[1]) < 34)) { d0 = d; best = p; } } return best && d0 < 400 ? [best[0], best[1]] : [x, y]; }
+export function beside(sim, x, y) { const N = sim.nav, z = sim.level.sectorAt(x, y).floor; let best = null, d0 = 1e9; const look = l => { for (const i of l) { const p = N.at(i), d = Math.hypot(p[0] - x, p[1] - y); if (d < d0 && Math.abs(p[2] - z) < 30 && !sim.fighters.some(f => Math.hypot(f.x - p[0], f.y - p[1]) < 34)) { d0 = d; best = p; } } }; look(N.places);
+  if (d0 > 400) { const c = N.cell(x, y), D = c >= 0 ? N.spread(c, N.walk, { far: 400 }) : []; d0 = 1e9; best = null; look([...D.keys()].filter(i => D[i] < 400)); }       // (a way in one cannot come back to is not among the places)
+  return best && d0 < 400 ? [best[0], best[1]] : [x, y]; }
 // how many guards for so many players
 export const guardsFor = (most, n) => most + (n > 1 ? GUARD.pair + GUARD.each * (n - 2) : 0);
 // "the blue key", "the blue and the red key"
@@ -51,8 +53,8 @@ export class Mission {
     }
   }
   // what guests have to know, and how their copy takes it over
-  state() { return { k: [...this.sim.level.keys], g: this.items.filter(o => o.gone).map(o => o.i), d: this.down, b: this.bots.length, s: this.found.size, t: Math.round(this.t), n: this.seen, x: this.done ? 1 : 0, u: this.players.filter(f => f.suit > 0).map(f => [f.id, Math.ceil(f.suit)]) }; }
-  apply(q) { if (!q) return; const K = this.sim.level.keys; K.clear(); for (const k of q.k || []) K.add(k); const gone = new Set(q.g || []); for (const o of this.items) o.gone = gone.has(o.i); this.down = q.d; this.bots = { length: q.b }; this.found = { size: q.s }; this.t = q.t; this.seen = q.n; this.done = !!q.x; const U = new Map(q.u || []); for (const f of this.sim.fighters) f.suit = U.get(f.id) || 0; }
+  state() { return { k: [...this.sim.level.keys], g: this.items.filter(o => o.gone).map(o => o.i), d: this.down, b: this.bots.length, s: this.found.size, t: Math.round(this.t), n: this.seen, x: this.done ? (this.hidden ? 2 : 1) : 0, u: this.players.filter(f => f.suit > 0).map(f => [f.id, Math.ceil(f.suit)]) }; }
+  apply(q) { if (!q) return; const K = this.sim.level.keys; K.clear(); for (const k of q.k || []) K.add(k); const gone = new Set(q.g || []); for (const o of this.items) o.gone = gone.has(o.i); this.down = q.d; this.bots = { length: q.b }; this.found = { size: q.s }; this.t = q.t; this.seen = q.n; this.done = !!q.x; this.hidden = q.x === 2; const U = new Map(q.u || []); for (const f of this.sim.fighters) f.suit = U.get(f.id) || 0; }
   pick(o, f) {
     const S = this.sim; let said = null; if (o.what === 'key') { S.level.keys.add(o.key); said = `the ${o.key} key`; }
     else if (o.what === 'suit') { if (f.suit > R.SUIT.again) return; f.suit = R.SUIT.time; S.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); S.tell({ t: 'got', f, what: 'suit', said: `an acid suit for ${R.SUIT.time} seconds` }); return; }
@@ -63,8 +65,8 @@ export class Mission {
   }
   // the way out counts only with every key of the level (in the originals some are not needed: one could walk straight out)
   // together: whoever still stands has to be there too; who is down is carried out
-  finish(f = this.me) {
+  finish(f = this.me, hidden = false) {       // (hidden: by the hidden way out, which may lead to another level)
     if (this.done) return; if (this.left.length) { this.sim.tell({ t: 'notyet', f, key: this.left[0] }); return; }
-    const away = this.players.filter(p => p !== f && !p.dead && Math.hypot(p.x - f.x, p.y - f.y) > 330); if (away.length) { this.sim.tell({ t: 'gather', f, n: away.map(p => p.name).join(', ') }); return; } this.done = true; this.sim.tell({ t: 'finished', f });
+    const away = this.players.filter(p => p !== f && !p.dead && Math.hypot(p.x - f.x, p.y - f.y) > 330); if (away.length) { this.sim.tell({ t: 'gather', f, n: away.map(p => p.name).join(', ') }); return; } this.done = true; this.hidden = hidden; this.sim.tell({ t: 'finished', f });
   }
 }

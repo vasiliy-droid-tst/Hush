@@ -1,5 +1,5 @@
 // Hush: the page itself: loads the level, runs the hunt, shows it.
-import { Board, record } from './missions.js'; import { Music, TUNES } from './music.js'; import { MAPS, fetchMap, mapOf, ownMaps } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { Mission, startOf, keysOf, pack, unpack } from './mission.js'; import { Chart } from './chart.js'; import { mood as moodOf, stride, stand, LIMBS } from './limbs.js'; import { grasp, firstPerson, gunJoints } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
+import { Board, record, find, found } from './missions.js'; import { Music, TUNES } from './music.js'; import { MAPS, fetchMap, mapOf, ownMaps } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { Mission, startOf, keysOf, pack, unpack } from './mission.js'; import { Chart } from './chart.js'; import { mood as moodOf, stride, stand, LIMBS } from './limbs.js'; import { grasp, firstPerson, gunJoints } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', rounds: 'Revolver rounds', cells: 'Arc cells', medkits: 'Repair kit', lures: 'Noise maker', armour: 'Armour' };
 const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
 let choice = R.goodSet((() => { try { return JSON.parse(localStorage.getItem('hush.set')); } catch (e) { return null; } })() || { [R.placeOf(localStorage.getItem('hush.special')) || 'x']: localStorage.getItem('hush.special') }), armed = false, glows = [];
@@ -88,9 +88,11 @@ document.body.classList.toggle('touch', isTouch());
 let mapId = null, moving = 0;
 function land(m) { if (m.id === mapId && m.level === level) return; ({ id: mapId, wad, level, nav } = m); view.land(wad, level); sound.wad = wad; sound.nav = nav; chooseMap(); }
 function chooseMap() {
-  const el = $('oMap'); if (!el.options.length) for (const m of MAPS) el.append(new Option(m.name, m.id)); const now = host?.land?.id || mapId; el.value = now; el.disabled = !!guest; $('aboutMap').textContent = (host?.land && host.sim ? 'From the next round. ' : guest ? 'The host has chosen it. ' : '') + mapOf(now).about;
+  const el = $('oMap'); if (!el.options.length) for (const m of MAPS) el.append(new Option(m.name, m.id)); for (const o of el.options) o.hidden = o.disabled = veiled(mapOf(o.value)); const now = host?.land?.id || mapId; el.value = now; el.disabled = !!guest; $('aboutMap').textContent = (host?.land && host.sim ? 'From the next round. ' : guest ? 'The host has chosen it. ' : '') + mapOf(now).about;
   el.onchange = () => travel(el.value);
 }
+// a secret mission nobody here has found yet
+function veiled(m) { return !!m.secret && !found(localStorage).includes(m.id) && m.id !== (host?.land?.id || mapId); }
 async function travel(id) {
     const n = ++moving; localStorage.setItem('hush.map', id); $('go').disabled = true; $('aboutMap').textContent = 'Loading …';
     try { const m = await fetchMap(id); if (n !== moving || guest) return; if (alone()) drop(); if (host) { host.land = m; chooseKind(); } else { land(m); begin(); $('go').textContent = 'Start the hunt'; choose(); } } catch (e) { $('netSays').textContent = e.message; }
@@ -194,16 +196,17 @@ function round(S, f) {
   sim = S; if (S.guest) S.moods = moods; S.on(event); me = f; fresh(); if (S.mission) { mission = S.mission; chart = new Chart(level, mission.items); say(`Find ${keysOf(mission.keys)}. Then the way out.`); } choose(); if (!alone()) beat(); $('go').disabled = false; $('go').textContent = 'Go on'; if (!play) $('sub').textContent = 'A round has begun: go in!'; const o = S.fighters.filter(q => q !== me), m = o.filter(q => R.mates(me, q)).map(q => q.name);
   say(me.late && !S.mission ? (S.kind === 'duel' ? `${o.map(q => q.name).join(' against ')}. You watch; the winner stays in.` : 'A round is on. You are in the next one.') : `Round ${(host || guest).round}. ` + (S.kind === 'duel' ? `You against ${o[0]?.name}.` : S.kind === 'team' ? `You are ${R.TEAMS[me.team]}, with ${m.join(', ')}.` : S.mission ? (m.length ? `Together with ${m.join(', ')}.` : 'You are alone so far.') : `${S.fighters.length} fighters, one life each.`));
 }
-const goals = () => [mission.left.length ? `Find: ${keysOf(mission.left)}` : 'All keys: find the way out', `Guards down: ${mission.down} of ${mission.bots.length}`, `Secrets: ${mission.found.size} of ${mission.secrets}`, ...(me.suit > 0 ? [`Acid suit: ${Math.ceil(me.suit)} s`] : []), ...sim.fighters.filter(f => R.mates(me, f) && (!f.dead || f.down)).map(f => `${f.name}: ${f.down ? 'down!' : Math.ceil(f.hp)}`)].join('\n');
+const goals = () => [mission.left.length ? `Find: ${mission.left.join(', ')} key${mission.left.length > 1 ? 's' : ''}` : 'All keys: find the way out', `Guards down: ${mission.down} of ${mission.bots.length}`, `Secrets: ${mission.found.size} of ${mission.secrets}`, ...(me.suit > 0 ? [`Acid suit: ${Math.ceil(me.suit)} s`] : []), ...sim.fighters.filter(f => R.mates(me, f) && (!f.dead || f.down)).map(f => `${f.name}: ${f.down ? 'down!' : Math.ceil(f.hp)}`)].join('\n');
 const tally = () => { const M = mission, t = Math.round(M.t); return `Time ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}. Guards down: ${M.down} of ${M.bots.length}; ${M.seen ? `noticed by ${M.seen}` : 'nobody noticed you'}. Secrets: ${M.found.size} of ${M.secrets}.`; };
 // what was carried out of one mission comes along into the next one, on this device; who falls there begins with it again
 const brought = () => { try { const k = JSON.parse(localStorage.getItem('hush.kit.' + mapId)); if (k) return k; const old = JSON.parse(localStorage.getItem('hush.kit')); return old?.to === mapId ? old.kit : null; } catch { return null; } };
 // (together: everybody keeps what they carry on their own device; the host's fetches the next level)
-function keepKit() { const next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me))); tellPick(); return next; }
+const onward = () => { const m = mapOf(mapId), to = MAPS.find(q => q.id === ((mission?.hidden && m.hidden) || m.next)); if (to?.secret) find(localStorage, to.id); return to; };       // (where it goes on: the hidden way out may lead somewhere else)
+function keepKit() { const next = onward(); if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me))); tellPick(); return next; }
 // how it went, kept on this device (every player's own); then the screen with the way on, without the main menu in between
 const went = won => { const M = mission, r = { id: mapId, won, t: M.t, down: M.down, guards: M.bots.length, seen: M.seen, s: M.found.size, of: M.secrets }; if (won) r.rec = record(localStorage, mapId, r); return r; };
-const missions = () => MAPS.filter(m => m.mission);
-const board = new Board($('done'), { list: missions, room: () => guest ? 'guest' : host && net ? 'host' : '', here: () => ({ id: host?.land?.id || mapId, on: !!mission && armed && !over && !online() }), menu: () => { choose(); chooseMap(); if (over) $('go').textContent = mission ? 'Try again' : 'Hunt again'; },
+const missions = () => MAPS.filter(m => m.mission && !veiled(m));
+const board = new Board($('done'), { list: missions, unfound: () => MAPS.some(veiled), room: () => guest ? 'guest' : host && net ? 'host' : '', here: () => ({ id: host?.land?.id || mapId, on: !!mission && armed && !over && !online() }), menu: () => { choose(); chooseMap(); if (over) $('go').textContent = mission ? 'Try again' : 'Hunt again'; },
   start: async id => {
     if (host && net) { await travel(id); board.close(); return true; }
     if (id !== mapId || !(mission && armed && !over)) { if (id !== mapId || online()) { await travel(id); if (mapId !== id) return false; } else begin(); }
@@ -216,7 +219,7 @@ const ready = id => { const b = document.createElement('div'), h = document.crea
 function halt() { play = false; document.body.classList.remove('play'); document.exitPointerLock?.(); $('sub').textContent = 'Listen, wait, strike first.'; }
 function finished() {
   if (online()) return;
-  over = true; const r = went(true), next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me)));
+  over = true; const r = went(true), next = onward(); r.next = next?.id; if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me)));
   setTimeout(() => { if (!mission?.done || online() || r.id !== mapId) return; halt(); board.result(r); }, 600);
 }
 function ended(m) {

@@ -13,7 +13,7 @@ export class Nav {
     for (let i = 0; i < N; i++) {
       const [x, y] = this.at(i); if (!this.inside(x, y)) continue;
       this.air[i] = 1; const s = this.sec[i] = L.sectorAt(x, y); if ((!s.door && s.ceil - (s.sink ? s.downTo : s.floor) < TALL) || (s.door && !s.byHand && !s.barred)) continue;
-      this.ok[i] = !s.acid && this.fits(x, y) && this.free(x, y, s.floor) ? 1 : 0;
+      this.ok[i] = (!s.acid || L.wade?.includes(s.i)) && this.fits(x, y) && this.free(x, y, s.floor) ? 1 : 0;
     }
     for (let i = 0; i < N; i++) if (this.air[i]) for (let d = 0; d < 8; d++) {
       const [x, y] = this.at(i), X = i % this.w + DIRS[d][0], Y = (i / this.w | 0) + DIRS[d][1]; if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) continue;
