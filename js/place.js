@@ -3,7 +3,7 @@
 // picture changes: shots go to the cross as ever. (The first half needs no screen: tests/place.js.)
 // saim: aiming with a sight fitted. The game itself puts the middle of that sight on the cross (line in pose.js), here and while playing, so it needs numbers of its own (the user, 2027-01-01: set by
 // hand it was off in the game, because the two were added up). As long as nothing was set for it, only how near the weapon is comes from `aim`.
-// iaim: the same for a weapon whose own sights the game puts on the cross (HELD.line: the assault rifle).
+// iaim: the same for a weapon whose own sights the game puts on the cross (HELD.line: every gun).
 // Held close, a weapon has places of its own (NEAR + the moment), so the two ways of holding never disturb each other.
 export const NEAR = 'n', MOMENTS = ['walk', 'aim', 'run', 'reload', 'nwalk', 'naim', 'nrun', 'nreload', 'saim', 'nsaim', 'iaim', 'niaim'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
 const fit = a => LIMIT.map(([lo, hi], i) => { const v = Math.max(lo, Math.min(hi, +a?.[i])); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0; });

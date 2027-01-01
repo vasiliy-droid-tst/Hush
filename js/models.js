@@ -167,13 +167,15 @@ const GUNS = {
 };
 // where hands go, how high the sights are, how the weapon sits in front of the eye (from the hip), what the second hand holds
 export const HELD = {
-  fist: { hip: [15, -6, -8] }, pistol: { hip: [15, -4.2, -6.6], sight: 3.55, eye: 13, fore: [0.6, 0.9, -2.2], cup: true, kick: 1.7, mz: [9.4, 2.2] }, shotgun: { hip: [11, -4.6, -7], sight: 4.05, eye: 8, fore: [14, 0, -0.5], neck: [0.8, -2.3, 0.9], kick: 2.6, mz: [30, 2.5] }, double: { hip: [11, -4.8, -7], sight: 3.65, eye: 9, fore: [9, 0, 0], kick: 3.2, mz: [17.6, 2.3] },
-  chain: { hip: [10, -5, -9.5], sight: 8.4, eye: 10, fore: [9, 0, -0.5], cell: [0.4, 1.4], drop: [0, 9, -7], kick: 0.5, mz: [21, 3.9] }, rocket: { hip: [9, -5.6, -9], dip: 1.9, sight: 7.1, side: 1.6, eye: 8, fore: [9.4, 0, -0.8], kick: 3, mz: [16.4, 3.6] }, plasma: { hip: [10, -5, -7.5], sight: 5, eye: 10, fore: [11.5, 0, -0.3], cell: [4.8, -0.4], kick: 0.45, mz: [18.6, 2.1] }, saw: { hip: [13, -8.5, -10], turn: 0.34, tip: 0.2, fore: [2.6, 0, 6.7], grip: [-9.6, 0, 0.2], top: true, cell: [-0.4, -1.4], kick: 0, mz: [24, 0] },
+  // line: aimed without a fitted sight, this height (and `side` to the left) comes onto the cross: the tip of the front sight (smg, revolver, launcher), the middle of the loop (rocket) or of the
+  // scope (sniper), and where a gun has only a ridge on top, a hair above it, so that nothing of the gun hides the target (the user, 2027-01-01: all guns like the assault rifle)
+  fist: { hip: [15, -6, -8] }, pistol: { hip: [15, -4.2, -6.6], sight: 3.55, eye: 13, fore: [0.6, 0.9, -2.2], cup: true, kick: 1.7, mz: [9.4, 2.2], line: 3.46 }, shotgun: { hip: [11, -4.6, -7], sight: 4.05, eye: 8, fore: [14, 0, -0.5], neck: [0.8, -2.3, 0.9], kick: 2.6, mz: [30, 2.5], line: 4.56 }, double: { hip: [11, -4.8, -7], sight: 3.65, eye: 9, fore: [9, 0, 0], kick: 3.2, mz: [17.6, 2.3], line: 3.9 },
+  chain: { hip: [10, -5, -9.5], sight: 8.4, eye: 10, fore: [9, 0, -0.5], cell: [0.4, 1.4], drop: [0, 9, -7], kick: 0.5, mz: [21, 3.9], line: 7.76 }, rocket: { hip: [9, -5.6, -9], dip: 1.9, sight: 7.1, side: 1.6, eye: 8, fore: [9.4, 0, -0.8], kick: 3, mz: [16.4, 3.6], line: 7.38 }, plasma: { hip: [10, -5, -7.5], sight: 5, eye: 10, fore: [11.5, 0, -0.3], cell: [4.8, -0.4], kick: 0.45, mz: [18.6, 2.1], line: 4.46 }, saw: { hip: [13, -8.5, -10], turn: 0.34, tip: 0.2, fore: [2.6, 0, 6.7], grip: [-9.6, 0, 0.2], top: true, cell: [-0.4, -1.4], kick: 0, mz: [24, 0] },
   // cell: where the magazine sits, for reloading
-  smg: { hip: [13, -4.6, -7.4], sight: 6.1, eye: 12, fore: [12.2, 0, -1.9], post: true, cell: [4.8, -0.4], kick: 0.55, mz: [19, 2.1] }, rifle: { hip: [10.5, -4.9, -7.4], sight: 4.5, eye: 9, fore: [13.4, 0, -0.5], cell: [6.2, 0], kick: 1.3, mz: [32.4, 2.2] },
-  sniper: { hip: [13.5, -5.6, -9.2], sight: 5.6, eye: 9, fore: [14.4, 0, -0.1], cell: [8.2, 0.4], kick: 2.8, mz: [39.4, 2.2] },
-  revolver: { hip: [14.6, -4.3, -7], sight: 3.9, eye: 13, neck: [0.34, 0.15, 0.4], fore: [0.6, 0.9, -2.4], cup: true, kick: 2.6, mz: [11.3, 2.52] },
-  launcher: { hip: [9.5, -5.6, -8.6], sight: 6.6, eye: 9, fore: [17.7, 0, -2.1], post: true, cell: [9.6, -0.7], drop: [0, 8, -10], kick: 2.4, mz: [25.6, 2.6] },
+  smg: { hip: [13, -4.6, -7.4], sight: 6.1, eye: 12, fore: [12.2, 0, -1.9], post: true, cell: [4.8, -0.4], kick: 0.55, mz: [19, 2.1], line: 5.82 }, rifle: { hip: [10.5, -4.9, -7.4], sight: 4.5, eye: 9, fore: [13.4, 0, -0.5], cell: [6.2, 0], kick: 1.3, mz: [32.4, 2.2] },
+  sniper: { hip: [13.5, -5.6, -9.2], sight: 5.6, eye: 9, fore: [14.4, 0, -0.1], cell: [8.2, 0.4], kick: 2.8, mz: [39.4, 2.2], line: 5.6 },
+  revolver: { hip: [14.6, -4.3, -7], sight: 3.9, eye: 13, neck: [0.34, 0.15, 0.4], fore: [0.6, 0.9, -2.4], cup: true, kick: 2.6, mz: [11.3, 2.52], line: 3.97 },
+  launcher: { hip: [9.5, -5.6, -8.6], sight: 6.6, eye: 9, fore: [17.7, 0, -2.1], post: true, cell: [9.6, -0.7], drop: [0, 8, -10], kick: 2.4, mz: [25.6, 2.6], line: 7.01 },
 };
 // held close (the user, 2026-12-31: as Fortnite does it in first person): near the eye and well to the side, so that you look along its left flank, the back end
 // runs out of the picture and both hands are seen. at: where the grip is, roll: leaning over towards you, load: extra for reloading [further, left, up, tip up, lean]
