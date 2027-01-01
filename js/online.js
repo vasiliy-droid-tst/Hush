@@ -71,8 +71,8 @@ export class Host {
     for (const p of play) { const t = T ? sides.get(p) : null; p.f = dress(R.equip(S.add(p.name, place(t)), p.set), t); if (this.extras) R.outfit(p.f, p.fit); }
     const bots = T ? this.fill : Array(this.kind === 'duel' ? Math.max(0, 2 - play.length) : Math.min(this.hunters, free)).fill(null);
     const nth = [0, 0]; bots.forEach((t, k) => { const i = k + 1, c = member(this.crew, !T ? k : t === this.foe ? nth[t]++ : OWN + nth[t]++, this.style), led = this.led && i === 1, n = led ? this.kit?.() : null, st = n ? n.style : c.style, f = dress(R.equip(S.add((led || this.small ? (led ? 'Qwen' : 'Small eyes') + (st ? ` the ${STYLES[st].name}` : '') : c.name) + ' ' + i, place(t)), n ? n.kit.set : setFor(st)), t); if (this.extras) R.outfit(f, n ? n.kit.fit : st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { ...c.skill, style: st, led, small: this.small && !led })); if (n) this.bots.at(-1).scheme = n.kit.plan; });
-    // the captains: lead[0] for the host's opponents, lead[1] for the host's own side; two computer players at least, or there is nothing to share out
-    if (T) goodLead(this.lead).forEach((kind, i) => { const l = this.bots.filter(b => !b.led && (b.f.team === this.foe) === !i); if (kind && l.length > 1) this.captains.push(new Captain(S, l, { kind, net: NETS[kind] || null, firm: 3 })); });
+    // the captains: lead[0] for the host's opponents, lead[1] for the host's own side; two computer players at least, or one beside a person
+    if (T) goodLead(this.lead).forEach((kind, i) => { const l = this.bots.filter(b => !b.led && (b.f.team === this.foe) === !i); if (kind && l.length && (l.length > 1 || S.fighters.some(f => f.team === l[0].f.team && f !== l[0].f))) this.captains.push(new Captain(S, l, { kind, net: NETS[kind] || null, firm: 3 })); });
     this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.late = 0; this.onRound(S, this.players.get(0).f || idle(), this.round); this.onWho(this.who());
   }
   tick(c) {
