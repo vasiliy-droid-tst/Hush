@@ -110,7 +110,10 @@ async function load() {
   $('oFree').checked = input.free.on; $('oFree').onchange = e => { input.free.on = e.target.checked; localStorage.setItem('hush.free', e.target.checked ? '1' : '0'); };
   $('oNear').value = held.near ? '1' : '0'; $('oNear').onchange = e => { held.near = e.target.value === '1'; localStorage.setItem('hush.near', e.target.value); };
   $('oZones').checked = zonesOn; $('oZones').onchange = e => showZones(e.target.checked);
-  { const q = $('oRifle'); for (const [k, r] of Object.entries(RIFLES)) q.append(new Option(r.name, k)); q.value = M.dress(localStorage.getItem('hush.rifle') ?? 'green'); q.onchange = () => { localStorage.setItem('hush.rifle', M.dress(q.value)); shapes.delete('rifle'); choose(); }; } $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind2', held.kind); };
+  { const q = $('oRifle'); for (const [k, r] of Object.entries(RIFLES)) q.append(new Option(r.name, k));
+    // a look may bring its own name (title): shown on this device wherever the rifle is named
+    const plain = R.WEAPONS.rifle.name, hushed = R.EXTRAS.silencer.about, named = k => { const t = RIFLES[k]?.title || plain; R.WEAPONS.rifle.name = t; R.EXTRAS.silencer.about = hushed.replace(plain, t); return k; };
+    q.value = named(M.dress(localStorage.getItem('hush.rifle') ?? 'green')); q.onchange = () => { localStorage.setItem('hush.rifle', named(M.dress(q.value))); shapes.delete('rifle'); choose(); }; } $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind2', held.kind); };
   $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + (k === 'hands' ? 'hands2' : k), held[k] ? '1' : '0'); }; }
   places(); minds();
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
