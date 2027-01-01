@@ -1,6 +1,6 @@
 // How robots stand, walk, hold, reload and fall, and how a weapon's parts move: numbers in, joint matrices out. (No screen needed.)
 import { mul, tr, rx, ry, rz, sc, all, at, sub3, add3, dot3, limb, bend, basis } from './shape.js';
-import { BODY as B, HELD, NEAR, HINGE, DRUM, WHEEL, gun as gunMesh } from './models.js';
+import { BODY as B, HELD, NEAR, HINGE, DRUM, WHEEL, gun as gunMesh, shapeOf } from './models.js';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => { k = clamp(k); return k * k * (3 - 2 * k); };
 const NONE = sc(0.0001), dirOf = (m, v) => sub3(at(m, ...v), at(m, 0, 0, 0));
 export const STRIDE = { walk: 36, run: 56, crouch: 30 };       // ground covered by one step (sim.js makes the sound of it)
@@ -44,7 +44,7 @@ function hands(name, G, J, st) {
 // behind at a slant, so an ordinary thumb would point past the gun into the air. null: the hand holds it another way
 const held = new Map(), I4 = tr(0, 0, 0), back = (m, p) => { const d = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]; return [0, 4, 8].map(c => d[0] * m[c] + d[1] * m[c + 1] + d[2] * m[c + 2]); };
 export function grasp(name) {
-  if (held.has(name)) return held.get(name); const h = HELD[name]; let out = h?.post ? { t: [[-0.75, 0.1, 1.5], [-0.75, -1.35, 1.95], [0.75, -2.2, 1.95]] } : null;       // (an upright grip: the thumb closes round it)
+  if (held.has(shapeOf(name))) return held.get(shapeOf(name)); const h = HELD[name]; let out = h?.post ? { t: [[-0.75, 0.1, 1.5], [-0.75, -1.35, 1.95], [0.75, -2.2, 1.95]] } : null;       // (an upright grip: the thumb closes round it)
   if (h?.fore && !h.cup && !h.top && !h.post) {
     const H = hands(name, I4, [I4, I4, I4, I4], { q: -1, full: true })[1], V = gunMesh(name), a = at(H, -0.5, 0.05, 1.3);
     // how far the gun reaches to the left at x, z (-9: there is nothing)
@@ -53,7 +53,7 @@ export function grasp(name) {
     let b = null, c = null; for (const [k, up] of [[1, 0], [0.75, 0.5], [0.5, 0.9], [0.3, 1.2], [0.6, 2], [0.3, 2.6]]) { b = rest(a[0] + 1.5 * k, a[2] + 0.95 + up * 0.5, 0.62); c = b && rest(b[0] + 1.75 * k, b[2] + 0.1 + up, 0.5); if (c) break; }       // (a short gun: the thumb goes up more steeply)
     if (c) out = { t: [a, b, c].map(p => back(H, p)), up: back(H, [H[12], H[13] + 1, H[14]]), at: [a, b, c] };
   }
-  held.set(name, out); return out;
+  held.set(shapeOf(name), out); return out;
 }
 const WRIST = [-1.6, 0, 0];
 
@@ -63,7 +63,8 @@ const WRIST = [-1.6, 0, 0];
 // (v.sprint 0..1: the weapon turned sideways, across the body)
 const GRIP = 0.85;
 export function firstPerson(name, C, v) {
-  const h = v.near && NEAR[name]?.turn ? { ...HELD[name], ...NEAR[name] } : HELD[name], u = v.near && name === 'saw' ? 0 : ease(v.up || 0), sp = ease(v.sprint || 0), low = Math.max(v.lift || 0, name === 'fist' ? sp * 0.42 : 0); const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, near = v.near ? NEAR[name] : null, H0 = near ? near.at : h.hip, hip = [H0[0] + far, H0[1] * sd, H0[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + (near ? near.aim ?? 2 : 1), hip[1] * (near ? 0.16 : 0.42), (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u), k = (v.kick || 0) * (h.kick || 0);
+  const h = v.near && NEAR[name]?.turn ? { ...HELD[name], ...NEAR[name] } : HELD[name], u = v.near && name === 'saw' ? 0 : ease(v.up || 0), sp = ease(v.sprint || 0), low = Math.max(v.lift || 0, name === 'fist' ? sp * 0.42 : 0); const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, near = v.near ? NEAR[name] : null, H0 = near ? near.at : h.hip, hip = [H0[0] + far, H0[1] * sd, H0[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + (near ? near.aim ?? 2 : 1), hip[1] * (near ? 0.16 : 0.42), (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u); if (h.line) p = mix(hip, [hip[0] + (near?.aim ?? 1), 0, -h.line], u);       // (an open sight comes round the cross)
+  const k = (v.kick || 0) * (h.kick || 0);
   // free aim: the grip goes GRIP of the way with the cross, and the barrel always points straight at the cross (`more`), so a shot leaves along the barrel
   const to = v.to || [0, 0], gs = h.mz ? GRIP : 1; if (to[0] || to[1]) C = all(C, rz(to[0] * gs), ry(to[1] * gs));
   const q = v.q ?? -1, shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
