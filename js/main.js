@@ -113,7 +113,9 @@ async function load() {
   { const q = $('oRifle'); q.innerHTML = ''; for (const k of OFFERED) q.append(new Option(RIFLES[k].name, k)); const kept = localStorage.getItem('hush.rifle2');
     // a look may bring its own name (title): shown on this device wherever the rifle is named
     const plain = R.WEAPONS.rifle.name, hushed = R.EXTRAS.silencer.about, named = k => { const t = RIFLES[k]?.title || plain; R.WEAPONS.rifle.name = t; R.EXTRAS.silencer.about = hushed.replace(plain, t); return k; };
-    q.value = named(M.dress(OFFERED.includes(kept) ? kept : OFFERED[0])); q.onchange = () => { localStorage.setItem('hush.rifle2', named(M.dress(q.value))); shapes.delete('rifle'); choose(); }; } $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind2', held.kind); };
+    q.value = named(M.dress(OFFERED.includes(kept) ? kept : OFFERED[0])); q.onchange = () => { localStorage.setItem('hush.rifle2', named(M.dress(q.value))); shapes.delete('rifle'); choose(); };
+    // all guns as toys (toys.js): only on this screen, only the look
+    const l = $('oGuns'), put = () => { $('rifleRow').hidden = l.value === 'toy'; M.toys(l.value === 'toy'); if (l.value !== 'toy') named(M.dress(q.value)); shapes.clear(); }; l.value = localStorage.getItem('hush.guns') === 'toy' ? 'toy' : 'real'; put(); l.onchange = () => { localStorage.setItem('hush.guns', l.value); put(); choose(); }; } $('oKind').value = held.kind; $('oKind').onchange = e => { held.kind = e.target.value; localStorage.setItem('hush.kind2', held.kind); };
   $('oSide').value = held.side; $('oSide').onchange = e => { held.side = e.target.value; localStorage.setItem('hush.side', held.side); }; for (const [id, k] of [['oSmall', 'small'], ['oHands', 'hands']]) { $(id).checked = held[k]; $(id).onchange = e => { held[k] = e.target.checked; localStorage.setItem('hush.' + (k === 'hands' ? 'hands2' : k), held[k] ? '1' : '0'); }; }
   places(); minds();
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
@@ -387,7 +389,7 @@ function robot(f, dt) {
 let now = 0;
 // what is fitted to a gun, on the joints of that gun
 function parts(f, w, J, light) {
-  const out = [], add = (n, m) => out.push({ name: n, mesh: view.mesh('+' + n, () => M.extra(n)), joints: [m], light }), [mx, mz] = M.HELD[w].mz || [0, 0];
+  const out = [], add = (n, m) => out.push({ name: n, mesh: view.mesh(M.pieceOf(n), () => M.extra(n)), joints: [m], light }), [mx, mz] = M.HELD[w].mz || [0, 0];
   const { sight, under, muzzle } = f.fit, on = n => n && R.fitted(f, n, w);
   if (on(muzzle)) { const k = M.slimmer(w); add(muzzle, all(J[0], tr(mx, 0, mz), sc(k))); J[3] = muzzle === 'silencer' ? sc(0.0001) : mul(J[3], tr((muzzle === 'brake' ? 3 : 7) * k, 0, 0)); }
   if (on(sight)) { const [x, z] = M.mount(w, sight), m = mul(J[0], tr(x, 0, z)), mark = { red: 'point', holo: 'rings' }[sight]; add(sight, m); if (mark && !(f === me && me.aim > 0.6 && !model.on)) add(mark, m); }       // (at your own eye the mark is on the glass of the screen: #dot)
@@ -406,7 +408,7 @@ function laser(f, from, out) {
 }
 function hand(dt, cam) {
   if (model.on) { const w = me.busy?.k === 'swap' ? me.busy.to : me.weapon, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch)), still = { t: 0, s: 9, mag: 1 }; model.says(R.WEAPONS[w].name); mine = null; if (w === 'fist') return { list: [], lens: 0.5 };
-    const f = model.frame(C, M.shapeOf(w) + JSON.stringify(me.fit), () => { const J = gunJoints(w, tr(0, 0, 0), still); return [M.gun(w), J, parts(me, w, J, 400).map(p => [M.extra(p.name), p.joints])]; }), J = gunJoints(w, f.G, still); return { lens: f.lens, list: [{ mesh: view.mesh('+sheet', () => M.extra('sheet')), joints: [f.sheet], light: 255 }, ...parts(me, w, J, 400), { mesh: view.mesh(M.shapeOf(w), () => M.gun(w)), joints: J, light: 400, glow: 1 }] }; }       // (light over 300: a lamp held to it)
+    const f = model.frame(C, M.shapeOf(w) + JSON.stringify(me.fit), () => { const J = gunJoints(w, tr(0, 0, 0), still); return [M.gun(w), J, parts(me, w, J, 400).map(p => [M.extra(p.name), p.joints])]; }), J = gunJoints(w, f.G, still); return { lens: f.lens, list: [{ mesh: view.mesh('+sheet', () => M.extra('sheet')), joints: [f.sheet], light: 255 }, ...parts(me, w, J, M.toyish() ? 255 : 400), { mesh: view.mesh(M.shapeOf(w), () => M.gun(w)), joints: J, light: M.toyish() ? 255 : 400, glow: 1 }] }; }       // (light over 300: a lamp held to it)
   const ed = placing?.on ? placing : null, w = ed ? ed.w : me.weapon, up = ed ? ed.up : me.aim, run = ed ? ed.run : me.busy ? 0 : me.carry, m = mood(me), b = ed ? null : me.busy, want = b ? (b.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : b.k === 'reload' ? 0 : 1) : 0; if (ed) ed.step(dt, R.WEAPONS[w].reload || 2); if (b?.k === 'swap') lift = want; else lift += (want - lift) * Math.min(1, dt * 11);
   m.turn += me.spin * 24 * dt; m.kick = Math.max(0, m.kick - dt * (w === 'chain' || w === 'plasma' || w === 'smg' ? 12 : w === 'rifle' ? 8 : 4.5)); const g = Math.min(1, me.speed / 120), a = me.phase * Math.PI * 2, C = all(tr(cam.x, cam.y, cam.z), rz(cam.yaw), ry(cam.pitch), rx(-(cam.roll || 0))), keep = lens(up) * Math.max(1, innerWidth / innerHeight) / (view.wide || 1);       // (keep: the hand has a lens of its own; so much more must the gun turn to stay with the cross)
   sway[0] += (Math.max(-1.2, Math.min(1.2, (input.eyeYaw - sway[2]) * 14)) - sway[0]) * Math.min(1, dt * 9); sway[1] += (Math.max(-0.8, Math.min(0.8, (input.eyePitch - sway[3]) * 10)) - sway[1]) * Math.min(1, dt * 9); sway[2] = input.eyeYaw; sway[3] = input.eyePitch;
@@ -423,7 +425,7 @@ const lens = up => 0.577 - 0.1 * up + 0.1 * high();
 let placing = null;
 function places() {
   placing = new Placing($('place'), $('c'), R.ALL.filter(k => R.WEAPONS[k].mag).map(k => [k, R.WEAPONS[k].name]), {
-    menu: ['oNear', 'oKind', 'oSide', 'oSmall', 'oHands'], near: () => held.near, by: lined, sight: w => sightOn(w) && R.EXTRAS[sightOn(w)].name.toLowerCase(), side: () => held.side === 'left' ? -1 : 1, shoot: () => { mood(me).kick = 1; shotT = 0; }, done: () => { best(); choose(); },
+    menu: ['oGuns', 'oNear', 'oKind', 'oSide', 'oSmall', 'oHands'], near: () => held.near, by: lined, sight: w => sightOn(w) && R.EXTRAS[sightOn(w)].name.toLowerCase(), side: () => held.side === 'left' ? -1 : 1, shoot: () => { mood(me).kick = 1; shotT = 0; }, done: () => { best(); choose(); },
     // how much one pixel is, at the distance of the weapon: so it stays under the mouse
     scale: far => { const q = lens(placing.up), asp = innerWidth / innerHeight, a = Math.max(1, asp), h = M.HELD[placing.w], d = (held.near ? M.NEAR[placing.w].at : h.hip)[0] + (held.small ? 8 : 0) + far + 3 + (placing.moment === 'reload' ? 6 + (h.across || 0) + (placing.all[placing.w]?.[held.near ? 'nwalk' : 'walk']?.[0] || 0) : 0); return [2 / innerWidth * d * q * a, 2 / innerHeight * d * q * a / asp]; } });
   addEventListener('hashchange', () => { if (location.hash.startsWith('#designer=')) location.reload(); }); placing.ready.then(yes => { $('placeRow').hidden = !yes; }); $('placeGo').onclick = () => { placing.open(me.weapon); };
@@ -455,7 +457,7 @@ function draw(dt) {
   // night vision, and how much a bright room or a shot dazzles it
   { const on = own && me.night && !me.dead && !heat; view.night = on ? 1 : 0; if (on !== draw.night) { draw.night = on; $('night').classList.toggle('on', on); } }
   solid.push(...lying()); const balls = sim.bolts.map(shown), own1 = placing?.on ? hand(dt, cam) : me.dead || !play ? null : hand(dt, cam), scoped = !placing?.on && !w.dead && w.aim > 0.8 ? R.glass(w) : ''; if (scoped !== draw.scope) { draw.scope = scoped; $('scope').className = scoped ? 'on ' + scoped : ''; } if (scoped && own1) own1.list = [];       // (at the eye: you see through it, not the gun)
-  leave(); for (const o of balls) if (o.kind === 'rocket' && o.t > 0.03) solid.push({ mesh: view.mesh('missile', () => M.thing('missile')), joints: [all(tr(o.x, o.y, o.z), rz(o.yaw), ry(-Math.atan2(o.vz, Math.hypot(o.vx, o.vy))), rx(o.t * 9))], light: level.lightAt(o.x, o.y, o.z) });
+  leave(); for (const o of balls) if (o.kind === 'rocket' && o.t > 0.03) solid.push({ mesh: view.mesh(M.toyish() ? 'missile-toy' : 'missile', () => M.thing('missile')), joints: [all(tr(o.x, o.y, o.z), rz(o.yaw), ry(-Math.atan2(o.vz, Math.hypot(o.vx, o.vy))), rx(o.t * 9))], light: level.lightAt(o.x, o.y, o.z) });
   if (mission) for (const o of mission.items) if (!o.gone && Math.hypot(o.x - cam.x, o.y - cam.y) < 1800) { const f = o.what === 'key'; solid.push({ mesh: view.mesh('item ' + o.what + (o.key || ''), () => M.item(o.what, o.key)), joints: [all(tr(o.x, o.y, level.under(o.x, o.y, o.z + 8) + (f ? 13 + Math.sin(now * 2) * 1.5 : 0)), rz(f ? now * 1.4 : o.i * 1.3))], light: level.lightAt(o.x, o.y, o.z + 12), glow: 1 }); }
   solid.push(...trails(cam)); let shade = []; if (!w.dead) { if (Object.getPrototypeOf(ghost) !== w) ghost = Object.create(w); shade = robot(ghost, dt); for (const o of shade) o.who = ghost; }
   view.draw(cam, dt, { solid, shade, blood: sim.blood, fx, bits, bolts: balls, hand: own1 }); if (play) hud(dt);
