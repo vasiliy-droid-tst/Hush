@@ -67,6 +67,12 @@ export class Player {
   }
   end(s = 0.5) { const t = this.c.currentTime; this.gain.gain.setTargetAtTime(0, t, s / 4); setTimeout(() => { for (const o of this.always) o.stop(); this.gain.disconnect(); }, s * 1000 + 200); }
 }
+// a finished recording (a map may bring one along: `song` in maps.json = { file, back, title, by }); back = where it goes on after its end, in seconds
+class Tape {
+  constructor(c, song, out) { const a = this.a = new Audio(song.url); this.gain = c.createGain(); this.from = c.createMediaElementSource(a); this.from.connect(this.gain); this.gain.connect(out); this.c = c; a.loop = !song.back; a.onended = () => { a.currentTime = song.back; this.go(); }; this.go(); }
+  go() { this.a.play().catch(() => {}); } fill() {}
+  end(s = 0.5) { this.gain.gain.setTargetAtTime(0, this.c.currentTime, s / 4); this.a.onended = null; setTimeout(() => { this.a.pause(); this.from.disconnect(); this.gain.disconnect(); }, s * 1000 + 200); }
+}
 // what all tunes go through: a compressor against peaks, and the top taken off (dull rather than shiny)
 export function desk(c, to) { const g = c.createGain(), p = c.createDynamicsCompressor(), f = c.createBiquadFilter(); p.threshold.value = -20; p.ratio.value = 4; p.attack.value = 0.006; p.release.value = 0.18; f.type = 'lowpass'; f.frequency.value = 9000; f.Q.value = 0.5; const lo = c.createBiquadFilter(), mid = c.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 130; lo.gain.value = -6; mid.type = 'peaking'; mid.frequency.value = 2200; mid.Q.value = 0.6; mid.gain.value = 5; g.connect(lo); lo.connect(mid); mid.connect(p); p.connect(f); f.connect(to); return g; }
 
@@ -76,12 +82,13 @@ export class Music {
   volume(v) { this.vol = v; localStorage.setItem('hush.music', v); } within(on) { this.inside = on; localStorage.setItem('hush.musicIn', on ? '1' : '0'); }
   start(c, to) { if (this.c || !c) return; this.c = c; this.level = c.createGain(); this.level.gain.value = 0; this.level.connect(to); this.desk = desk(c, this.level); this.timer = setInterval(() => this.tick(), 100); }
   duck(k = 1) { this.low = Math.max(this.low, 1.5 + 2 * k); }
-  want(name, level = 1) { this.wish = name; this.loud = level; }
+  want(name, level = 1, tape = null) { this.wish = tape ? tape.file : name; this.tape = tape; this.loud = level; }      // tape: the map's own recording
+  record(t) { let p = this.songs.get(t.file); if (!p) { this.songs.set(t.file, p = { song: null }); fetch(t.file).then(r => { if (!r.ok) throw new Error('not there'); return r.blob(); }).then(b => { p.song = { url: URL.createObjectURL(b), back: t.back || 0 }; }).catch(() => { p.none = true; }); } return p; }
   load(name) { let p = this.songs.get(name); if (!p) { this.songs.set(name, p = { song: null }); fetch(`data/music/${name}.mid`).then(r => { if (!r.ok) throw new Error('not there'); return r.arrayBuffer(); }).then(b => { p.song = parse(b); }).catch(() => { p.none = true; }); } return p; }
   tick() {
-    const c = this.c; if (c.state !== 'running') return; let name = document.hidden || this.vol < 0.01 ? null : this.wish || null; if (name === 'inter' && !this.titled) name = 'title'; this.low = Math.max(0, this.low - 0.1); this.level.gain.setTargetAtTime(this.vol * this.vol * 1.2 * (this.loud ?? 1) * (this.low > 0 ? 0.12 : 1), c.currentTime, this.low > 0 ? 0.08 : 0.9);
-    if (name !== this.now) { this.player?.end(); this.player = null; this.now = name; } if (!name) return; if (!this.player) { const p = this.load(name); if (p.none) { if (name === 'title') this.titled = true; return; } if (!p.song) return; this.player = new Player(c, p.song, this.desk, undefined, TUNES[name][2]); this.player.again = name !== 'title'; this.ends = c.currentTime + p.song.end + 0.4; }
+    const c = this.c; if (c.state !== 'running') return; let name = document.hidden || this.vol < 0.01 ? null : this.wish || null; if (name === 'inter' && !this.titled) name = 'title'; this.low = Math.max(0, this.low - 0.1); this.level.gain.setTargetAtTime(this.vol * this.vol * 1.2 * (this.loud ?? 1) * (this.low > 0 ? (this.tape ? 0.35 : 0.12) : 1), c.currentTime, this.low > 0 ? 0.08 : 0.9);
+    if (name !== this.now) { this.player?.end(); this.player = null; this.now = name; } if (!name) return; if (!this.player) { const t = this.tape && name === this.tape.file ? this.tape : null, p = t ? this.record(t) : this.load(name); if (p.none) { if (name === 'title') this.titled = true; return; } if (!p.song) return; if (t) { this.player = new Tape(c, p.song, this.level); return; } this.player = new Player(c, p.song, this.desk, undefined, TUNES[name][2]); this.player.again = name !== 'title'; this.ends = c.currentTime + p.song.end + 0.4; }
     this.player.fill(c.currentTime + 0.6); if (name === 'title' && c.currentTime > this.ends) this.titled = true;
   }
-  get says() { const t = TUNES[this.now]; return t ? `“${t[0]}” by ${t[1]}` : ''; }
+  get says() { if (this.tape && this.now === this.tape.file) return `“${this.tape.title}”${this.tape.by ? ' by ' + this.tape.by : ''}`; const t = TUNES[this.now]; return t ? `“${t[0]}” by ${t[1]}` : ''; }
 }

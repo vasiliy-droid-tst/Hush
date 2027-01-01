@@ -319,9 +319,9 @@ function loot(b) { const goods = Object.keys(R.MOST).filter(k => Math.floor(R.ha
   rows.push(...goods); if (!rows.length) { say('Nothing left on this wreck.'); order.done = true; shut(); return; } show('loot', 'The wreck carries', [{ text: keep ? 'Take everything, the weapons too' : 'Take everything (your guns stay)', go: () => { order.take = 'all'; order.later = true; shut(); } }, ...rows, { text: 'Leave it', go: () => { order.done = true; shut(); } }]); }
 
 // ---- every picture
-// music: outside the missions; in one only its own tune, if wished; hunts stay silent
+// music: outside a game; during one only the map's own tune, if wished (missions; maps at home that bring a recording); other hunts stay silent
 const music = new Music(); let tuneT = 0;
-function tune() { const under = online() ? !!sim : armed && !over; music.want(!under ? 'inter' : mission && music.inside && TUNES[mapId] ? mapId : null, under ? 0.45 : 1); if (!play) { const s = music.says; text('tune', s ? 'Now playing: ' + s : ''); } }
+function tune() { const under = online() ? !!sim : armed && !over; const own = under && music.inside ? MAPS.find(m => m.id === mapId)?.song : null; music.want(!under ? 'inter' : mission && music.inside && TUNES[mapId] ? mapId : null, under ? 0.45 : 1, own); if (!play) { const s = music.says; text('tune', s ? 'Now playing: ' + s : ''); } }
 function frame(now) {
   if (now - tuneT > 200) { tuneT = now; tune(); }
   requestAnimationFrame(frame); const ms = now - last, dt = Math.min(0.1, ms / 1000); last = now; if (play && smooth.frame(ms)) view.sharp = smooth.k;
