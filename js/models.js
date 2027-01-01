@@ -1,7 +1,7 @@
 // The robots and what they carry, built from simple hard-edged pieces (see shape.js). Every weapon points along x with its
 // grip at 0; joints: 0 the weapon itself, 1 and 2 its moving parts, 3 the flash at the muzzle. (No screen needed.)
-import { Shape, tr, rx, ry, rz, sc, limb } from './shape.js';
-import { HAND, FORE } from './hands.js'; import { rifle as newRifle, RIFLES } from './rifle.js';
+import { Shape, all, tr, rx, ry, rz, sc, limb } from './shape.js';
+import { HAND, FORE } from './hands.js'; import { rifle as newRifle, RIFLES, arc as bend, ring as hoop } from './rifle.js';
 const T = Math.PI / 2, STEEL = [0.2, 0.205, 0.215, 0.65], DARK = [0.095, 0.1, 0.11, 0.45], BLACK = [0.05, 0.05, 0.06, 0.25], RUBBER = [0.075, 0.075, 0.08, 0.12], BRIGHT = [0.32, 0.32, 0.33, 0.7], RED = [0.55, 0.07, 0.05, 0.4], YELLOW = [0.72, 0.46, 0.05, 0.35], CYAN = [0.25, 0.6, 1, 0.5, 1], HOLE = [0.01, 0.01, 0.012, 0];
 
 const flash = (s, x, z, k = 1, c = [1, 0.62, 0.2, 0, 1]) => { s.on(3); for (let i = 0; i < 5; i++) { s.paint(i ? c : [1, 0.95, 0.75, 0, 1]).put(tr(x, 0, z), rx(i * 1.257), ry(i ? -0.75 : 0), sc(k)).turn([[0, 0], [1.2, i ? 0.8 : 1.3], [i ? 5 : 8, 0]], 5); } };
@@ -309,17 +309,40 @@ export function thing(name) { const s = new Shape();
 export const TRACE = { pistol: [0.3, 0.8, 1], shotgun: [1, 0.5, 0.1], double: [1, 0.16, 0.24], chain: [0.6, 1, 0.2], smg: [0.2, 1, 0.65], rifle: [1, 0.9, 0.55], revolver: [1, 0.35, 0.2] };
 // what can be fitted to a gun. silencer: from its muzzle forward (x); laser: a small box under the barrel; long: a block under the
 // magazine; beam: a line one unit long; spot: where it ends
-const TRIM = [0.085, 0.088, 0.095, 0.32], LASER = [1, 0.05, 0.03, 0, 1];      // (TRIM: their rings and edges: dark, no bright steel)
+// a hood from x0 to x1 that one looks through: its opening is 2 * w wide, from z0 to z1, its upper corners rounded with r, the lower ones with q; d: how thick
+function windowed(s, x0, x1, w, z0, z1, r, q, d) {
+  s.paint(BLACK); const mx = (x0 + x1) / 2, L = x1 - x0; s.box(mx, 0, z0 - d / 2, L, (w - q) * 2 + 0.02, d, 0.03).box(mx, 0, z1 + d / 2, L, (w - r) * 2 + 0.02, d, 0.03);
+  for (const k of [-1, 1]) { s.put().box(mx, k * (w + d / 2), (z0 + q + z1 - r) / 2, L, d, z1 - r - z0 - q + 0.02, 0.03); s.put(tr(0, k * (w - r), z1 - r)); bend(s, x0, x1, r, r + d, k > 0 ? 0 : T, k > 0 ? T : 2 * T, 8); s.put(tr(0, k * (w - q), z0 + q)); bend(s, x0, x1, q, q + d, k > 0 ? -T : 2 * T, k > 0 ? 0 : 3 * T, 4); } s.put();
+}
+const BAND = [0.13, 0.022, 0.016, 0.285], TRIM = [0.085, 0.088, 0.095, 0.32], LASER = [1, 0.05, 0.03, 0, 1];      // (TRIM: their rings and edges: dark, no bright steel)
 export function extra(name) {
   const s = new Shape(); if (name === 'silencer') { s.paint(CORE).turn([[-1.2, 0], [-1.2, 1.1], [-0.8, 1.35], [6.8, 1.35], [7.3, 1.1], [7.3, 0.45], [6.4, 0.4], [6.4, 0]], 14); s.paint(TRIM).turn([[-0.7, 1.4], [-0.3, 1.5], [0.4, 1.5], [0.8, 1.4]], 14).turn([[5.6, 1.4], [5.8, 1.48], [6.4, 1.48], [6.6, 1.4]], 14); }
   if (name === 'laser') { s.paint(CORE).box(0, 0, 0, 3.4, 1.1, 1.1, 0.25); s.paint(TRIM).box(0, 0, 0.7, 2, 0.8, 0.5, 0.1); s.paint(LASER).put(tr(1.6, 0, 0)).rod(0, 0.25, 0.28, 10, 0.05); }
   if (name === 'mines') { s.paint(CORE).box(-1.6, -1.35, -0.1, 1.5, 1.3, 0.7, 0.1).box(1.7, -1.35, -0.1, 1.1, 1.3, 0.7, 0.1).pipe(-3, 3.6, 1.05, 0.75, 10); s.paint(TRIM).box(-1.6, 0, 0, 2.6, 2.4, 2.2, 0.3).box(1.4, -0.9, 0, 2, 1, 0.9, 0.15); s.paint([1, 0.12, 0.05, 0, 1]).box(-1.6, 1.24, 0, 1.4, 0.08, 0.35, 0.02); }
-  // a drum hanging from a short neck: ridges round its rim, six spokes and a hub on each side ('long' is the block that lengthens the shotgun's tube)
-  if (name === 'drum') { s.soft = true; s.paint(CORE).box(0, 0, 0.3, 3.3, 1.95, 1.7, 0.2); s.paint(BLACK).put(tr(0, 0, -2.3), rz(T)).turn([[-1.3, 0], [-1.3, 2.35], [-1.05, 2.65], [-0.5, 2.65], [-0.4, 2.5], [0.4, 2.5], [0.5, 2.65], [1.05, 2.65], [1.3, 2.35], [1.3, 0]], 22); s.paint(TRIM).turn([[-1.42, 0], [-1.42, 0.6], [-1.3, 0.75], [1.3, 0.75], [1.42, 0.6], [1.42, 0]], 14); s.paint(CORE); for (let i = 0; i < 6; i++) for (const k of [-1, 1]) s.put(tr(0, k * 1.32, -2.3), ry(i * T / 1.5)).box(1.5, 0, 0, 1.3, 0.14, 0.42, 0.05); s.put(); }
+  // a drum tight under the gun (after the user's picture, 2027-01-01): a short neck that goes into the gun, the flat side looks forward; a raised rim, curved slots, a hub with three pockets, a dull red
+  // band between the two halves. 0 is the underside of the gun ('long' is the block that lengthens the shotgun's tube)
+  if (name === 'drum') {
+    s.soft = true; s.paint(CORE).plate([[-1.65, 1], [1.65, 1], [1.65, -0.5], [1.3, -1.7], [-1.3, -1.7], [-1.65, -0.5]], 1.72, 0.2); s.paint(BLACK).plate([[-1.85, -0.15], [1.85, -0.15], [1.85, -0.6], [-1.85, -0.6]], 1.95, 0.12); s.paint(TRIM); for (const k of [-1, 1]) for (const x of [-0.75, 0, 0.75]) s.box(x, k * 0.86, -1.05, 0.3, 0.14, 0.75, 0.05);
+    const c = tr(0, 0, -3.75); s.put(c).paint(BAND).turn([[-0.75, 2.5], [-0.75, 2.84], [0.75, 2.84], [0.75, 2.5]], 40); s.paint(BLACK); for (const k of [-1, 1]) { const q = k > 0 ? c : all(c, rz(T * 2)); s.put(q).paint(BLACK).turn([[0.5, 2.6], [0.5, 2.98], [0.62, 3.1], [1.3, 3.1], [1.46, 2.95], [1.46, 2.58], [1.34, 2.48], [1.34, 0]], 40);
+      s.paint(HOLE).turn([[1.345, 1.45], [1.35, 1.46], [1.35, 2.16], [1.345, 2.17]], 36); s.paint(CORE); for (let i = 0; i < 6; i++) { const a = i * T / 1.5; bend(s, 1.3, 1.47, 1.42, 2.2, a - 0.13, a + 0.13, 2); } hoop(s, 1.3, 1.5, 1.18, 1.5, 32); hoop(s, 1.3, 1.47, 2.12, 2.34, 36);
+      s.paint(HOLE); for (let i = 0; i < 3; i++) { const a = i * T / 0.75 + T; bend(s, 1.3, 1.36, 0.62, 1.05, a - 0.62, a + 0.62, 5); } s.paint(TRIM).turn([[1.34, 0.5], [1.56, 0.46], [1.62, 0.36], [1.62, 0]], 18); s.paint(HOLE).turn([[1.63, 0.16], [1.63, 0]], 6); s.paint(CORE); for (let i = 0; i < 6; i++) { const a = (i + 0.5) * T / 1.5; s.put(all(q, tr(0, Math.cos(a) * 2.74, Math.sin(a) * 2.74))).rod(1.4, 1.54, 0.13, 8, 0.03); } } s.put();
+  }
   if (name === 'long') { s.paint(CORE).box(0, 0, 0, 2.7, 1.7, 3, 0.25); s.paint(TRIM).box(0, 0, -1.6, 3, 1.9, 0.5, 0.15).box(0, 0, 1.2, 2.9, 1.85, 0.35, 0.1); }
   // sights: their foot at 0, the middle of the window or glass `EYE` above it
-  if (name === 'red') { s.soft = true; s.paint(CORE).box(0, 0, 0.35, 4.2, 1.9, 0.7, 0.15); s.paint(BLACK).box(0, 0, 0.95, 3.4, 1.6, 0.6, 0.12); for (const k of [-1, 1]) s.plate([[-0.3, 0.9], [-0.1, 3.5], [0.7, 3.5], [1.4, 0.9]], 0.26, 0.06, k * 1.12); s.box(0.3, 0, 3.55, 0.8, 2.5, 0.26, 0.06); s.box(0.55, 0, 1, 1.8, 2.44, 0.5, 0.08); s.paint(LASER).box(-1, 0, 1.32, 0.35, 0.3, 0.16, 0.02); }
-  if (name === 'holo') { s.soft = true; s.paint(CORE).box(0, 0, 0.35, 5.4, 2, 0.7, 0.15); s.paint(BLACK).box(-0.9, 0, 0.95, 3.4, 2.3, 0.7, 0.15); for (const k of [-1, 1]) s.plate([[0, 0.6], [0, 3.7], [0.4, 3.95], [2.1, 3.95], [2.5, 3.5], [2.5, 0.6]], 0.34, 0.08, k * 1.5); s.box(1.25, 0, 3.85, 2.2, 3.3, 0.34, 0.08); s.box(1.25, 0, 0.9, 2.4, 3.3, 0.6, 0.1); s.paint([0.1, 0.7, 0.5, 0, 1]).box(-2.4, 0, 1.32, 0.3, 1, 0.1, 0.01); }
+  // the two open sights, after the user's chart (2027-01-01). Red eye: small, an arched hood round a small window, a knob and a battery cap on its right
+  if (name === 'red') {
+    s.soft = true; s.paint(CORE).box(0.2, 0, 0.3, 4.2, 1.9, 0.6, 0.12); s.paint(BLACK).plate([[-1.9, 0.5], [-1.75, 1.15], [-0.7, 1.4], [1.9, 1.4], [2.3, 1], [2.3, 0.5]], 2.3, 0.16); windowed(s, 0.1, 1.9, 1.05, 1.42, 3.22, 0.95, 0.24, 0.3); s.paint(TRIM).plate([[-0.05, 1.3], [-0.05, 2.4], [0.25, 3], [0.25, 1.3]], 0.2, 0.05, 1.28).plate([[-0.05, 1.3], [-0.05, 2.4], [0.25, 3], [0.25, 1.3]], 0.2, 0.05, -1.28);
+    s.put(tr(1, -1.1, 0.95), rz(-T)).paint(CORE).rod(0, 0.55, 0.42, 16, 0.07).paint(TRIM).rod(0.5, 0.62, 0.26, 12, 0.03).put(tr(-0.5, -1.1, 0.9), rz(-T)).paint(CORE).rod(0, 0.3, 0.27, 12, 0.05).put(); s.paint(HOLE).box(-1.1, 0, 1.3, 0.5, 0.5, 0.12, 0.02); s.paint(LASER).box(-1.1, 0, 1.34, 0.18, 0.18, 0.09, 0.01);
+  }
+  // Holo: a long block with a deep square hood round a large window, behind it the battery case with a knob between two screws, two round buttons on its right, a lever clamp on its left
+  if (name === 'holo') {
+    s.soft = true; s.paint(CORE).box(0, 0, 0.3, 5.6, 2, 0.6, 0.12); s.paint(BLACK).plate([[-2.9, 0.45], [-2.9, 1.25], [-2.6, 1.5], [3, 1.5], [3, 0.45]], 3, 0.16); windowed(s, -0.6, 2.7, 1.42, 1.5, 3.9, 0.42, 0.3, 0.3); both(s, 1.6, y => s.paint(BLACK).plate([[-1.5, 1.3], [-0.5, 3.3], [-0.5, 1.3]], 0.28, 0.07, y));
+    s.paint(CORE).put(tr(-2.9, 0, 0.98), rz(T * 2)).rod(-0.05, 0.32, 0.3, 14, 0.06); for (const k of [-1, 1]) s.put(tr(-2.9, k * 1.02, 0.85), rz(T * 2)).paint(TRIM).rod(-0.05, 0.12, 0.2, 10, 0.03).paint(HOLE).rod(0.1, 0.13, 0.08, 6, 0);
+    for (const x of [-1.5, -0.3]) s.put(tr(x, -1.45, 0.98), rz(-T)).paint(TRIM).rod(0, 0.28, 0.42, 16, 0.05).paint(HOLE).rod(0.25, 0.3, 0.24, 12, 0); s.put().paint(CORE).box(1.5, 1.6, 0.55, 1.5, 0.35, 0.55, 0.08).box(1.5, -1.6, 0.55, 1.5, 0.35, 0.55, 0.08);
+  }
+  // what floats in their windows, drawn in light: a point; a ring with four marks and a point
+  if (name === 'point') { s.paint(LASER); s.put(tr(0.9, 0, EYE.red)).rod(-0.02, 0.02, 0.1, 14, 0).put(); }
+  if (name === 'rings') { s.paint(LASER).put(tr(0.9, 0, EYE.holo)).rod(-0.02, 0.02, 0.055, 12, 0); hoop(s, -0.02, 0.02, 0.5, 0.56, 32); for (let i = 0; i < 4; i++) s.put(tr(0.9, 0, EYE.holo), rx(i * T)).box(0, 0, 0.64, 0.03, 0.06, 0.16, 0); s.put(); }
   if (['red', 'holo', 'p2x', 'scope', 'heat'].includes(name)) s.paint(CORE).box(0.2, 0, -0.45, 3.2, 1.5, 1, 0.1);      // (a riser: sinks into the gun where it is not needed)
   const tube = (r, a, b, eye, rings) => { s.soft = true; s.paint(CORE).box((rings[0][0] + rings[1][0]) / 2, 0, 0.2, rings[1][0] - rings[0][0] + 1, 1.5, 0.45, 0.1);      // (rings: [x, radius of the tube there])
     for (const [x, R] of rings) { s.put().paint(CORE).box(x, 0, 0.8, 0.8, 0.8, 1.2, 0.08); s.paint(TRIM).put(tr(0, 0, 2.3)).turn([[x - 0.38, R - 0.04], [x - 0.38, R + 0.12], [x - 0.3, R + 0.2], [x + 0.3, R + 0.2], [x + 0.38, R + 0.12], [x + 0.38, R - 0.04]], 18); for (const k of [-1, 1]) s.box(x, k * (R + 0.2), 0, 0.5, 0.3, 0.5, 0.06); } s.put(); s.paint(BLACK).put(tr(0, 0, 2.3)).turn([[a, 0], [a, eye], [a + 0.3, eye + 0.1], [a + 1.6, eye + 0.1], [a + 2.3, 0.78], [b - 2.6, 0.78], [b - 1.6, r], [b - 0.2, r], [b, r - 0.12], [b, r - 0.3], [b - 0.5, r - 0.34], [b - 0.5, 0]], 18); s.paint(TRIM).put(tr(0.3, 0, 3), rz(0)).rod(-0.5, 0.5, 0.42, 10, 0.06).put(); s.paint([0.06, 0.1, 0.16, 0.9]).put(tr(0, 0, 2.3)).turn([[b - 0.42, r - 0.34], [b - 0.3, 0]], 16); s.put(); };
@@ -342,7 +365,7 @@ export function extra(name) {
 }
 // where they sit on each gun: [x, z] of the laser and of the longer magazine (and how it leans)
 // (sight: where its foot stands, [x, z]; EYE: how high above that its middle is; under: top of a grip)
-export const EYE = { red: 2.35, holo: 2.45, p2x: 2.3, heat: 2.3, scope: 2.3 };
+export const EYE = { red: 2.32, holo: 2.7, p2x: 2.3, heat: 2.3, scope: 2.3 };
 // where a sight stands on a gun: high enough that the gun's own front sight stays under its middle. Returns [x, z of its foot, z of its middle]
 export function mount(w, name) { const own = w === 'rifle' && RIFLES[look], [x, z] = own?.rail || FITS.sight[w], foot = Math.max(z, (own?.front ?? HELD[w].sight) + 0.3 - EYE[name]); return [x, foot, foot + EYE[name]]; }
 // where a grip hangs under the barrel: [x, z of its top]
@@ -351,8 +374,10 @@ export const hang = w => w === 'rifle' && RIFLES[look] ? RIFLES[look].grip_at ||
 // how slim the muzzle pieces are on this gun
 export const slimmer = w => (w === 'rifle' && RIFLES[look]?.thin) || 1;
 // the larger magazine on this gun: its shape (a drum, on the shotgun a longer tube), how large, how far pushed up so that it touches
-export const larger = w => ({ shotgun: ['long', 1, 0], rifle: ['drum', 1, 0], pistol: ['drum', 0.62, 1.15], smg: ['drum', 0.85, 0.75], plasma: ['drum', 0.85, 1.6] })[w] || ['drum', 0.85, 0];
-export const below = (w, what) => (w === 'rifle' && ((what === 'quick' && RIFLES[look]?.loop) || RIFLES[look]?.foot)) || FITS.long[w];
+export const larger = w => ({ shotgun: ['long', 1, 0], rifle: ['drum', 1, 0], pistol: ['drum', 0.6, 0.6], chain: ['drum', 0.72, 0] })[w] || ['drum', 0.88, 0];
+// guns whose own magazine comes off for the drum: where it goes in [x, underside of the gun]; on the Rotary gun on its left side: [x, z, y, rolled over]
+export const SEAT = { rifle: [6.35, 0.1], smg: [4.8, -0.5], plasma: [4.8, -0.5], chain: [0.4, 1.4, 2.7, T] };
+export const below = (w, what) => what === 'long' && SEAT[w] ? [SEAT[w][0], SEAT[w][1], 0] : (w === 'rifle' && ((what === 'quick' && RIFLES[look]?.loop) || RIFLES[look]?.foot)) || FITS.long[w];
 export const FITS = { sight: { pistol: [2, 3.3], shotgun: [3, 3.5], double: [1.5, 3.6], chain: [2, 7.6], plasma: [3, 4.3], smg: [8, 4.6], rifle: [3, 3.8], revolver: [3, 3.7] }, under: { shotgun: [20, 0.1], double: [11, 0.15], plasma: [14, -0.1], smg: [16, 0.4], rifle: [17.4, 0] }, mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4], revolver: [1.7, 1.9] }, laser: { revolver: [8.6, 0.5], pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.35, -5.8, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.4, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };
 
 // the shapes of limbs.js as thin cages on the joints of the robot: hoops round them and staves along them, a hair outside

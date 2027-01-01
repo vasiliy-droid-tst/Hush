@@ -9,6 +9,7 @@ const ASK = [
   ['Extra spread when you keep firing, aimed', f => R.stray({ ...f, aim: 1, heat: 1 }) - R.stray({ ...f, aim: 1 }), '%', false], ['Damage of a hit', f => (W(f).dmg || 0) * R.softer(f), n, true], ['Full force up to', f => (W(f).full || 0) * R.reachOf(f), m, true], ['A shot is heard from', f => R.loudOf(f, f.weapon), m, false],
   ['Your steps, walking, are heard from', f => R.LOUD.walk * R.steps(f), m, false], ['Running, from', f => R.LOUD.run * R.steps(f), m, false], ['Running speed', f => R.pace(f, 'run'), '%', true], ['Running tires you', R.tires, '%', false], ['Damage to arms and legs', f => R.limbs(f, 'armL'), '%', false] ];
 const TOLD = {
+  red: [[1, 'Its red point glows: easy to find in the dark'], [-1, 'The smaller window of the two']], holo: [[1, 'Its ring glows: easy to find in the dark'], [1, 'A large window: you see more round the ring']],
   p2x: [[-1, 'Aimed, you see nothing beside the glass']], heat: [[1, 'Aimed, everybody glows with warmth, even in the dark (not through walls)'], [-1, 'Aimed, you see nothing beside the glass']], scope: [[-1, 'Aimed, you see nothing beside the glass'], [-1, 'The glass flashes: whoever you aim at can see you, even in the dark']],
   laser: [[1, 'A red dot shows where the barrel points'], [-1, 'Everybody sees the dot and the beam, and you are easier to spot in the dark']], silencer: [[1, 'No flash and no coloured trail']],
   goggles: [[1, `You see in the dark (key N), ${R.BATTERY} seconds in all`], [-1, 'Bright rooms blind you while they are on'], [-1, 'They glow a little, and their hum is heard from 4 m']],
@@ -22,4 +23,6 @@ export function effects(f, name, w = f.weapon) {
   for (const [good, text] of TOLD[name] || []) out.push({ good, text }); if (name === 'barrel' && !W(calm).full) out.push({ good: 0, text: 'No longer reach: this gun keeps its full force at any distance anyway' });
   return out.sort((u, v) => v.good - u.good);
 }
+// the gun's own sights, when nothing is fitted there: [[good, text]]
+export const irons = (f, w = f.weapon) => { const r = effects(f, 'red', w).find(e => e.what === 'Up to your eye in'); return R.WEAPONS[w].scope ? [[1, 'This gun has a scope of its own']] : [[1, 'Always there, adds no weight'], [-1, 'No glowing point: hard to find in the dark'], ...(r ? [[-1, `Up to your eye in ${s(r.p)} (with the red eye: ${s(r.q)})`]] : [])]; };
 export const sign = e => e.good > 0 ? '+' : e.good < 0 ? '−' : '·';

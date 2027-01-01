@@ -35,8 +35,8 @@ export const mates = (a, b) => !!a && !!b && a !== b && a.team !== null && a.tea
 // pull: what is left of the kick, held: the same but only aimed; aims: speed of raising; walks: pace while aiming; far: how much further it keeps its force; true: spread left when aimed
 const MOSTLY = ['pistol', 'shotgun', 'double', 'chain', 'plasma', 'smg', 'rifle', 'revolver'], LONG = ['shotgun', 'double', 'smg', 'rifle', 'plasma'];
 export const EXTRAS = {
-  red:      { slot: 'sight', name: 'Red eye sight', on: MOSTLY, zoom: 1 / 1.15, about: 'An open window with a red point: a little nearer (1.15 times), nothing hidden. Close and middle distance.' },
-  holo:     { slot: 'sight', name: 'Holo sight', on: ['shotgun', 'chain', 'plasma', 'smg', 'rifle'], zoom: 1 / 1.3, about: 'A clear window with a ring: 1.3 times nearer, nothing hidden.' },
+  red:      { slot: 'sight', name: 'Red eye sight', on: MOSTLY, zoom: 1 / 1.15, up: 0.8, about: 'A small window with a red point. The quickest sight: at your eye a fifth sooner, a little nearer (1.15 times). Close and middle distance.' },
+  holo:     { slot: 'sight', name: 'Holo sight', on: ['shotgun', 'chain', 'plasma', 'smg', 'rifle'], zoom: 1 / 1.3, up: 0.9, bulk: 1.1, about: 'A large clear window with a ring and a point: 1.3 times nearer, at your eye a tenth sooner. A heavy block: the gun comes up a little slower when you draw it.' },
   p2x:      { slot: 'sight', name: '2x scope', on: ['plasma', 'smg', 'rifle'], zoom: 1 / 2, glass: true, up: 1.15, about: 'Twice as near, for long halls. You see nothing beside the glass, and it takes a little longer to raise.' },
   heat:     { slot: 'sight', name: 'Thermal scope', on: ['plasma', 'smg', 'rifle'], zoom: 1 / 2.1, glass: true, up: 1.25, about: 'Twice as near, and while you aim everybody glows with warmth, however dark it is. Not through walls. N while aiming switches the warmth off and on. Slower to raise.' },
   scope:    { slot: 'sight', name: 'Sniper scope', on: ['plasma', 'rifle'], own: 0.25, glass: true, glint: true, up: 1.5, about: 'Four times nearer. But it is slow to raise, and the glass flashes: whoever you aim at can see it, even in the dark.' },
@@ -82,7 +82,7 @@ export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.
 export const steps = f => f.big ? GIANT.steps : f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
 export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4;       // is its laser to be seen
 export const softer = f => fitted(f, 'silencer') ? 0.85 : 1, tires = f => f.fit.self === 'plating' ? 1.3 : 1, limbs = (f, zone) => zone in f.wounds && f.fit.self === 'plating' ? 0.55 : 1;       // what is left of a hit; how fast running tires; what arms and legs take
-const heavy = (f, k) => (fitted(f, 'silencer', k) ? 1.2 : 1) * (fitted(f, 'long', k) ? 1.2 : 1) * (fitted(f, 'barrel', k) ? 1.12 : 1);
+const heavy = (f, k) => does(f, 'sight', 'bulk', 1, k) * (fitted(f, 'silencer', k) ? 1.2 : 1) * (fitted(f, 'long', k) ? 1.2 : 1) * (fitted(f, 'barrel', k) ? 1.12 : 1);
 // what does not go into the magazine goes back into the pocket
 export function trim(f) { for (const k in f.mag) { const w = WEAPONS[k], over = f.mag[k] - magOf(f, k); if (over > 0 && w.ammo) { f.mag[k] -= over; f[w.ammo] += over; } } return f; }
 // (gun: as it was saved when there was one place on the guns)
