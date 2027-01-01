@@ -342,7 +342,9 @@ export const EYE = { red: 2.35, holo: 2.45, p2x: 2.3, heat: 2.3, scope: 2.3 };
 // where a sight stands on a gun: high enough that the gun's own front sight stays under its middle. Returns [x, z of its foot, z of its middle]
 export function mount(w, name) { const own = w === 'rifle' && RIFLES[look], [x, z] = own?.rail || FITS.sight[w], foot = Math.max(z, (own?.front ?? HELD[w].sight) + 0.3 - EYE[name]); return [x, foot, foot + EYE[name]]; }
 // where a grip hangs under the barrel: [x, z of its top]
-export const hang = w => w === 'rifle' && RIFLES[look] ? [17.2, RIFLES[look].make ? -0.8 : -1.1] : FITS.under[w];
+export const hang = w => w === 'rifle' && RIFLES[look] ? RIFLES[look].grip_at || [17.2, RIFLES[look].make ? -0.8 : -1.1] : FITS.under[w];
+// the larger magazine or the loop under the magazine: [x, z, how it leans]
+export const below = w => (w === 'rifle' && RIFLES[look]?.foot) || FITS.long[w];
 export const FITS = { sight: { pistol: [2, 3.3], shotgun: [3, 3.5], double: [1.5, 3.6], chain: [2, 7.6], plasma: [3, 4.3], smg: [8, 4.6], rifle: [3, 3.8], revolver: [3, 3.7] }, under: { shotgun: [20, 0.1], double: [11, 0.15], plasma: [14, -0.1], smg: [16, 0.4], rifle: [17.4, 0] }, mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4], revolver: [1.7, 1.9] }, laser: { revolver: [8.6, 0.5], pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.35, -5.8, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.4, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };
 
 // the shapes of limbs.js as thin cages on the joints of the robot: hoops round them and staves along them, a hair outside
