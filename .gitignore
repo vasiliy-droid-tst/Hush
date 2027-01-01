@@ -1,6 +1,7 @@
 freedoom/
 __pycache__/
 qwen-journal.md*
+notes/
 data/places.old.json
 designer-key.txt
 data/private

@@ -50,7 +50,7 @@ body.touch #mags{margin:3px 0 2px}@media(max-height:440px){body.touch #ammo{righ
 /* who thinks for the hunters (mind.js) */
 #aboutStyle,#mindSays{color:var(--dim);font-size:14px;margin:4px 0}#aboutStyle{min-height:20px}#mindSays{color:var(--gold)}#mindSays:empty{display:none}#mindRow[hidden]{display:none}
 #memory{font-size:14px;margin:6px 0 12px}#memory ul{margin:4px 0 8px;padding-left:20px;color:var(--dim)}#memory button{padding:6px 11px;font-size:13px}
-#touch #bSight{right:calc(254px + var(--sr));top:calc(64px + var(--st));width:52px;height:52px}#sightRow,#shoveRow,#limbsRow,#keepsRow{margin:14px 0 2px}#sightSays,#shoveSays,#limbsSays,#keepsSays{color:var(--dim);font-size:13px;flex:1;padding-left:10px}
+#touch #bSight{right:calc(254px + var(--sr));top:calc(64px + var(--st));width:52px;height:52px}#sightRow,#shoveRow,#limbsRow,#keepsRow,#guessRow,#notesRow{margin:14px 0 2px}#sightSays,#shoveSays,#limbsSays,#keepsSays,#guessSays,#noteIs{color:var(--dim);font-size:13px;flex:1;padding-left:10px}
 /* a blow to the head: only the middle of the picture stays clear */
 #edge{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none;-webkit-mask-image:radial-gradient(ellipse farthest-corner at center,transparent 28%,#000 58%);mask-image:radial-gradient(ellipse farthest-corner at center,transparent 28%,#000 58%)}
 #touch #bMine{display:none;right:calc(254px + var(--sr));width:58px;height:52px}#touch #bMine{top:calc(124px + var(--st))}
@@ -80,3 +80,7 @@ body.touch #belt>div{pointer-events:auto}
 #done{scrollbar-width:thin;scrollbar-color:#5a4c38 #0b0a09}#done .un{opacity:.55}@media(max-height:780px){#done .list{gap:4px;margin:8px 0}#done .list button{padding:4px 12px;font-size:15px;min-height:0}#done h1{margin:4px 0}}@media(max-height:430px){#done .about{display:none}#done .go{margin-top:10px}#done h1{font-size:24px}#done table{margin:6px 0 10px;font-size:15px}#done td{padding:2px 22px 2px 0}body.done #done{place-items:start center}}
 
 #crew h3{font-size:14px;font-weight:600;margin:10px 0 4px}#crewList>div{display:grid;grid-template-columns:minmax(84px,1fr) 1.5fr 1.5fr;gap:8px;align-items:center;margin:5px 0}#crewList select{min-width:0;width:100%}
+/* what the hunters have learned about you (notepage.js) */
+#notes[hidden],#notePage[hidden],#noteMap[hidden]{display:none}#notes{margin:0 0 14px}#noteMap{display:block;width:100%;max-width:480px;margin:10px auto;background:#14110ea8;border:1px solid #4a3f2f;border-radius:6px}#noteMap[hidden]+#noteKey{display:none}#noteLines{margin:6px 0;padding-left:20px;color:var(--dim);font-size:14px}#noteLines .sure{color:var(--gold)}#noteName{font:inherit;color:var(--ink);background:#1a1612;border:1px solid #5a4c38;border-radius:6px;padding:8px 10px}#noteSays{color:var(--gold);font-size:14px;min-height:20px}
+#learnt{position:fixed;left:50%;bottom:calc(17% + var(--sb));transform:translateX(-50%);width:max-content;max-width:min(620px,92vw);display:none;pointer-events:none;background:#14110ee0;border:1px solid #4a3f2f;border-radius:8px;padding:9px 16px;font-size:14px;z-index:3}body.play #learnt.on{display:block}#learnt p,#learntMenu p{margin:3px 0}#learnt b,#learntMenu b{color:var(--gold);font-weight:600}#learntMenu{font-size:14px;margin:4px 0 10px}#learntMenu:empty{display:none}
+@media(max-height:440px){#learnt{max-width:58vw;padding:5px 11px;font-size:12.5px}}

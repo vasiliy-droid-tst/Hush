@@ -9,7 +9,9 @@ Only this computer may ask the AI, unless --share is given: then every device th
 
 The button "Save all to the game" (Place my weapons) writes data/places.json. Only the game's designer may: at
 this computer (http://localhost:PORT/), or on a device opened once with http://…/#designer=KEY, the KEY being in
-designer-key.txt (made at the first start, never served, not in git). Only plain numbers get through, and the positions before are kept in data/places.old.json."""
+designer-key.txt (made at the first start, never served, not in git).
+
+What the hunters learn about each person (js/habits.js) is kept in notes/NAME.json, for devices on the home network only. Only plain numbers get through, and the positions before are kept in data/places.old.json."""
 import ipaddress
 import argparse
 import hmac
@@ -39,6 +41,7 @@ ONE = threading.Lock()          # one question at a time
 PLACES = os.path.join(ROOT, "data", "places.json")
 SAVE = threading.Lock()
 KEYFILE = os.path.join(ROOT, "designer-key.txt")
+NOTES = os.path.join(ROOT, "notes")
 
 
 def designer_key():
@@ -90,7 +93,7 @@ class H(SimpleHTTPRequestHandler):
         parts = [p for p in urllib.parse.unquote(self.path.split("?")[0].split("#")[0]).split("/") if p]
         if any(p.lower() == "private" for p in parts) and not self.here() and not self.at_home():       # (maps that belong to others: never leave the home network)
             return False
-        return not any(p.startswith(".") or p.lower().startswith(("qwen-journal", "designer-key")) for p in parts)
+        return not any(p.startswith(".") or p.lower() == "notes" or p.lower().startswith(("qwen-journal", "designer-key")) for p in parts)
 
     def may_ask(self):
         return o.share or self.client_address[0] == "127.0.0.1"
@@ -162,6 +165,34 @@ class H(SimpleHTTPRequestHandler):
         except OSError:
             return self.answer(500, {"error": "the positions cannot be written"})
 
+    # the notebook about one person, by name: { name } reads it, with notes it is written, with forget it is taken away
+    def notebook(self, d):
+        name = d.get("name")
+        if not isinstance(name, str) or not 0 < len(name.strip()) <= 14:
+            return self.answer(400, {"error": "not understood"})
+        file = os.path.join(NOTES, urllib.parse.quote(name.strip().lower(), safe="").replace(".", "%2E") + ".json")
+        try:
+            with SAVE:
+                if d.get("forget") is True:
+                    if os.path.exists(file):
+                        os.remove(file)
+                    return self.answer(200, {"ok": True})
+                if isinstance(d.get("notes"), dict):
+                    os.makedirs(NOTES, mode=0o700, exist_ok=True)
+                    if not os.path.exists(file) and len(os.listdir(NOTES)) >= 60:
+                        return self.answer(400, {"error": "too many notebooks"})
+                    with open(file + ".new", "w", encoding="utf-8") as f:
+                        json.dump(d["notes"], f)
+                    os.replace(file + ".new", file)
+                    return self.answer(200, {"ok": True})
+                try:
+                    with open(file, encoding="utf-8") as f:
+                        return self.answer(200, {"ok": True, "notes": json.load(f)})
+                except (FileNotFoundError, ValueError):
+                    return self.answer(200, {"ok": True, "notes": None})
+        except OSError:
+            return self.answer(500, {"error": "the notebook cannot be written"})
+
     def do_GET(self):
         if self.path == "/save/places":
             return self.answer(200, {"ok": True}) if self.designer() else self.answer(403, {"error": "only for the designer"})
@@ -178,13 +209,16 @@ class H(SimpleHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         origin = urllib.parse.urlsplit(self.headers.get("Origin") or "").netloc
         place = self.path == "/save/places"
-        if not (place and self.designer() or self.may_ask() and self.path in ("/ai/v1/chat/completions", "/ai/v1/journal")) or not 0 < n < 60000 or origin != self.headers.get("Host"):
+        notes = self.path == "/save/notes" and (self.here() or self.at_home())
+        if not (notes or place and self.designer() or self.may_ask() and self.path in ("/ai/v1/chat/completions", "/ai/v1/journal")) or not 0 < n < 60000 or origin != self.headers.get("Host"):
             self.close_connection = True
             return self.answer(403, {"error": "not allowed"})
         try:
             d = json.loads(self.rfile.read(n))
             if place:
                 return self.save_places(d)
+            if notes:
+                return self.notebook(d)
             if self.path == "/ai/v1/journal":
                 return self.journal(d["text"]) if isinstance(d.get("text"), str) and len(d["text"]) < 40000 else self.answer(400, {"error": "not understood"})
             d = {k: d[k] for k in ("model", "messages", "temperature", "response_format", "chat_template_kwargs") if k in d} | {"max_tokens": min(600, int(d.get("max_tokens") or 400)), "stream": False}
