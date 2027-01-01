@@ -20,9 +20,11 @@ export const goodLead = v => [0, 1].map(i => Array.isArray(v) && Object.hasOwn(C
 export const goodNet = n => !!n && Array.isArray(n.w) && Array.isArray(n.b) && n.w.length === n.b.length && n.b.at(-1).length === JOBS.length && n.w[0].length === SIZE * n.b[0].length;
 export class Captain {
   // kind: one of CAPTAINS; net: the trained numbers, or null for the plain rules; dice: the numbers Math.random would give (tests)
-  constructor(sim, bots, { kind = 'tactician', net = null, firm = 1, note = null } = {}) { this.sim = sim; this.bots = bots; this.may = JOBS.map(j => CAPTAINS[kind].may.includes(j)); this.kind = kind; this.net = net; this.firm = firm; this.note = note; this.wait = 1 + Math.random(); this.know = new Map(); this.trail = []; this.team = bots[0]?.f.team; for (const b of bots) b.duty = null; }
+  constructor(sim, bots, { kind = 'tactician', net = null, firm = 1, note = null } = {}) { this.sim = sim; this.bots = bots; this.may = JOBS.map(j => CAPTAINS[kind].may.includes(j)); this.kind = kind; this.net = net; this.firm = firm; this.note = note; this.wait = 1 + Math.random(); this.know = new Map(); this.trail = []; this.team = bots[0]?.f.team; for (const b of bots) b.duty = b.deal = null; }
   get up() { return this.bots.filter(b => !b.f.dead); }
-  tick(dt) { if ((this.wait -= dt) > 0) return; this.wait = EVERY; const up = this.up; if (!up.length) return; this.listen(up); for (const b of up) this.give(b, up); }
+  tick(dt) { if ((this.wait -= dt) > 0) return; this.wait = EVERY; const up = this.up; if (!up.length) return; this.listen(up); for (const b of up) if (this.ripe(b)) this.give(b, up); }
+  // a job is given time to be done; a new one only when it is over, or when something has changed: a new report elsewhere, a fight begun or ended, hurt
+  ripe(b) { const S = this.sim, d = b.deal, q = this.near(b.f); if (q && S.t - q.t < 6 && dist(q, b.f) < 1100) b.warned = S.t + 4; if (d && S.t - d.t < 6 && !!b.foe === d.foe && d.hp - b.f.hp < 25 && !!q === !!d.q && (!q || dist(q, d.q) < 320)) return false; b.deal = { t: S.t, foe: !!b.foe, hp: b.f.hp, q: q && { x: q.x, y: q.y } }; return true; }
   // the reports
   listen(up) {
     const S = this.sim; for (const b of up) { const L = b.last; if (!L || S.t - L.t > EVERY + 0.2) continue; const key = L.o || 'somebody', old = this.know.get(key); if (old && old.t >= L.t) continue; this.know.set(key, { x: L.x, y: L.y, z: L.z, t: L.t, vx: L.vx || 0, vy: L.vy || 0, yaw: L.o ? L.o.yaw : null, by: b });
@@ -45,14 +47,14 @@ export class Captain {
     this.order(b, k, up);
   }
   order(b, k, up) {
-    const S = this.sim, f = b.f, job = JOBS[k], q = this.near(f), d = b.duty, same = d?.job === k && S.t - d.t < 9 && (!q || !d.q || dist(q, d.q) < 160); if (same) return; if (!k) { b.duty = null; b.stance = null; return; }
+    const S = this.sim, f = b.f, job = JOBS[k], q = this.near(f), d = b.duty, same = d?.job === k && S.t - d.t < 12 && (!q || !d.q || dist(q, d.q) < 160); if (same) return; if (!k) { b.duty = null; b.stance = null; return; }
     let p = null, how = 'walk', stance = null; const at = (ok, n = 40) => { let best = null, top = -1e9; for (let i = 0; i < n; i++) { const a = S.nav.at(pick(S.nav.places)), v = ok({ x: a[0], y: a[1], z: a[2] }); if (v !== null && v > top) { top = v; best = { x: a[0], y: a[1], z: a[2] }; } } return best; };
-    if (job === 'push') { if (!q) return; p = { x: q.x, y: q.y, z: q.z }; stance = 'close'; }
+    if (job === 'push') { if (!q) return; p = { x: q.x, y: q.y, z: q.z }; how = dist(q, f) > 500 && up.some(m => m !== b && m.foe) ? 'run' : 'walk'; stance = 'close'; }
     else if (job === 'flank') { if (!q) return; const o = up.filter(m => m !== b), a = o.length ? Math.atan2(o.reduce((s, m) => s + m.f.y, 0) / o.length - q.y, o.reduce((s, m) => s + m.f.x, 0) / o.length - q.x) : q.yaw ?? Math.atan2(f.y - q.y, f.x - q.x); how = 'sneak'; p = at(c => { const e = dist(c, q); return e < 90 || e > 520 ? null : -Math.cos(Math.atan2(c.y - q.y, c.x - q.x) - a) - dist(c, f) / 1500; }, 90); }
     else if (job === 'hold') { const far = [150, 320, 600][REACH[f.weapon] ?? 1]; how = 'hide'; stance = 'range'; p = q ? at(c => { const e = dist(c, q), w = dist(c, f); return w > 700 || e < 100 ? null : (S.level.sees({ ...c, z: c.z + 40 }, { x: q.x, y: q.y, z: q.z + 40 }) ? 1 : 0) - Math.abs(e - far) / 500 - w / 700 - S.level.lightAt(c.x, c.y, c.z + 20) / 400; }) : at(c => dist(c, f) > 600 ? null : -S.level.lightAt(c.x, c.y, c.z + 20) / 255 - dist(c, f) / 900); }
     else if (job === 'fallback') { const m = up.filter(m => m !== b).sort((m, n) => dist(m.f, f) - dist(n.f, f))[0]; p = at(c => (q ? Math.min(900, dist(c, q)) / 900 : 0) - dist(c, f) / 1100 - (m ? dist(c, m.f) / 2500 : 0) + (q && !S.level.sees({ ...c, z: c.z + 40 }, { x: q.x, y: q.y, z: q.z + 40 }) ? 0.5 : 0)); }
     else if (job === 'group') { const m = up.filter(m => m !== b).sort((m, n) => dist(m.f, f) - dist(n.f, f))[0]; if (!m) return; p = at(c => dist(c, m.f) > 260 ? null : -dist(c, m.f) / 260, 120) || { x: m.f.x, y: m.f.y, z: m.f.z }; }
     else p = at(c => Math.min(...this.trail.map(t => dist(t, c)), 1500) / 700 - dist(c, f) / 2200, 24);
-    if (!p) return; b.duty = { job: k, t: S.t, q: q && { x: q.x, y: q.y } }; b.assign(job, how, p, stance);
+    if (!p) return; b.duty = { job: k, t: S.t, q: q && { x: q.x, y: q.y } }; b.assign(job, how, p, stance, q && { x: q.x, y: q.y });
   }
 }

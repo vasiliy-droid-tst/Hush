@@ -65,8 +65,9 @@ export class Bot {
     this.go('patrol'); this.last = this.foe ? this.last : null; this.lurk = false; if (o.do === 'stay') { this.lurk = true; this.wait = 9; this.base = this.look; }
   }
   // a job from the captain of its side (captain.js). In a fight it only changes how it fights
-  assign(job, how, p, stance) {
-    this.stance = stance; if (job === 'fallback') { if (this.sim.t > (this.fled ?? -99) + 6) { this.fled = this.sim.t; this.run(p); } return; } if (this.state === 'fight' || S0(this) || this.sim.t < this.flee) return;
+  assign(job, how, p, stance, face) {
+    this.stance = stance; this.face = face || null; if (job === 'fallback') { if (this.sim.t > (this.fled ?? -99) + 6) { this.fled = this.sim.t; this.run(p); } return; } if (this.state === 'fight' || S0(this) || this.sim.t < this.flee) return;
+    if (this.state !== 'patrol' && this.last && this.sim.t - this.last.t < 3) return;       // (still on somebody's heels itself)
     this.go('patrol'); this.lurk = false; this.order = { do: how, x: p.x, y: p.y, z: p.z };
   }
   // away from a fight, back turned, for a few seconds
@@ -81,7 +82,7 @@ export class Bot {
       const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
       if (field && d < 1800) { const mid = S.level.sees(me, S.mark(o, 'body', 0.6)); sees = mid || S.level.sees(me, S.mark(o, 'head', 0.92)); if (sees) this.part = mid ? 0.62 : 0.92; }
       // the small eyes: what the picture has shown fades within a second, nothing else counts
-      if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0)) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
+      if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0)) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' && S.t > (this.warned ?? -1) ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6);
       // with Qwen's eyes: nobody is recognised until Qwen has seen them in the picture (or they stand right there); a movement makes it look at once
       if (this.small && this.eyed) { if (v < 0.3) this.spotted.delete(o); } else if (this.eyed && !this.spotted.has(o)) { if (sees && field && d < 170 && v >= 1) { this.spotted.add(o); this.note(`suddenly the opponent stood right in front of you${o.low > 0.5 ? ', crouched' : o.gait === 'run' ? ', running' : ''}`); } else if (v > 0.99) { v = 0.99; this.stirT = S.t; this.cue = true; } } else if (v < 0.3) this.spotted.delete(o);
@@ -123,7 +124,7 @@ export class Bot {
         const done = this.follow(c, dt); c.crouch = this.state === 'patrol' ? this.creep : far < 260 || this.state === 'search'; c.run = (this.state === 'check' && this.keen >= 2 && far > 900 && f.stamina > 45) || (this.state === 'patrol' && (this.dash || S.t < this.flee) && far > 200 && f.stamina > (S.t < this.flee ? 5 : 45));
         if (done) { this.path = null; if (this.goal?.body && this.state === 'patrol') this.rob = this.goal.body; if (this.state === 'patrol') { this.wait = this.rest || 1 + Math.random() * 4; this.lurk = this.wait > 5 && !this.post; this.base = this.look; if (this.trap && f.mines > 0) { const p = this.trap; lob(this, 'mine', p); this.wait = Math.max(this.wait, 3); this.base = Math.atan2(p.y - f.y, p.x - f.x); } this.trap = null; } else { this.sweep = 1; this.base = this.look; this.wait = 0; this.t = 0; } }
       } else if (this.sweep) { c.crouch = true; this.look = this.base + Math.sin(this.t * 1.1) * 1.7; if (this.t > 5.5) { this.last = null; this.hold = undefined; this.go('patrol'); } }
-      else if (this.state === 'patrol' && this.base !== undefined && !this.path) this.look = this.base + Math.sin(this.t * 0.8) * 0.9;
+      else if (this.state === 'patrol' && this.base !== undefined && !this.path) this.look = this.duty && this.face ? Math.atan2(this.face.y - f.y, this.face.x - f.x) + Math.sin(this.t * 0.8) * 0.4 : this.base + Math.sin(this.t * 0.8) * 0.9;       // (with a job: towards where somebody was reported)
       if (this.lurk && !this.path && this.state === 'patrol') c.crouch = true; if (this.toss && !f.busy) { this.toss = false; c.lure = true; }
       if (this.rob) { if (R.useful(f, this.rob) <= 0 || Math.hypot(this.rob.x - f.x, this.rob.y - f.y) > 70) this.rob = null; else if (f.looting) { c.take = 'all'; this.rob = null; } else { c.use = true; c.fwd = c.side = 0; this.wait = 1; this.path = null; } }
       if (this.eyed && this.led && calm && !f.busy && !this.rob) { const g = this.gunWish; if (g !== 'any' && g !== f.weapon && R.guns(f).includes(g) && R.rounds(f, g) > 0) c.weapon = g; else if (w.mag && !f.mag[f.weapon] && f[w.ammo] > 0) c.reload = true; }
