@@ -71,7 +71,7 @@ export class Notebook {
     for (const { k, v, by } of rounds) {
       const spot = SPOTS.includes(k), was = this.top(k, map), same = was && (spot ? dist(was.v, v) < NEAR * 1.1 : was.v === v), bet = was && was.m >= 2 && was.m / was.n >= 0.4; if (bet) { const B = D.bets[k] ||= []; B.push(same ? 1 : 0); if (B.length > LAST) B.shift(); }
       const l = spot ? ((D.maps[map] ||= {})[k] ||= []) : (D.h[k] ||= []); l.push(v); if (l.length > LAST) l.shift(); const now = this.top(k, map), hit = now.sure && (spot ? dist(now.v, v) < NEAR * 1.1 : now.v === v);
-      const who = STYLES[by]?.name || 'Hunter'; if (hit) out.push({ by: who, rank: was?.sure ? 2 : 3, text: `${say(k, v, true)} That makes ${now.m} of the last ${now.n} times.` }); else if (was?.sure && !same) out.push({ by: who, rank: 2.5, text: `${say(k, v)} I had expected something else: ${short(k, was.v)}.` }); else out.push({ by: who, rank: spot ? 1 : k === 'gun' || k === 'range' ? 0.3 : 0.6, text: `${say(k, v)} I have made a note of it.` });
+      const who = STYLES[by]?.name || 'Contestant'; if (hit) out.push({ by: who, rank: was?.sure ? 2 : 3, text: `${say(k, v, true)} That makes ${now.m} of the last ${now.n} times.` }); else if (was?.sure && !same) out.push({ by: who, rank: 2.5, text: `${say(k, v)} I had expected something else: ${short(k, was.v)}.` }); else out.push({ by: who, rank: spot ? 1 : k === 'gun' || k === 'range' ? 0.3 : 0.6, text: `${say(k, v)} I have made a note of it.` });
     }
     out.sort((a, b) => b.rank - a.rank); const sure = out.filter(o => o.rank >= 2).slice(0, 3); return (sure.length ? sure : out.slice(0, 1)).map(({ by, text }) => ({ by, text }));
   }
