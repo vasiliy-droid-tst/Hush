@@ -102,7 +102,8 @@ export class Bot {
         // short of shots: the fallen have some
         const b = rounds < 6 ? S.fighters.filter(b => b.dead && b.deadT > 1 && R.useful(f, b) > 0).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0] : null;
         this.trap = null; const W = this.way, O = this.order && !this.order.done ? this.order : null; this.lurk = false;
-        if (b && !O) { this.goal = { x: b.x, y: b.y, z: b.z, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y, z: O.z, body: O.body }; } else { const p = S.nav.places; let g; const P = this.post; for (let i = 0; i < (P ? 40 : 6); i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (P ? Math.hypot(g[0] - P.x, g[1] - P.y) < P.far && Math.abs(g[2] - P.z) < 48 && Math.hypot(g[0] - f.x, g[1] - f.y) > 120 : Math.hypot(g[0] - f.x, g[1] - f.y) > 500) break; if (P) g = [P.x, P.y, P.z]; }       // (a guard: about its post, mission.js)
+        if (b && !O) { this.goal = { x: b.x, y: b.y, z: b.z, body: b }; } else if (O) { O.done = true; this.goal = { x: O.x, y: O.y, z: O.z, body: O.body }; } else { const p = S.nav.places; let g; const P = this.post; for (let i = 0; i < (P || W?.roam ? 40 : 6); i++) { g = S.nav.at(p[Math.random() * p.length | 0]); if (P ? Math.hypot(g[0] - P.x, g[1] - P.y) < P.far && Math.abs(g[2] - P.z) < 48 && Math.hypot(g[0] - f.x, g[1] - f.y) > 120 : Math.hypot(g[0] - f.x, g[1] - f.y) > (W?.roam ? 250 : 500) && !(Math.hypot(g[0] - f.x, g[1] - f.y) > W?.roam)) break;       // (roam: one that lies in wait does not wander far)
+          if (P) g = [P.x, P.y, P.z]; }       // (a guard: about its post, mission.js)
           this.goal = { x: g[0], y: g[1], z: g[2] };
           // a mine to spare: to a place from where it can mine a doorway or passage
           if (f.mines > 0 && !this.led && S.t > (this.mineT ?? 0)) { const a = ambush(this); if (a) { this.goal = { x: a.x, y: a.y, z: a.z }; this.trap = a.site; this.mineT = S.t + (W?.hold > 10 ? 6 : 20); } } }
@@ -127,6 +128,8 @@ export class Bot {
       }
     }
     if (this.peek && S.t < this.peek.t && !f.busy) { c.lean = this.peek.way; c.fwd = c.side = 0; this.dir = null; c.run = false; } if (f.busy?.k === 'heal') { c.fwd = c.side = 0; c.crouch = true; }
+    // (the limits of its style: firm, or in the end all would play alike)
+    if (this.way?.firm && !this.led && this.state !== 'fight' && S.t > this.flee) { if (this.way.firm === 'quiet') { c.crouch = true; c.run = false; } else if (f.busy?.k !== 'heal') c.crouch = false; }
     if (this.glance && (this.glance.t -= dt) > 0 && this.state !== 'fight') this.look = this.glance.a;
     // a noise not far away: now and then a grenade instead of a visit
     if (this.state === 'check' && this.goal && S.t - this.heardAt < 2) this.bomb(this.goal, 0.75, 6);
