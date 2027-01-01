@@ -1,6 +1,6 @@
 // How robots stand, walk, hold, reload and fall, and how a weapon's parts move: numbers in, joint matrices out. (No screen needed.)
 import { mul, tr, rx, ry, rz, sc, all, at, sub3, add3, dot3, limb, bend, basis } from './shape.js';
-import { BODY as B, HELD, NEAR, HINGE, DRUM, WHEEL, gun as gunMesh, shapeOf } from './models.js';
+import { BODY as B, HELD, NEAR, HINGE, DRUM, WHEEL, BELT, gun as gunMesh, shapeOf } from './models.js';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => { k = clamp(k); return k * k * (3 - 2 * k); };
 const NONE = sc(0.0001), dirOf = (m, v) => sub3(at(m, ...v), at(m, 0, 0, 0));
 export const STRIDE = { walk: 36, run: 56, crouch: 30 };       // ground covered by one step (sim.js makes the sound of it)
@@ -16,7 +16,7 @@ export function gunJoints(name, G, st) {
   // (what holds the shots drops out, and a fresh one goes in)
   const cell = tip => { if (q < 0) return G; const [x, z] = HELD[name].cell, d = HELD[name].drop || [0, 0, -11], off = q < 0.26 ? ease(q / 0.26) : q < 0.42 ? 9 : 1 - ease((q - 0.42) / 0.26); return off > 1 ? NONE : all(G, tr(x + d[0] * off, d[1] * off, z + d[2] * off), ry(-0.5 * off * tip), tr(-x, 0, -z)); };
   if (name === 'smg' || name === 'rifle' || name === 'sniper') { a = mul(G, tr(-1.7 * (q > 0.78 && q < 0.92 ? Math.sin((q - 0.78) / 0.14 * Math.PI) : s < 0.03 ? s / 0.03 : clamp(1 - (s - 0.03) / 0.05)), 0, 0)); b = cell(1); }
-  if (name === 'plasma') b = cell(0.2); if (name === 'chain') b = cell(0);
+  if (name === 'plasma') b = cell(0.2); if (name === 'chain') b = cell(0.2);
   // the drum turns on by one chamber after each shot; while loading the whole drum comes out to the left
   if (name === 'launcher') b = all(cell(0), tr(0, 0, DRUM[0]), rx((mag + (q < 0 ? 1 - ease((s - 0.18) / 0.26) : 0)) * Math.PI / 3), tr(0, 0, -DRUM[0]));
   // the revolver: the hammer goes back while the cylinder turns on to the next chamber; to load, the cylinder swings out to the left
@@ -24,7 +24,8 @@ export function gunJoints(name, G, st) {
     const o = q < 0 ? 0 : ease((q - 0.1) / 0.12) * (1 - ease((q - 0.8) / 0.08)), w = s > 0.12 && s < 0.42 ? ease((s - 0.12) / 0.26) : 0; a = all(G, tr(1.6, 0, 1.4), ry(s < 0.12 ? 0.12 : 0.12 - 0.5 * w), tr(-1.6, 0, -1.4));
     b = all(G, tr(0, 0, 0.3), rx(-1.5 * o), tr(0, 0, WHEEL[0] - 0.3), rx((mag + (q < 0 ? 1 - ease((s - 0.12) / 0.26) : 0)) * Math.PI / 3), tr(0, 0, -WHEEL[0]));
   }
-  if (name === 'chain') a = all(G, tr(0, 0, 2.6), rx(turn), tr(0, 0, -2.6));
+  // the belt hangs with its pouch and climbs by one cartridge with every shot
+  if (name === 'chain') a = q >= 0 ? b : mag < 1 ? NONE : mul(G, tr(0, 0, -BELT * (1 - clamp(s / 0.07))));
   if (name === 'rocket') a = q >= 0 ? (q < 0.34 ? NONE : mul(G, tr(...fresh(q)))) : mag < 1 ? NONE : s < 0.9 ? mul(G, tr(-6 * (1 - ease((s - 0.4) / 0.5)), 0, 0)) : G;
   if (name === 'saw') { const v = mag > 0 ? (st.cut ? t * 26 : t * 3) % 1.5 : 0; a = mul(G, tr(v, 0, 0)); b = mul(G, tr(-v, 0, 0)); }
   const [mx, mz] = HELD[name].mz || [0, 0], fl = s < 0.055 && name !== 'saw' ? all(G, tr(mx, 0, mz), rx(t * 50), sc(0.8 + (t * 37) % 0.5), tr(-mx, 0, -mz)) : name === 'saw' ? cell(0.3) : NONE; return [G, a, b, fl];
@@ -36,7 +37,7 @@ function hands(name, G, J, st) {
   const h = st.post ? { ...HELD[name], fore: st.post, post: true } : HELD[name], q = st.q ?? -1, right = h.grip ? all(G, tr(...h.grip), rx(-Math.PI / 2), REAR) : h.neck ? all(G, tr(h.neck[1], 0, h.neck[2]), ry(h.neck[0]), tr(-1.25, -0.85, -2)) : mul(G, RIGHT); if (!h.fore) return [right, null]; let f = h.fore, M = G;
   if (name === 'shotgun') M = J[1]; if (name === 'double') M = J[1];
   // while reloading the left hand goes down for more and comes back to where it belongs
-  const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4], smg: [5.6, 0.4, -4.4], rifle: [6.6, 0.4, -4.4], plasma: [4.8, 0.4, -2.4], chain: [0.4, 5, 1.4], saw: [-0.4, 0.4, -4], rocket: [15, 0, 1.2], launcher: [9.6, 3, -3.4], sniper: [8.2, 0.4, -3.6], revolver: [1.6, 2.6, -0.4], ...(st.drum ? { smg: [4.8, 0.4, -4.9], rifle: [6.35, 0.4, -4.9], plasma: [4.8, 0.4, -4.9], chain: [0.4, 6.4, 1.4] } : null) }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
+  const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4], smg: [5.6, 0.4, -4.4], rifle: [6.6, 0.4, -4.4], plasma: [4.8, 0.4, -2.4], chain: [6.4, 1, -4.6], saw: [-0.4, 0.4, -4], rocket: [15, 0, 1.2], launcher: [9.6, 3, -3.4], sniper: [8.2, 0.4, -3.6], revolver: [1.6, 2.6, -0.4], ...(st.drum ? { smg: [4.8, 0.4, -4.9], rifle: [6.35, 0.4, -4.9], plasma: [4.8, 0.4, -4.9], chain: [6.4, 1, -5] } : null) }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
   if (name === 'rocket') { const k = ease((q - 0.18) / 0.14), e = 1 - ease((q - 0.5) / 0.22); port[0] += k * (3.4 + 2.4 * e); port[2] += k * (0.5 + 1.5 * e); }       // (on the shaft in front of the mouth, at last under the head)
   f = mix(f, port, go); f = add3(f, [-6, 1, -10], away);
   const X = h.cup || h.post ? (go > 0.5 ? [[0, -1, 0], [0, 0, -1], [1, 0, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) : h.top ? [[0, -1, 0], [0, 0, 1], [-1, 0, 0]] : [[0, -1, 0], [0, 0, -1], [1, 0, 0]], bar = h.cup ? (go > 0.5 ? 0.4 : 0.2) : h.post && go <= 0.5 ? 0.5 : 0.85;
@@ -73,7 +74,7 @@ export function firstPerson(name, C, v) {
   const to = v.to || [0, 0], gs = h.mz ? GRIP + (h.line ? (1 - GRIP) * u : 0) : 1; if (to[0] || to[1]) C = all(C, rz(to[0] * gs), ry(to[1] * gs));
   const q = v.q ?? -1, shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
   p = [p[0] - k * 0.75 - low * 2, p[1] + v.bx * (1 - 0.85 * u), p[2] + v.bz * (1 - 0.85 * u) - low * 13 + k * 0.12 + shake];
-  const over = sd || 1, ld = q < 0 ? 0 : ease(q / 0.14) * (1 - ease((q - 0.84) / 0.16)); if (ld) p = add3(p, [(h.across || 0) + 6, over * 1.2, (name === 'saw' || name === 'chain' ? 3.4 : 2.6) + (v.tall || 0) * 2], ld); if (name !== 'fist') p = add3(p, [(h.across || 0) + 5, over * -0.5 + v.bx * 0.9, -1.2 + v.bz * 1.2], sp);
+  const over = sd || 1, ld = q < 0 ? 0 : ease(q / 0.14) * (1 - ease((q - 0.84) / 0.16)); if (ld) p = add3(p, [(h.across || 0) + 6, over * 1.2, (name === 'saw' ? 3.4 : 2.6) + (v.tall || 0) * 2], ld); if (name !== 'fist') p = add3(p, [(h.across || 0) + 5, over * -0.5 + v.bx * 0.9, -1.2 + v.bz * 1.2], sp);
   if (name === 'fist') {
     const s = v.s, z = s < 0.12 ? ease(s / 0.12) : clamp(1 - (s - 0.12) / 0.26), R = all(C, tr(p[0] + z * 11, p[1] + z * 4.5, p[2] + z * 5), rz(0.25 + z * 0.2), rx(-0.3 - z * 1.1), ry(-0.35 * (1 - z))), L = all(C, tr(14 - z * 2, 6.5 + v.bx, -8.5 - v.bz - low * 12), rz(-0.3), rx(0.35), ry(-0.35)); return { gun: null, arms: limbs(C, R, L) };
   }
@@ -91,7 +92,7 @@ function limbs(C, R, L, full, near) {
 }
 
 // a whole robot. o: { x, y, z, yaw, pitch, low, phase, go (0..1 how much it walks), way (towards where, seen from the front), run, weapon, ready (0 relaxed .. 1), aim, kick, dead (seconds, or -1), fall (the way it falls), limp: [right, left], ground(x, y) }
-const CARRY = { pistol: [11, -2.6, -2.5], revolver: [11, -2.6, -2.5], shotgun: [6.5, -4.6, -4.5], double: [6.5, -4.6, -4.5], chain: [6, -5.5, -11], rocket: [2.5, -7.4, -0.8], plasma: [7, -4.6, -4], saw: [11, -4, -7], smg: [10, -3.6, -3.2], rifle: [7, -4.6, -4.2], launcher: [3, -4.8, -4.2], sniper: [6.2, -4.6, -4.2] };
+const CARRY = { pistol: [11, -2.6, -2.5], revolver: [11, -2.6, -2.5], shotgun: [6.5, -4.6, -4.5], double: [6.5, -4.6, -4.5], chain: [6.5, -4.8, -4.8], rocket: [2.5, -7.4, -0.8], plasma: [7, -4.6, -4], saw: [11, -4, -7], smg: [10, -3.6, -3.2], rifle: [7, -4.6, -4.2], launcher: [3, -4.8, -4.2], sniper: [6.2, -4.6, -4.2] };
 export function robotPose(o) {
   const w = o.weapon, D = o.dead ?? -1, down = D < 0 ? 0 : ease(D / 0.75), knees = D < 0 ? 0 : ease(D / 0.35), low = Math.max(o.low, 0.45 * knees), go = o.go * (1 - knees), run = o.run * go, face = rz(o.yaw), t = o.t || 0;
   // falling: over the feet, away from the shot, with a small bounce
@@ -106,7 +107,7 @@ export function robotPose(o) {
   if (D >= 0) { const g = ease(D / 0.6); R = all(chest, tr(6 + 3 * g, -13 - 2 * g, 12 - 4 * g), rz(-0.6), ry(1.1 - g)); L = all(chest, tr(4 - 2 * g, 14, 9 + 7 * g), rz(0.8), ry(1.2 - g)); if (w !== 'fist') { const gx = o.x + Math.cos(o.yaw - 1) * 17, gy = o.y + Math.sin(o.yaw - 1) * 17; gun = gunJoints(w, all(tr(gx, gy, lerp(o.z + 26, (o.ground ? o.ground(gx, gy) : o.z) + 1.2, Math.min(1, (D / 0.5) ** 2))), rz(o.yaw - 0.7 - g), rx(1.5 * g)), { ...o, q: -1, s: 9 }); } }
   else if (w === 'fist') { const s = o.s ?? 9, z = s < 0.12 ? ease(s / 0.12) : clamp(1 - (s - 0.12) / 0.26), H = (x, y, zz, r) => all(tr(...add3(add3(add3(mid, out, x), lft, y), [0, 0, 1], zz)), face, ry(p - 0.5), rx(r)); R = H(9 + 8 * z, -4.5 + 2 * z, lerp(-7, 1, ready), -0.4 - z); L = H(10 - 2 * z, 4.5, lerp(-8, 0, ready), 0.4); }
   else {
-    const c = CARRY[w], q = o.q ?? -1, tl = q < 0 ? 0 : Math.sin(clamp(q) * Math.PI), lower = (1 - ready) * (w === 'rocket' ? 0.1 : 0.55), up = o.aim || 0, off = [c[0] - k * 0.6, c[1] * (1 - 0.45 * up), c[2] + up * (w === 'rocket' || w === 'chain' ? 0.5 : 4) - (1 - ready) * 3]; if (o.bulk) { off[0] += 7; off[1] -= 7.5; off[2] -= 3.5; } /* (past the thick chest of the heavy robot) */ const F = all(tr(...mid), face, ry(p)), G = all(F, tr(...off), rz((1 - ready) * 0.5 + (w === 'rocket' ? 0 : run * 0.6)), ry(lower * (1 - 0.6 * run) - k * 0.05 - tl * 0.3), rx(-tl * 0.5), ry((o.swap || 0) * 1.1)); gun = gunJoints(w, G, o); [R, L] = hands(w, G, gun, o); if (!L) L = all(chest, tr(6, 10, 2), ry(1));
+    const c = CARRY[w], q = o.q ?? -1, tl = q < 0 ? 0 : Math.sin(clamp(q) * Math.PI), lower = (1 - ready) * (w === 'rocket' ? 0.1 : 0.55), up = o.aim || 0, off = [c[0] - k * 0.6, c[1] * (1 - 0.45 * up), c[2] + up * (w === 'rocket' ? 0.5 : 4) - (1 - ready) * 3]; if (o.bulk) { off[0] += 7; off[1] -= 7.5; off[2] -= 3.5; } /* (past the thick chest of the heavy robot) */ const F = all(tr(...mid), face, ry(p)), G = all(F, tr(...off), rz((1 - ready) * 0.5 + (w === 'rocket' ? 0 : run * 0.6)), ry(lower * (1 - 0.6 * run) - k * 0.05 - tl * 0.3), rx(-tl * 0.5), ry((o.swap || 0) * 1.1)); gun = gunJoints(w, G, o); [R, L] = hands(w, G, gun, o); if (!L) L = all(chest, tr(6, 10, 2), ry(1));
   }
   const front = add3([0, 0, 0.35], out), arm = (H, i, side) => { const s = at(chest, B.shoulder[0], B.shoulder[1] * side, B.shoulder[2]), wr = at(H, ...WRIST), [e, end] = bend(s, wr, B.arm, B.fore, D < 0 ? add3(add3([0, 0, -1], lft, side * 0.75), out, -0.35) : add3([0, 0, 1], lft, side * 0.9)), d = sub3(end, wr); J[i] = limb(s, e, front); J[i + 1] = limb(e, end, front); J[i + 2] = mul(tr(...d), H); };
   arm(R, 3, -1); arm(L, 6, 1);
