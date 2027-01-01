@@ -1,7 +1,7 @@
 // Playing together. The host's PC runs the whole game (Host); a guest's PC (Guest) sends what is pressed, foresees its own
 // robot's moves so that nothing feels late, and shows the others a tenth of a second behind. Knows nothing of pictures or
 // of how messages travel: `net` needs send(msg) and sendTo(id, msg). Tested in tests/online.js.
-import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js'; import { STYLES, setFor } from './mind.js'; import { member, OWN } from './crew.js'; import { Mission, startsOf, beside, guardsFor, unpack } from './mission.js';
+import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js'; import { STYLES, setFor } from './mind.js'; import { member, OWN } from './crew.js'; import { Captain, NETS, goodLead } from './captain.js'; import { Mission, startsOf, beside, guardsFor, unpack } from './mission.js';
 export const STEP = 1 / 60, SEATS = 8, REST = 7, BEHIND = 0.1; const SEND = 3;      // the host tells everybody 20 times a second
 const GUNS = R.ALL, GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit', 'mine', 'help'], TAKE = [...Object.keys(R.MOST), 'special', 'all', 'fitGun', 'fitSelf', 'sidearm', 'main', ...R.ALL];
 const fitNo = f => R.SLOTS.gun.indexOf(f.fit.gun) + 1 + 8 * (R.SLOTS.self.indexOf(f.fit.self) + 1) + (f.night ? 64 : 0) + (f.sight ? 128 : 0);
@@ -30,7 +30,7 @@ export function resetLevel(level) { for (const s of level.sectors) { s.floor = s
 // somebody who only watches this round
 const idle = () => Object.assign(R.newFighter(0, ''), { dead: true, deadT: 99, late: true });
 export class Host {
-  constructor(level, nav, net, name, set) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.type = this.kind = 'all'; this.size = 3; this.teamWins = [0, 0]; this.queue = []; this.fill = []; this.extras = false; this.special = true; this.shoves = false; this.limbs = true; this.keeps = true; this.style = null; this.crew = null; this.led = false; this.small = false; this.newBot = null; this.round = 0; this.sim = null; this.bots = []; this.map = null; this.land = null; this.onRound = this.onOver = this.onWho = this.onMap = () => {}; this.seat(0, name); this.players.get(0).set = R.goodSet(set); }
+  constructor(level, nav, net, name, set) { this.level = level; this.nav = nav; this.net = net; this.players = new Map(); this.hunters = 2; this.type = this.kind = 'all'; this.size = 3; this.teamWins = [0, 0]; this.queue = []; this.fill = []; this.extras = false; this.special = true; this.shoves = false; this.limbs = true; this.keeps = true; this.style = null; this.crew = null; this.lead = ['', '']; this.captains = []; this.led = false; this.small = false; this.newBot = null; this.round = 0; this.sim = null; this.bots = []; this.map = null; this.land = null; this.onRound = this.onOver = this.onWho = this.onMap = () => {}; this.seat(0, name); this.players.get(0).set = R.goodSet(set); }
   seat(id, name) { const base = String(name || 'Guest').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Guest'; let n = base, k = 2; while ([...this.players.values()].some(p => p.name === n)) n = `${base} ${k++}`; this.players.set(id, { id, name: n, set: R.goodSet(), fit: null, side: null, wins: 0, f: null, q: [], ack: 0, idle: 0 }); }
   who() { return [...this.players.values()].map(p => ({ name: p.name, wins: p.wins, alive: !!p.f && !p.f.dead, team: this.kind === 'team' && p.f ? p.f.team : null })); }
   // the kind of game and the size of the teams count from the next round; another kind starts counting anew
@@ -63,7 +63,7 @@ export class Host {
   roundFor(p) { return { t: 'round', n: this.round, m: this.map, g: this.kind, who: this.sim.fighters.map(f => [f.id, f.name, f.color, f.team]), you: p.f ? p.f.id : 0, q: this.sim.mission?.state(), list: this.who(), sec: this.level.sectors.filter(s => s.floor !== s.floor0 || s.ceil !== s.ceil0).map(s => [s.i, r2(s.floor), r2(s.ceil)]) }; }
   // (land: the map chosen for the next round, already loaded: { id, wad, level, nav })
   start() {
-    if (this.land) { this.map = this.land.id; this.level = this.land.level; this.nav = this.land.nav; this.onMap(this.land); this.land = null; } resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.special = this.special; S.shoves = this.shoves; S.limbs = this.limbs; S.keeps = this.keeps; S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); if (this.level.mission) { this.mission(); return; } let color = 0;
+    if (this.land) { this.map = this.land.id; this.level = this.land.level; this.nav = this.land.nav; this.onMap(this.land); this.land = null; } resetLevel(this.level); this.round++; this.end = 0; this.over = false; this.n = 0; this.ev = []; this.bots = []; this.captains = []; this.known = new Map(); const S = this.sim = new Sim(this.level, this.nav); S.special = this.special; S.shoves = this.shoves; S.limbs = this.limbs; S.keeps = this.keeps; S.past = []; S.on(e => { if (e.t !== 'loaded' && !e.sec) this.ev.push([packE(e), foreseen(e)]); }); if (this.level.mission) { this.mission(); return; } let color = 0;
     // who takes part, in which team, and how many computer players come in
     this.kind = this.type; S.kind = this.kind; const T = this.kind === 'team', all = [...this.players.values()], play = this.kind === 'duel' ? this.line().slice(0, 2) : all, sides = T ? this.sides(play) : null, spots = T ? S.teamStarts() : null, free = SEATS - all.length;
     for (const p of all) { p.f = null; p.q = []; p.ack = 0; p.idle = 0; }
@@ -71,10 +71,12 @@ export class Host {
     for (const p of play) { const t = T ? sides.get(p) : null; p.f = dress(R.equip(S.add(p.name, place(t)), p.set), t); if (this.extras) R.outfit(p.f, p.fit); }
     const bots = T ? this.fill : Array(this.kind === 'duel' ? Math.max(0, 2 - play.length) : Math.min(this.hunters, free)).fill(null);
     const nth = [0, 0]; bots.forEach((t, k) => { const i = k + 1, c = member(this.crew, !T ? k : t === this.foe ? nth[t]++ : OWN + nth[t]++, this.style), led = this.led && i === 1, n = led ? this.kit?.() : null, st = n ? n.style : c.style, f = dress(R.equip(S.add((led || this.small ? (led ? 'Qwen' : 'Small eyes') + (st ? ` the ${STYLES[st].name}` : '') : c.name) + ' ' + i, place(t)), n ? n.kit.set : setFor(st)), t); if (this.extras) R.outfit(f, n ? n.kit.fit : st ? STYLES[st].fit : R.anyFit()); this.bots.push(new Bot(S, f, { ...c.skill, style: st, led, small: this.small && !led })); if (n) this.bots.at(-1).scheme = n.kit.plan; });
+    // the captains: lead[0] for the host's opponents, lead[1] for the host's own side; two computer players at least, or there is nothing to share out
+    if (T) goodLead(this.lead).forEach((kind, i) => { const l = this.bots.filter(b => !b.led && (b.f.team === this.foe) === !i); if (kind && l.length > 1) this.captains.push(new Captain(S, l, { kind, net: NETS[kind] || null })); });
     this.waiting = S.fighters.length < 2; for (const p of this.players.values()) if (p.id) this.net.sendTo(p.id, this.roundFor(p)); this.late = 0; this.onRound(S, this.players.get(0).f || idle(), this.round); this.onWho(this.who());
   }
   tick(c) {
-    const S = this.sim; if (!S) return; const cmds = new Map(); for (const b of this.bots) if (!b.f.dead) cmds.set(b.f, b.think(STEP));
+    const S = this.sim; if (!S) return; const cmds = new Map(); for (const c of this.captains) c.tick(STEP); for (const b of this.bots) if (!b.f.dead) cmds.set(b.f, b.think(STEP));
     for (const p of this.players.values()) {
       if (!p.f) continue; if (!p.id) { cmds.set(p.f, c); continue; }
       // one step for each command that came; a guest who falls silent stands still, one who lags catches up

@@ -34,6 +34,7 @@ export class Bot {
     const keen = e.loud >= 1500 || ['pain', 'die', 'breath'].includes(e.kind) ? 2 : near > 0.25 ? 1 : 0.5;
     if (this.state === 'check' && this.keen > keen && this.sim.t - this.heardAt < 4) return;
     if (h.d < 260) this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.2 };
+    if (this.duty && h.d > 300 && Math.random() > 0.2) return;       // (busy with a job: only what is close matters)
     // (not every kind of hunter runs after every noise; one with orders follows them unless it is close)
     if (this.way && Math.random() > (this.order ? (h.d < 350 ? 0.7 : 0.15) : this.way.chase)) return;
     this.check(e.x + rnd() * err, e.y + rnd() * err, keen, e.z);
@@ -62,6 +63,11 @@ export class Bot {
     if (o.do === 'stay' && Math.hypot(p.x - this.f.x, p.y - this.f.y) > 130) o = { ...o, do: 'hide' };       // (to stay at a place it has not reached yet: it goes there first)
     if (o.do === 'lure' && this.f.lures > 0) this.toss = true; const same = this.order && this.order.do === o.do && Math.hypot(this.order.x - p.x, this.order.y - p.y) < 80 && (this.path || this.lurk); this.order = { do: o.do, x: p.x, y: p.y, body: p.body }; if (same) return;
     this.go('patrol'); this.last = this.foe ? this.last : null; this.lurk = false; if (o.do === 'stay') { this.lurk = true; this.wait = 9; this.base = this.look; }
+  }
+  // a job from the captain of its side (captain.js). In a fight it only changes how it fights
+  assign(job, how, p, stance) {
+    this.stance = stance; if (job === 'fallback') { if (this.sim.t > (this.fled ?? -99) + 6) { this.fled = this.sim.t; this.run(p); } return; } if (this.state === 'fight' || S0(this) || this.sim.t < this.flee) return;
+    this.go('patrol'); this.lurk = false; this.order = { do: how, x: p.x, y: p.y, z: p.z };
   }
   // away from a fight, back turned, for a few seconds
   run(p) { this.flee = this.sim.t + 3.5; this.order = { do: 'run', x: p.x, y: p.y, z: p.z }; this.foe = null; this.go('patrol'); }

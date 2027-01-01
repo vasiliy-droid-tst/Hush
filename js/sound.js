@@ -54,6 +54,7 @@ export class Sound {
     // (in step with the hands: a hurt arm takes longer)
     if (e.kind === 'reload') { const T = e.by?.busy?.all || 1.8; if (e.by?.weapon === 'double') { this.arm('tipopen', o); this.arm('shell', o, 1, T * 0.4); this.arm('shell', o, 1.06, T * 0.52); this.arm('tipshut', o, 1, T * 0.81); } else if (e.by?.busy?.each) this.arm('shell', o, 1, T * 0.35); else { this.arm('cellout', o, 1, 0.05); this.arm('cellin', o, 1, T * 0.6); this.arm('charge', o, 1, T * 0.74); } }
     if (e.kind === 'heal' || e.kind === 'search') for (let i = 0; i < 6; i++) this.hiss(o, 0.16, 1500 + Math.random() * 1200, 0.35, { type: 'bandpass', q: 0.8, decay: 1.5, soft: 0.3, delay: i * (e.kind === 'heal' ? 0.5 : 0.45) + Math.random() * 0.1 });
+    if (e.kind === 'radio') { this.tone(o, 1180, 1120, 0.05, 0.1, { type: 'square' }); for (const d of [0.07, 0.17, 0.3]) this.hiss(o, 0.09, 1500 + Math.random() * 700, 0.5, { type: 'bandpass', q: 3, decay: 1.5, delay: d }); this.tone(o, 870, 850, 0.05, 0.08, { type: 'square', delay: 0.42 }); }       // (a captain's robots report)
     if (e.kind === 'launch') { this.tone(o, 210, 70, 0.16, 0.5, { type: 'triangle' }); this.hiss(o, 0.14, 900, 0.7, { decay: 4 }); }
     if (e.kind === 'lure') for (let i = 0; i < 4; i++) this.hiss(o, 0.05, 2600 + Math.random() * 900, 0.9, { type: 'bandpass', q: 5, decay: 4, delay: i * 0.09 });
   }

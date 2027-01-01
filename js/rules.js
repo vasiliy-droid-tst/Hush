@@ -99,7 +99,7 @@ export const WOUND = 14;                  // this much in one arm or leg and it 
 export const DAZE = 5;                    // seconds after a blow to the head during which the edges of the picture are blurred
 export const SLOWARM = 1.5, LIMP = [1, 0.72, 0.55];
 // how far a sound carries along corridors
-export const LOUD = { walk: 300, run: 1250, crouch: 0, limp: 1.6, door: 650, doorQuiet: 130, lift: 700, reload: 340, swap: 140, search: 230, heal: 280, breath: 480, lure: 1500, land: 420, pain: 600, die: 900, dry: 160, boom: 4200, spin: 480, splash: 500, tele: 1200 };
+export const LOUD = { walk: 300, run: 1250, crouch: 0, limp: 1.6, door: 650, doorQuiet: 130, lift: 700, reload: 340, swap: 140, search: 230, heal: 280, breath: 480, lure: 1500, land: 420, pain: 600, die: 900, dry: 160, boom: 4200, spin: 480, splash: 500, tele: 1200, radio: 230 };
 export const BELL = { after: 240, every: 15 };      // nobody found the other for so long: the bell gives both away
 
 export const newFighter = (id, name) => ({
