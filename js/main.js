@@ -76,6 +76,7 @@ const thought = b => b?.led && b.thought ? `Qwen the ${STYLES[b.style].name} tho
 let extras = localStorage.getItem('hush.extras') === '1', fit = R.goodFit(JSON.parse(localStorage.getItem('hush.fit') || 'null')); if (!localStorage.getItem('hush.fit')) fit = { gun: 'silencer', self: 'goggles' };
 let limbs = localStorage.getItem('hush.limbs') !== '0';       // (shots hit the limbs where they are seen)
 let keeps = localStorage.getItem('hush.keeps') !== '0';       // (found weapons are kept beside your own)
+let guess = localStorage.getItem('hush.guess') !== '0';       // (the computer's hunters guess where the others are: guess.js)
 let shoves = localStorage.getItem('hush.shove') !== '0';       // (heavy hits push)
 let special = localStorage.getItem('hush.sight') !== '0'; const specialOn = () => host ? host.special : guest ? guest.special !== false : special;
 // the kind of game (rules.js TYPES), how many computer players, how large the teams, which team you want
@@ -136,7 +137,7 @@ let crew = (() => { try { return goodCrew(JSON.parse(localStorage.getItem('hush.
 // who shares out the jobs among the computer players of a team (captain.js): [opponents, own side], '' = nobody
 let lead = (() => { try { return goodLead(JSON.parse(localStorage.getItem('hush.lead'))); } catch { return goodLead(null); } })();
 function chooseCrew() {
-  const hide = !!guest || !!mapOf(host?.land?.id || mapId).mission; $('crew').hidden = $('skillRow').hidden = $('aboutSkill').hidden = hide; $('leads').hidden = hide || (host ? host.type : kind) !== 'team'; if (hide) return; const type = host ? host.type : kind, keep = () => { localStorage.setItem('hush.crew', JSON.stringify(crew)); if (host) host.crew = crew; chooseCrew(); };
+  const hide = !!guest || !!mapOf(host?.land?.id || mapId).mission; $('crew').hidden = $('guessRow').hidden = $('aboutGuess').hidden = $('skillRow').hidden = $('aboutSkill').hidden = hide; $('leads').hidden = hide || (host ? host.type : kind) !== 'team'; if (hide) return; { const b = $('oGuess'); b.checked = guess; $('guessSays').textContent = guess ? 'on' : 'off'; b.onchange = () => { guess = b.checked; localStorage.setItem('hush.guess', guess ? '1' : '0'); if (host) { host.guess = guess; if (host.sim) host.sim.guess = guess; } else if (sim) sim.guess = guess; chooseCrew(); }; } const type = host ? host.type : kind, keep = () => { localStorage.setItem('hush.crew', JSON.stringify(crew)); if (host) host.crew = crew; chooseCrew(); };
   const fill = (el, list, v, set, label) => { el.innerHTML = ''; for (const [k, n] of list) el.append(new Option(n, k)); el.value = v; if (label) el.setAttribute('aria-label', label); el.onchange = () => { set(el.value); keep(); }; }, skills = Object.entries(LEVELS).map(([k, l]) => [k, l.name]), like = 'Like all';
   fill($('oSkill'), [['', type === 'duel' && !(host && net) ? 'As before: each a little better' : 'As before'], ...skills], crew.skill, v => { crew.skill = v; }); $('aboutSkill').textContent = crew.skill ? `${LEVELS[crew.skill].name}: ${LEVELS[crew.skill].about}.` : '';
   for (const i of [0, 1]) fill($('oLead' + i), [['', 'Nobody: each for itself'], ...Object.entries(CAPTAINS).map(([k, c]) => [k, c.name])], lead[i], v => { lead[i] = v; localStorage.setItem('hush.lead', JSON.stringify(lead)); if (host) host.lead = lead; });
@@ -163,7 +164,7 @@ function choose() {
 
 function begin() {
   resetLevel(level);
-  sim = new Sim(level, nav); sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; sim.on(event); if (inMission()) { me = sim.add('You', startOf(level)); fresh(); mission = new Mission(sim, me, mapOf(mapId).guards); bots = mission.bots; chart = new Chart(level, mission.items); return; } const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); fresh(); hunter();
+  sim = new Sim(level, nav); sim.guess = guess; sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; sim.on(event); if (inMission()) { me = sim.add('You', startOf(level)); fresh(); mission = new Mission(sim, me, mapOf(mapId).guards); bots = mission.bots; chart = new Chart(level, mission.items); return; } const S = nav.starts(); me = sim.add('You', S[Math.random() * S.length | 0]); fresh(); hunter();
 }
 // one player against guards on a level of its own rules (mission.js)
 let mission = null, chart = null; const inMission = () => !!mapOf(mapId).mission;
@@ -181,7 +182,7 @@ function fullscreen() {
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) navigator.keyboard?.unlock?.(); });
 function go() {
   if (!online() && kind !== 'duel' && !inMission()) { host = newHost({ send() {}, sendTo() {} }, 'You'); sim = null; tellPick(); }
-  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; if (!armed) { armed = true; if (mission) say(task()); else { for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); } if (!(mission && unpack(me, brought()))) { R.equip(me, choice); if (extras) R.outfit(me, fit); } } }
+  if (host && !host.sim) host.start(); if (guest && !guest.ready) return; if (!online()) { if (over) begin(); sim.special = special; sim.guess = guess; sim.shoves = shoves; sim.limbs = limbs; sim.keeps = keeps; if (!armed) { armed = true; if (mission) say(task()); else { for (const b of bots) sim.fighters.splice(sim.fighters.indexOf(b.f), 1); bots = []; hunter(); } if (!(mission && unpack(me, brought()))) { R.equip(me, choice); if (extras) R.outfit(me, fit); } } }
   sound.start(); play = true; document.body.classList.add('play'); input.reset(); if (!isTouch()) { $('c').requestPointerLock?.(); fullscreen(); } else document.documentElement.requestFullscreen?.()?.catch?.(() => {}); }
 function pause(text) { play = false; document.body.classList.remove('play'); $('sub').textContent = text || 'Paused.'; $('go').textContent = over && !online() ? (mission ? 'Try again' : 'Hunt again') : 'Go on'; if (online() && !alone() && !text) $('sub').textContent = 'The game goes on without you: stay hidden.'; document.exitPointerLock?.(); best(); choose(); }
 
@@ -201,7 +202,7 @@ function showTags(dt) {
   for (const [o, el] of tags) { if (mission) { const t = o.down ? `${o.name}: down!` : o.name; if (el.textContent !== t) { el.textContent = t; el.style.color = o.down ? '#ff8a6a' : ''; } } const dx = o.x - me.x, dy = o.y - me.y, a = Math.atan2(dy, dx), front = Math.cos(a - input.eyeYaw) > 0.35; el.style.display = front ? '' : 'none'; if (!front) continue; let [x, y] = view.spot(a, Math.atan2(eyeOf(me) - o.z - (o.down ? 14 : tallOf(o)) - 9, Math.hypot(dx, dy))); if (mission) y = Math.max(70 - innerHeight / 2, Math.min(innerHeight / 2 - 90, y)); el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
 }
 // a game with rounds: in a room, or alone against computer players
-function newHost(net, name) { const h = new Host(level, nav, net, name, choice); Object.assign(h, { hunters: foes, crew, lead, type: kind, size, extras, special, shoves, limbs, keeps, map: mapId, onMap: land, onWho: whole, onRound: round, onOver: ended, kit: () => mind.take(STYLES[style] ? style : null) }); host = h; if (net) net.most = () => mapOf(h.land?.id || mapId).mission ? 4 : 8; minds.tell(); return h; }
+function newHost(net, name) { const h = new Host(level, nav, net, name, choice); Object.assign(h, { hunters: foes, crew, lead, type: kind, size, extras, special, guess, shoves, limbs, keeps, map: mapId, onMap: land, onWho: whole, onRound: round, onOver: ended, kit: () => mind.take(STYLES[style] ? style : null) }); host = h; if (net) net.most = () => mapOf(h.land?.id || mapId).mission ? 4 : 8; minds.tell(); return h; }
 // away from the rounds against the computer: back to the menu's picture
 function drop() { host = null; level.on = null; begin(); $('go').textContent = 'Start the hunt'; }
 const whole = l => { people = l; $('people').textContent = l.map(p => p.name + (p.wins ? ` (${p.wins} won)` : '')).join(', '); };
