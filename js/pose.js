@@ -31,7 +31,7 @@ export function gunJoints(name, G, st) {
 // hands on the weapon. Returns [right hand, left hand] in the world; q as above
 const RIGHT = all(ry(0.28), tr(-1.25, -0.85, -1.5)), REAR = tr(-1.25, -0.85, 0);
 function hands(name, G, J, st) {
-  const h = HELD[name], q = st.q ?? -1, right = h.grip ? all(G, tr(...h.grip), rx(-Math.PI / 2), REAR) : h.neck ? all(G, tr(h.neck[1], 0, h.neck[2]), ry(h.neck[0]), tr(-1.25, -0.85, -2)) : mul(G, RIGHT); if (!h.fore) return [right, null]; let f = h.fore, M = G;
+  const h = st.post ? { ...HELD[name], fore: st.post, post: true } : HELD[name], q = st.q ?? -1, right = h.grip ? all(G, tr(...h.grip), rx(-Math.PI / 2), REAR) : h.neck ? all(G, tr(h.neck[1], 0, h.neck[2]), ry(h.neck[0]), tr(-1.25, -0.85, -2)) : mul(G, RIGHT); if (!h.fore) return [right, null]; let f = h.fore, M = G;
   if (name === 'shotgun') M = J[1]; if (name === 'double') M = J[1];
   // while reloading the left hand goes down for more and comes back to where it belongs
   const go = q < 0 ? 0 : name === 'shotgun' ? Math.sin(clamp(q) * Math.PI) : ease(q / 0.18) * (1 - ease((q - 0.72) / 0.14)), port = { pistol: [0.3, 0.6, -5.5], shotgun: [3.6, 0, -0.9], double: [1.4, 0.4, 1.4], smg: [5.6, 0.4, -4.4], rifle: [6.6, 0.4, -4.4], plasma: [4.8, 0.4, -2.4], chain: [0.4, 5, 1.4], saw: [-0.4, 0.4, -4], rocket: [15, 0, 1.2], launcher: [9.6, 3, -3.4], sniper: [8.2, 0.4, -3.6], revolver: [1.6, 2.6, -0.4], ...(st.drum ? { smg: [4.8, 0.4, -4.9], rifle: [6.35, 0.4, -4.9], plasma: [4.8, 0.4, -4.9], chain: [0.4, 6.4, 1.4] } : null) }[name] || f, away = name === 'shotgun' ? 0 : Math.sin(clamp((q - 0.18) / 0.34) * Math.PI);
@@ -43,8 +43,8 @@ function hands(name, G, J, st) {
 // how the left thumb lies along the side of this weapon, in the hand's own measures: { t: three points, up: away from the gun }. The hand comes from
 // behind at a slant, so an ordinary thumb would point past the gun into the air. null: the hand holds it another way
 const held = new Map(), I4 = tr(0, 0, 0), back = (m, p) => { const d = [p[0] - m[12], p[1] - m[13], p[2] - m[14]]; return [0, 4, 8].map(c => d[0] * m[c] + d[1] * m[c + 1] + d[2] * m[c + 2]); };
-export function grasp(name) {
-  if (held.has(shapeOf(name))) return held.get(shapeOf(name)); const h = HELD[name]; let out = h?.post ? { t: [[-0.75, 0.1, 1.5], [-0.75, -1.35, 1.95], [0.75, -2.2, 1.95]] } : null;       // (an upright grip: the thumb closes round it)
+export function grasp(name, post) {
+  const key = shapeOf(name) + (post ? '+' : ''); if (held.has(key)) return held.get(key); const h = post ? { ...HELD[name], post } : HELD[name]; let out = h?.post ? { t: [[-0.75, 0.1, 1.5], [-0.75, -1.35, 1.95], [0.75, -2.2, 1.95]] } : null;       // (an upright grip: the thumb closes round it)
   if (h?.fore && !h.cup && !h.top && !h.post) {
     const H = hands(name, I4, [I4, I4, I4, I4], { q: -1, full: true })[1], V = gunMesh(name), a = at(H, -0.5, 0.05, 1.3);
     // how far the gun reaches to the left at x, z (-9: there is nothing)
@@ -53,7 +53,7 @@ export function grasp(name) {
     let b = null, c = null; for (const [k, up] of [[1, 0], [0.75, 0.5], [0.5, 0.9], [0.3, 1.2], [0.6, 2], [0.3, 2.6]]) { b = rest(a[0] + 1.5 * k, a[2] + 0.95 + up * 0.5, 0.62); c = b && rest(b[0] + 1.75 * k, b[2] + 0.1 + up, 0.5); if (c) break; }       // (a short gun: the thumb goes up more steeply)
     if (c) out = { t: [a, b, c].map(p => back(H, p)), up: back(H, [H[12], H[13] + 1, H[14]]), at: [a, b, c] };
   }
-  held.set(shapeOf(name), out); return out;
+  held.set(key, out); return out;
 }
 const WRIST = [-1.6, 0, 0];
 
@@ -77,7 +77,7 @@ export function firstPerson(name, C, v) {
   if (near && ld) p = add3(p, near.load || [1, 0, -1.4], ld);
   // (as the player has placed it by hand: place.js)
   const o = v.own || [0, 0, 0, 0, 0, 0], z = v.load || [0, 0, 0, 0, 0, 0], [a, b, c, d, e, f] = o.map((n, i) => (i < 3 ? n : n * (1 - ld)) + z[i] * ld); p = add3(p, [a, b * over, c]);
-  const G = all(C, tr(...p), ry(-to[1] * gs), rz(to[0] * (1 - gs)), ry(to[1]), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0) * (1 - u) - k * 0.035 + low * 0.75), rx(near ? near.roll * over * (1 - u) * (1 - ld) : 0)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); const A = limbs(C, r, l, v.full, near), rest = l && (v.q ?? -1) < 0; if (grasp(name)) A.push(rest ? l : NONE, rest ? NONE : l); return { gun: J, arms: A };
+  const G = all(C, tr(...p), ry(-to[1] * gs), rz(to[0] * (1 - gs)), ry(to[1]), rz(d * over), ry(-e), rx(f * over), rz(((h.turn || 0) * (1 - u)) * (sd ? m : 0) + over * sp * (1.12 - (h.turn || 0)) + over * ld * (0.95 - (h.turn || 0))), ry(sp * -0.1 - ld * 0.22), rx(over * (sp * -0.3 + ld * 0.22)), ry(-(h.tip || 0) * (1 - u) - k * 0.035 + low * 0.75), rx(near ? near.roll * over * (1 - u) * (1 - ld) : 0)), J = gunJoints(name, G, v), [r, l] = hands(name, G, J, v); const A = limbs(C, r, l, v.full, near), rest = l && (v.q ?? -1) < 0; if (grasp(name, v.post)) A.push(rest ? l : NONE, rest ? NONE : l); return { gun: J, arms: A };
 }
 // forearms go steeply down, close under the weapon; the upper arms run from the elbows to shoulders below and behind the eye,
 // so that an arm always leaves the picture and never just ends (joints: forearm, hand, forearm, hand, two upper arms)

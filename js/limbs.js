@@ -1,7 +1,7 @@
 // Where a robot can be hit: rounded shapes on the same joints that carry its picture, so that head, body, arms and legs are hit where they are seen. (No screen needed.)
 // stride(): how its walk and its arms swing on; stand(): its joints this moment, for the picture (main.js) and for the shots (sim.js) alike
 import { robotPose } from './pose.js';
-import { WOUND } from './rules.js';
+import { WOUND, fitted } from './rules.js'; import { post } from './models.js';
 import { TALL, LOW } from './level.js';
 export const mood = () => ({ go: 0, run: 0, way: 0, ready: 0, s: 9, turn: 0, kick: 0, cut: 9 });
 export function stride(m, f, dt, calm) {
@@ -9,7 +9,7 @@ export function stride(m, f, dt, calm) {
   m.s += dt; m.turn += (f.spin || 0) * 24 * dt; m.kick = Math.max(0, m.kick - dt * 6); const alert = f.gait !== 'run' && (f.aim > 0.1 || m.s < 2.5 || f.cool > 0 || !calm); m.ready += ((alert ? 1 : 0) - m.ready) * Math.min(1, dt * 6); return m;
 }
 export function stand(f, m, level, t) {
-  const b = f.busy, p = robotPose({ x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.dead ? 0 : f.pitch, low: f.low, phase: f.phase, bulk: !!f.big, go: m.go, run: m.run, way: m.way, weapon: f.weapon, ready: m.ready, aim: f.aim, kick: m.kick, hurt: f.pain > 0 ? f.pain * 4 : 0, s: m.s, turn: m.turn, cut: m.s < 0.15, drum: f.fit?.mag === 'long', q: b?.k === 'reload' ? 1 - b.t / b.all : -1, mag: f.mag[f.weapon] ?? 1, t, swap: b?.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : 0, dead: f.dead ? f.deadT : -1, fall: (f.hitFrom ?? f.yaw) + Math.PI, limp: [f.wounds.legR >= WOUND, f.wounds.legL >= WOUND], ground: (x, y) => level.under(x, y, f.z) });
+  const b = f.busy, p = robotPose({ x: f.x, y: f.y, z: f.z, yaw: f.yaw, pitch: f.dead ? 0 : f.pitch, low: f.low, phase: f.phase, bulk: !!f.big, go: m.go, run: m.run, way: m.way, weapon: f.weapon, ready: m.ready, aim: f.aim, kick: m.kick, hurt: f.pain > 0 ? f.pain * 4 : 0, s: m.s, turn: m.turn, cut: m.s < 0.15, drum: f.fit?.mag === 'long', post: f.fit?.under && fitted(f, f.fit.under) ? post(f.weapon, f.fit.under) : null, q: b?.k === 'reload' ? 1 - b.t / b.all : -1, mag: f.mag[f.weapon] ?? 1, t, swap: b?.k === 'swap' ? 1 - Math.abs(1 - 2 * b.t / b.all) : 0, dead: f.dead ? f.deadT : -1, fall: (f.hitFrom ?? f.yaw) + Math.PI, limp: [f.wounds.legR >= WOUND, f.wounds.legL >= WOUND], ground: (x, y) => level.under(x, y, f.z) });
   if (f.lean > 0.02 && !f.dead) { const h = 0.8 * (TALL + (LOW - TALL) * f.low), sx = (f.lx || 0) * f.lean / h, sy = (f.ly || 0) * f.lean / h; for (const l of [p.body, p.gun || []]) for (const j of l) for (let i = 0; i < 16; i += 4) { const z = j[i + 2] - (i === 12 ? f.z : 0); j[i] += sx * z; j[i + 1] += sy * z; } }       // (leaning out: tilted from the feet, as sim.js says with `bent`)
   // a larger one (`big`: how many times as large): everything grows from its feet
   if (f.big) for (const j of new Set([...p.body, ...(p.gun || [])])) { for (let i = 0; i < 12; i++) if (i % 4 < 3) j[i] *= f.big; j[12] = f.x + (j[12] - f.x) * f.big; j[13] = f.y + (j[13] - f.y) * f.big; j[14] = f.z + (j[14] - f.z) * f.big; }
