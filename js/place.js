@@ -3,15 +3,17 @@
 // picture changes: shots go to the cross as ever. (The first half needs no screen: tests/place.js.)
 // saim: aiming with a sight fitted. The game itself puts the middle of that sight on the cross (line in pose.js), here and while playing, so it needs numbers of its own (the user, 2027-01-01: set by
 // hand it was off in the game, because the two were added up). As long as nothing was set for it, only how near the weapon is comes from `aim`.
+// iaim: the same for a weapon whose own sights the game puts on the cross (HELD.line: the assault rifle).
 // Held close, a weapon has places of its own (NEAR + the moment), so the two ways of holding never disturb each other.
-export const NEAR = 'n', MOMENTS = ['walk', 'aim', 'run', 'reload', 'nwalk', 'naim', 'nrun', 'nreload', 'saim', 'nsaim'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
+export const NEAR = 'n', MOMENTS = ['walk', 'aim', 'run', 'reload', 'nwalk', 'naim', 'nrun', 'nreload', 'saim', 'nsaim', 'iaim', 'niaim'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
 const fit = a => LIMIT.map(([lo, hi], i) => { const v = Math.max(lo, Math.min(hi, +a?.[i])); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0; });
 // whatever was saved or pasted, made safe; null = nothing to use
-export function clean(o, names) { if (!o || typeof o !== 'object') return null; const out = {}; for (const n of names) for (const m of MOMENTS) if (Array.isArray(o[n]?.[m])) { const v = fit(o[n][m]); if (v.some(x => x) || m.endsWith('saim')) (out[n] ??= {})[m] = v; } return out; }
-export const aimed = (w, n, sight) => sight ? w?.[n + 'saim'] || [w?.[n + 'aim']?.[0] || 0, 0, 0, 0, 0, 0] : w?.[n + 'aim'] || NONE6;
+export function clean(o, names) { if (!o || typeof o !== 'object') return null; const out = {}; for (const n of names) for (const m of MOMENTS) if (Array.isArray(o[n]?.[m])) { const v = fit(o[n][m]); if (v.some(x => x) || /[si]aim$/.test(m)) (out[n] ??= {})[m] = v; } return out; }
+// by: 's' a fitted sight, 'i' its own sights, '' = nothing is lined up by the game
+export const aimed = (w, n, by) => by ? w?.[n + by + 'aim'] || [w?.[n + 'aim']?.[0] || 0, 0, 0, 0, 0, 0] : w?.[n + 'aim'] || NONE6;
 // what counts right now: u = how far it is aimed, s = how far it is lowered for running
 // walking and aiming, a barrel points at the cross by itself; turning and tipping come on top of that (the user, 2026-12-31). Shots go to the cross all the same
-export function blend(all, name, u, s, near, sight) { const w = all[name]; if (!w) return NONE6; const n = near ? NEAR : '', a = w[n + 'walk'] || NONE6, b = aimed(w, n, sight), c = w[n + 'run'] || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
+export function blend(all, name, u, s, near, by) { const w = all[name]; if (!w) return NONE6; const n = near ? NEAR : '', a = w[n + 'walk'] || NONE6, b = aimed(w, n, by), c = w[n + 'run'] || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
 // positions saved before that may hold turns that never showed: without them, so that nothing moves by itself
 export function still(o) { for (const n in o || {}) if (n !== 'saw') for (const m of ['walk', 'aim']) if (o[n][m]) o[n][m][3] = o[n][m][4] = 0; return o; }
 
@@ -47,10 +49,11 @@ export class Placing {
   // a slider to the right always means: to the right on the screen, on whichever side the weapon is held
   way(i) { return i === 1 || i === 3 ? -this.look.side() : i === 5 ? this.look.side() : 1; }
   // where the numbers of this moment are kept, for the way of holding that is chosen now
-  get slot() { return (this.look.near?.() ? NEAR : '') + (this.sight ? 'saim' : this.moment); }
+  get slot() { return (this.look.near?.() ? NEAR : '') + (this.by ? this.by + 'aim' : this.moment); }
   // the sight on this weapon, if that is what you see now
+  get by() { return this.moment === 'aim' ? this.look.by?.(this.w) || '' : ''; }
   get sight() { return this.moment === 'aim' ? this.look.sight?.(this.w) || '' : ''; }
-  now() { return this.sight ? aimed(this.all[this.w], this.look.near?.() ? NEAR : '', true) : this.all[this.w]?.[this.slot] || NONE6; }
+  now() { return this.by ? aimed(this.all[this.w], this.look.near?.() ? NEAR : '', this.by) : this.all[this.w]?.[this.slot] || NONE6; }
   keep() { this.past.push(JSON.stringify(this.all)); if (this.past.length > 60) this.past.shift(); }
   set(v) { (this.all[this.w] ??= {})[this.slot] = fit(v); this.save(); }
   get fixed() { return this.w !== 'saw' && (this.moment === 'walk' || this.moment === 'aim'); }
@@ -71,7 +74,7 @@ export class Placing {
   say(t) { const p = this.$('[data-b=said]'); p.textContent = t; p.hidden = !t; }
   save() { this.own = true; this.say(''); localStorage.setItem('hush.place2', JSON.stringify(clean(this.all, this.names.map(n => n[0])))); this.show(); }
   mode(t) { this.turning = t; this.$('[data-a=move]').classList.toggle('on', !t); this.$('[data-a=turn]').classList.toggle('on', t); }
-  show() { for (const f of this.twins || []) f(); const v = this.now(); for (const r of this.el.querySelectorAll('input[data-i]')) { r.value = v[r.dataset.i] * this.way(+r.dataset.i); } this.$('[data-b=fixed]').hidden = !this.fixed; { const s = this.sight, p = this.$('[data-b=sight]'); p.hidden = !s; p.textContent = s ? `With the ${s} on it. "Back to original" puts the sight exactly round the cross. Aiming without a sight keeps its own position.` : ''; } this.$('[data-a=w]').value = this.w; this.$('[data-a=moment]').value = this.moment; this.$('textarea').hidden = true; this.$('.still').hidden = this.moment !== 'reload'; this.$('[data-a=at]').value = this.at; }
+  show() { for (const f of this.twins || []) f(); const v = this.now(); for (const r of this.el.querySelectorAll('input[data-i]')) { r.value = v[r.dataset.i] * this.way(+r.dataset.i); } this.$('[data-b=fixed]').hidden = !this.fixed; { const s = this.sight, p = this.$('[data-b=sight]'); p.hidden = !this.by; p.textContent = s ? `With the ${s} on it. "Back to original" puts the sight exactly round the cross. Aiming without a sight keeps its own position.` : 'With its own sights. "Back to original" puts them exactly on the cross. Aiming with a fitted sight keeps its own position.'; } this.$('[data-a=w]').value = this.w; this.$('[data-a=moment]').value = this.moment; this.$('textarea').hidden = true; this.$('.still').hidden = this.moment !== 'reload'; this.$('[data-a=at]').value = this.at; }
   // how far the reload is that you see: running, or stopped where the slider is; -1 = none
   get loading() { return this.q >= 0 ? this.q : this.moment === 'reload' ? this.at : -1; }
   code() { const t = this.$('textarea'), b = this.$('[data-a=code]'); t.value = JSON.stringify(clean(this.all, this.names.map(n => n[0])) || {}); t.hidden = false; t.select(); const said = s => { b.textContent = s; setTimeout(() => { b.textContent = 'Copy my settings'; }, 1500); }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => said('Copied'), () => said('Copy it from the box')); else said('Copy it from the box'); }
