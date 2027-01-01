@@ -72,7 +72,7 @@ export function desk(c, to) { const g = c.createGain(), p = c.createDynamicsComp
 
 // ---- in the game: want(name, level) says what should be heard now; duck() = somebody was heard
 export class Music {
-  constructor() { this.vol = Math.max(0, Math.min(1, +(localStorage.getItem('hush.music') ?? 0.6) || 0)); this.inside = localStorage.getItem('hush.musicIn') === '1'; this.songs = new Map(); this.low = 0; this.titled = false; this.now = null; }
+  constructor() { this.vol = Math.max(0, Math.min(1, +(localStorage.getItem('hush.music') ?? 0.6) || 0)); this.inside = localStorage.getItem('hush.musicIn') !== '0'; this.songs = new Map(); this.low = 0; this.titled = false; this.now = null; }
   volume(v) { this.vol = v; localStorage.setItem('hush.music', v); } within(on) { this.inside = on; localStorage.setItem('hush.musicIn', on ? '1' : '0'); }
   start(c, to) { if (this.c || !c) return; this.c = c; this.level = c.createGain(); this.level.gain.value = 0; this.level.connect(to); this.desk = desk(c, this.level); this.timer = setInterval(() => this.tick(), 100); }
   duck(k = 1) { this.low = Math.max(this.low, 1.5 + 2 * k); }
