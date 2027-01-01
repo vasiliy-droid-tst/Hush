@@ -48,7 +48,7 @@ export class Bot {
     const near = pic.people.map(p => ({ ...p, off: Math.abs(p.x - a.x) })).filter(p => !p.o.dead && p.off < 90).sort((p, q) => p.off - q.off)[0];
     // nobody there: a shadow. It looks that way, no more
     if (!near) { this.glance = { a: pic.yaw - Math.atan((a.x / 500 - 1) * pic.wide), t: 1 }; return; }
-    const o = near.o, fresh = !this.spotted.has(o); this.stirT = this.sim.t; this.spotted.add(o); this.aware.set(o, Math.max(1.25, this.aware.get(o) || 0)); if (!this.foe) this.last = { x: near.wx, y: near.wy, t, o };
+    const o = near.o, fresh = !this.spotted.has(o); this.stirT = this.sim.t; this.spotted.add(o); this.aware.set(o, Math.max(1.25, this.aware.get(o) || 0)); if (!this.foe) this.last = { x: near.wx, y: near.wy, z: o.z, t, o };
     if (fresh) this.note(`you saw the opponent ${Math.round(near.d / 32)} m away, ${o.gait === 'run' ? 'running' : o.low > 0.5 ? 'crouched' : o.speed > 8 ? 'walking' : 'standing still'}, in ${near.light < 100 ? 'the dark' : near.light < 165 ? 'dim light' : 'bright light'}; you chose: ${a.fight}`);
     this.react(a.fight);
   }

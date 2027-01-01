@@ -17,7 +17,9 @@ export class Sight {
     const l = bots.filter(b => b.small && !b.f.dead); this.lost = this.busy ? this.lost + dt : 0; for (const b of l) b.eyed = this.ready && !!this.camera && this.lost < 2;
     this.wait -= dt; if (!this.ready || this.busy || this.wait > 0 || !l.length) return; const b = l[this.turn++ % l.length], S = b.sim, t = S.t, t0 = performance.now(); this.busy = true; this.wait = EVERY / l.length;
     (async () => {
-      const pic = await this.camera(b); if (!pic) return; const a = await this.see(pic, Math.min(1, b.f.daze / 2.5)); this.took = performance.now() - t0; this.looks++; if (b.sim !== S || b.f.dead || !a.yes) return; const x = a.x * 1000, near = q => q.some(p => Math.abs(p.x - x) < 70);
+      const pic = await this.camera(b); if (!pic) return; const a = await this.see(pic, Math.min(1, b.f.daze / 2.5)); this.took = performance.now() - t0; this.looks++; if (b.sim !== S || b.f.dead || !a.yes) return;
+      // its own side it knows by the colour, as people do: then whoever else is in the picture counts
+      const mate = v => (pic.mates || []).some(m => Math.abs(m - v) < 45) && !pic.people.some(p => Math.abs(p.x - v) < 45), x = (a.all || [a.x]).map(v => v * 1000).find(v => !mate(v)); if (x === undefined) return; const near = q => q.some(p => Math.abs(p.x - x) < 70);
       // somebody hidden well enough is not noticed (the same rule as for the special sight: R.madeOut)
       if (!near(pic.people) && near(pic.hidden)) return; this.found++; b.saw({ robot: true, x, fight: null }, pic, t);
     })().catch(e => { this.error = String(e); }).finally(() => { this.busy = false; });
