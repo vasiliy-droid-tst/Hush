@@ -81,6 +81,7 @@ export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f,
 export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.2 : 1);
 export const steps = f => f.big ? GIANT.steps : f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
 export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4;       // is its laser to be seen
+export const softer = f => fitted(f, 'silencer') ? 0.85 : 1, tires = f => f.fit.self === 'plating' ? 1.3 : 1, limbs = (f, zone) => zone in f.wounds && f.fit.self === 'plating' ? 0.55 : 1;       // what is left of a hit; how fast running tires; what arms and legs take
 const heavy = (f, k) => (fitted(f, 'silencer', k) ? 1.2 : 1) * (fitted(f, 'long', k) ? 1.2 : 1) * (fitted(f, 'barrel', k) ? 1.12 : 1);
 // what does not go into the magazine goes back into the pocket
 export function trim(f) { for (const k in f.mag) { const w = WEAPONS[k], over = f.mag[k] - magOf(f, k); if (over > 0 && w.ammo) { f.mag[k] -= over; f[w.ammo] += over; } } return f; }
@@ -166,7 +167,7 @@ export const plate = (f, x, y) => { if (!f.big) return 1; const a = Math.atan2(y
 export const pace = (f, gait) => (f.big ? GIANT.pace : 1) * MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
 // one blow: takes health and armour, leaves wounds. Returns what it did
 export function strike(f, zone, dmg, { blast = false } = {}) {
-  if (f.dead) return null; let d = dmg * (HIT[zone] ?? 1); if (zone in f.wounds && f.fit.self === 'plating') d *= 0.55;
+  if (f.dead) return null; let d = dmg * (HIT[zone] ?? 1); d *= limbs(f, zone);
   if (f.low > 0.9 && zone !== 'head' && !blast) d *= CROUCH;
   if (zone === 'body' && f.armour > 0) { const a = Math.min(f.armour, d * ARMOUR); f.armour -= a; d -= a; }
   f.hp -= d; const before = (f.wounds[zone] ?? 0) >= WOUND; if (zone in f.wounds && !f.big) f.wounds[zone] += d; if (zone === 'head' && !f.big) f.daze = DAZE;

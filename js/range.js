@@ -24,7 +24,10 @@ export class Range {
   // counting begins again: another gun, another attachment
   fresh() { this.last = null; this.shots = 0; this.met = 0; this.metAt = -1; }
   swap(slot, dir = 1) {
-    const f = this.me, l = fitsOn(slot, f.weapon), i = l.indexOf(f.fit[slot]), to = l[(i + dir + l.length) % l.length]; f.fit = { ...f.fit, [slot]: to }; if (f.busy && f.busy.k !== 'swap') f.busy = null; this.filled(); this.fresh(); return to;
+    const l = fitsOn(slot, this.me.weapon), i = l.indexOf(this.me.fit[slot]); return this.put(slot, l[(i + dir + l.length) % l.length]);
+  }
+  put(slot, to) {
+    const f = this.me; f.fit = { ...f.fit, [slot]: to }; if (f.busy && f.busy.k !== 'swap') f.busy = null; this.filled(); this.fresh(); return to;
   }
   // the next gun of the list (the swap itself goes through the game, with its time)
   next(dir = 1) { const f = this.me, l = R.guns(f), now = f.busy?.k === 'swap' ? f.busy.to : f.weapon; return l[(l.indexOf(now) + dir + l.length) % l.length]; }

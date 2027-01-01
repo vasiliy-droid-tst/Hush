@@ -335,6 +335,7 @@ export function extra(name) {
   if (name === 'barrel') { s.soft = true; s.paint(CORE).turn([[-1.2, 0], [-1.2, 1], [-0.8, 1.2], [0.5, 1.2], [0.8, 0.85], [6.2, 0.78], [6.4, 1], [7.2, 1], [7.4, 0.85], [7.4, 0.42], [6.8, 0.38], [6.8, 0]], 16); s.paint(TRIM).turn([[0.9, 0.86], [1, 0.95], [1.4, 0.95], [1.5, 0.86]], 16); }
   // a loop under the magazine to pull it out by
   if (name === 'quick') { s.soft = true; s.paint(BLACK).box(0, 0, -1.2, 2.9, 1.9, 0.6, 0.15); s.paint(RUBBER).plate([[-1.2, -1.4], [-0.8, -1.4], [-0.5, -2.7], [0.5, -2.7], [0.8, -1.4], [1.2, -1.4], [0.9, -3.2], [-0.9, -3.2]], 0.7, 0.08); }
+  if (name === 'sheet') s.paint([0.33, 0.325, 0.31, 0, 1]).box(0, 0, 0, 0.5, 900, 900, 0);       // (what stands behind a weapon that is looked at: modelview.js)
   if (name === 'glint') { s.paint([1, 0.97, 0.86, 0, 1]).ball(0, 0, 0, 1, 8); for (let i = 0; i < 4; i++) s.put(rx(i * T / 2)).plate([[-0.05, -4.5], [0.05, -4.5], [0.25, 0], [0.05, 4.5], [-0.05, 4.5], [-0.25, 0]], 0.3, 0.02); s.put(); }
   if (TRACE[name.slice(6)]) { s.paint([...TRACE[name.slice(6)], 0, 1]); for (let i = 0; i < 4; i++) s.turn([[i / 4, 0], [i / 4, 0.045], [i / 4 + 0.13, 0.105], [i / 4 + 0.14, 0]], 5); }       // (four dashes, thicker in front: so you see which way it flew)
   if (name === 'beam') s.paint(LASER).turn([[0, 0.09], [1, 0.09]], 5); if (name === 'spot') s.paint(LASER).ball(0, 0, 0, 1, 8); return s.done();

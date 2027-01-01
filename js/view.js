@@ -80,7 +80,7 @@ void main() {
   // cloth and leather: no paint to chip, a fine weave that fades with the distance, soft light along the rims
   float weave = cloth * smoothstep(60.0, 12.0, d) * (sin(vO.x * 21.0 + vO.y * 9.0) * sin(vO.z * 21.0 + vO.y * 9.0)); vec3 base = vC * mix(0.7 + 0.45 * w, 0.9 + 0.14 * w + 0.13 * weave, cloth); base = mix(base, vec3(0.17, 0.16, 0.15) * (0.7 + 0.6 * fine), bare); base = mix(base, base * vec3(0.42, 0.37, 0.32), dirt * 0.85);
   vec3 e = uLight > 254.5 ? vec3(1.1) : air(vP), D = from(vP); float dl = length(D); D = dl > 0.02 ? D / dl : vec3(0.0, 0.0, 1.0); dl = min(1.0, dl * 1.25);
-  vec3 k = bright(e, uNear > 0.0 ? uNear : d) + flashes(vP, N); float gloss = mix(g0 * 0.5, 0.42, bare) * (0.5 + 0.6 * fine) * (1.0 - 0.75 * dirt);
+  vec3 k = (bright(e, uNear > 0.0 ? uNear : d) + flashes(vP, N)) * (uLight > 300.0 ? 2.8 : 1.0); float gloss = mix(g0 * 0.5, 0.42, bare) * (0.5 + 0.6 * fine) * (1.0 - 0.75 * dirt);
   float side = max(dot(N, D), 0.0), dif = mix(0.34 + 0.5 * max(dot(N, normalize(vec3(0.35, 0.25, 0.85))), 0.0) + 0.24 * (N.z * 0.5 + 0.5), 0.27 + 0.95 * side + 0.12 * (N.z * 0.5 + 0.5), dl * 0.85), rim = pow(1.0 - max(dot(N, V), 0.0), 4.0);
   float env = 0.45 * smoothstep(0.05, 0.9, R.z) + 0.22 * smoothstep(0.55, 0.95, sin(R.x * 5.0 + R.y * 3.0)) * smoothstep(-0.3, 0.5, R.z), hot = pow(max(dot(R, D), 0.0), 26.0) * dl * 1.6;
   vec3 c = (base * dif * 1.25 + gloss * (env * 0.4 + hot + rim * 0.3) * mix(vec3(0.6), base * 2.0, 0.5)) * k; c += cloth * vC * k * pow(1.0 - max(dot(N, V), 0.0), 2.0) * 0.55; c = mix(c, vC * (0.85 + 0.3 * w), vK.y * uGlow);

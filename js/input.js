@@ -12,7 +12,7 @@ export class Input {
     addEventListener('beforeunload', e => { if (this.playing()) { e.preventDefault(); e.returnValue = ''; } });
     addEventListener('keyup', e => this.keys.delete(e.code)); const drop = () => { this.keys.clear(); this.fire = this.aim = false; }; addEventListener('blur', drop);
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) drop(); this.onLock?.(this.locked); });
-    addEventListener('mousemove', e => { if (this.locked) this.turn(e.movementX * 0.0022, e.movementY * 0.0022); });
+    addEventListener('mousemove', e => { if (!this.locked) return; if (this.spin) this.spin(e.movementX, e.movementY, e.buttons); else this.turn(e.movementX * 0.0022, e.movementY * 0.0022); });
     canvas.addEventListener('mousedown', e => { if (this.locked && e.button === 0) { this.fire = true; this.once.fire = true; } if (this.locked && e.button === 2) { if (this.aimClick) this.tapAim(); else this.aim = true; } }); addEventListener('mouseup', e => { if (e.button === 0) this.fire = false; if (e.button === 2) this.aim = false; }); canvas.addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('wheel', e => { if (this.locked) { e.preventDefault(); this.onKey(e.deltaY > 0 ? 'Next' : 'Prev'); } }, { passive: false });
     // fingers: the left half walks (push past the ring to run), the right half looks; buttons for the rest
