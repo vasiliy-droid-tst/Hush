@@ -7,7 +7,7 @@ const HEAD = 'precision highp float; precision highp int; precision highp sample
 const LIGHT = `
 uniform vec4 uFlash[8]; uniform vec3 uTint[8]; uniform float uGamma; uniform float uNight; uniform float uSight; uniform vec3 uEye;
 uniform sampler3D uAir; uniform sampler3D uDir; uniform vec3 uA0; uniform vec3 uAn;
-vec3 seen(vec3 c) { return uSight < 0.5 ? c : vec3(0.8 * pow(min(1.0, dot(c, vec3(0.35, 0.5, 0.15)) * 1.9), 0.8)); }
+vec3 seen(vec3 c) { if (uSight < 0.5) return c; float g = 0.8 * pow(min(1.0, dot(c, vec3(0.35, 0.5, 0.15)) * 1.9), 0.8); return uSight > 1.5 ? g * vec3(0.3, 0.38, 0.55) + vec3(0.02, 0.025, 0.05) : vec3(g); }
 vec3 inAir(vec3 p) { return ((p - uA0) / vec3(${PROBE}.0, ${PROBE}.0, ${PROBEZ}.0) + 0.5) / uAn; }
 vec3 air(vec3 p) { return texture(uAir, inAir(p)).rgb * 1.5; }
 vec3 from(vec3 p) { return texture(uDir, inAir(p)).rgb * 2.0 - 1.004; }
@@ -84,7 +84,7 @@ void main() {
   float side = max(dot(N, D), 0.0), dif = mix(0.34 + 0.5 * max(dot(N, normalize(vec3(0.35, 0.25, 0.85))), 0.0) + 0.24 * (N.z * 0.5 + 0.5), 0.27 + 0.95 * side + 0.12 * (N.z * 0.5 + 0.5), dl * 0.85), rim = pow(1.0 - max(dot(N, V), 0.0), 4.0);
   float env = 0.45 * smoothstep(0.05, 0.9, R.z) + 0.22 * smoothstep(0.55, 0.95, sin(R.x * 5.0 + R.y * 3.0)) * smoothstep(-0.3, 0.5, R.z), hot = pow(max(dot(R, D), 0.0), 26.0) * dl * 1.6;
   vec3 c = (base * dif * 1.25 + gloss * (env * 0.4 + hot + rim * 0.3) * mix(vec3(0.6), base * 2.0, 0.5)) * k; c += cloth * vC * k * pow(1.0 - max(dot(N, V), 0.0), 2.0) * 0.55; c = mix(c, vC * (0.85 + 0.3 * w), vK.y * uGlow);
-  gl_FragColor = vec4(uSight > 0.5 && uPink > 0.5 ? vec3(1.0, 0.0, 0.78) * (0.55 + 0.45 * min(1.0, dif)) : done(c), 1.0);
+  gl_FragColor = vec4(uSight > 0.5 && uPink > 0.5 ? (uSight > 1.5 ? mix(vec3(0.95, 0.3, 0.03), vec3(1.0, 0.95, 0.7), min(1.0, dif * 0.8)) : vec3(1.0, 0.0, 0.78) * (0.55 + 0.45 * min(1.0, dif))) : done(c), 1.0);
 }`;
 const CAST_V = HEAD + `attribute vec3 position; attribute vec3 aK; uniform mat4 uB[16]; uniform mat4 uS; uniform vec2 uO; varying vec3 vQ;
 void main() { vec4 p = uS * (uB[int(aK.z + 0.5)] * vec4(position, 1.0)); vQ = vec3(p.xy / max(p.w, 0.01), p.w); gl_Position = vec4(p.xy * 0.5 + (uO - 0.5) * p.w, p.z, p.w); }`;

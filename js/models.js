@@ -315,11 +315,35 @@ export function extra(name) {
   if (name === 'laser') { s.paint(CORE).box(0, 0, 0, 3.4, 1.1, 1.1, 0.25); s.paint(STEEL).box(0, 0, 0.7, 2, 0.8, 0.5, 0.1); s.paint(LASER).put(tr(1.6, 0, 0)).rod(0, 0.25, 0.28, 10, 0.05); }
   if (name === 'mines') { s.paint(CORE).pipe(-3, 3.6, 1.05, 0.75, 10); s.paint(STEEL).box(-1.6, 0, 0, 2.6, 2.4, 2.2, 0.3).box(1.4, -0.9, 0, 2, 1, 0.9, 0.15); s.paint([1, 0.12, 0.05, 0, 1]).box(-1.6, 1.24, 0, 1.4, 0.08, 0.35, 0.02); }
   if (name === 'long') { s.paint(CORE).box(0, 0, 0, 2.7, 1.7, 3, 0.25); s.paint(STEEL).box(0, 0, -1.6, 3, 1.9, 0.5, 0.15).box(0, 0, 1.2, 2.9, 1.85, 0.35, 0.1); }
+  // sights: their foot at 0, the middle of the window or glass `EYE` above it
+  if (name === 'red') { s.soft = true; s.paint(CORE).box(0, 0, 0.35, 4.2, 1.9, 0.7, 0.15); s.paint(BLACK).box(0, 0, 0.95, 3.4, 1.6, 0.6, 0.12); for (const k of [-1, 1]) s.plate([[-0.3, 0.9], [-0.1, 3.5], [0.7, 3.5], [1.4, 0.9]], 0.26, 0.06, k * 1.12); s.box(0.3, 0, 3.55, 0.8, 2.5, 0.26, 0.06); s.paint(LASER).box(-1, 0, 1.32, 0.35, 0.3, 0.16, 0.02); }
+  if (name === 'holo') { s.soft = true; s.paint(CORE).box(0, 0, 0.35, 5.4, 2, 0.7, 0.15); s.paint(BLACK).box(-0.9, 0, 0.95, 3.4, 2.3, 0.7, 0.15); for (const k of [-1, 1]) s.plate([[0, 0.6], [0, 3.7], [0.4, 3.95], [2.1, 3.95], [2.5, 3.5], [2.5, 0.6]], 0.34, 0.08, k * 1.5); s.box(1.25, 0, 3.85, 2.2, 3.3, 0.34, 0.08); s.paint([0.1, 0.7, 0.5, 0, 1]).box(-2.4, 0, 1.32, 0.3, 1, 0.1, 0.01); }
+  if (['red', 'holo', 'p2x', 'scope', 'heat'].includes(name)) s.paint(CORE).box(0.2, 0, -0.45, 3.2, 1.5, 1, 0.1);      // (a riser: sinks into the gun where it is not needed)
+  const tube = (r, a, b, eye) => { s.soft = true; s.paint(CORE).box(-1.4, 0, 0.7, 1.1, 1.5, 1.4, 0.15).box(1.9, 0, 0.7, 1.1, 1.5, 1.4, 0.15); s.paint(BLACK).put(tr(0, 0, 2.3)).turn([[a, 0], [a, eye], [a + 0.3, eye + 0.1], [a + 1.6, eye + 0.1], [a + 2.3, 0.78], [b - 2.6, 0.78], [b - 1.6, r], [b - 0.2, r], [b, r - 0.12], [b, r - 0.3], [b - 0.5, r - 0.34], [b - 0.5, 0]], 18); s.paint(STEEL).put(tr(0.3, 0, 3), rz(0)).rod(-0.5, 0.5, 0.42, 10, 0.06).put(); s.paint([0.06, 0.1, 0.16, 0.9]).put(tr(0, 0, 2.3)).turn([[b - 0.42, r - 0.34], [b - 0.3, 0]], 16); s.put(); };
+  if (name === 'p2x') tube(1.15, -3.2, 3.6, 0.95);
+  if (name === 'scope') tube(1.45, -5, 6.4, 1.05);
+  if (name === 'heat') { tube(1.25, -3.2, 3.2, 1); s.paint(CORE).box(0.4, 0, 2.3, 3.6, 2.5, 2.2, 0.3).box(0.2, 1.5, 2.3, 2, 0.6, 1.2, 0.15); s.paint([1, 0.4, 0.05, 0, 1]).box(-1, 0, 3.46, 0.4, 0.4, 0.1, 0.02); }
+  // under the barrel: their top at 0
+  if (name === 'angled') { s.soft = true; s.paint(CORE).box(0, 0, -0.2, 4.6, 1.2, 0.5, 0.1); s.paint(BLACK).plate([[-2.6, -0.3], [2.3, -0.3], [2.1, -1], [-1.6, -2.9], [-2.5, -2.7]], 1.25, 0.25); }
+  if (name === 'vertical') { s.soft = true; s.paint(CORE).box(0, 0, -0.2, 2.6, 1.3, 0.5, 0.1); s.paint(BLACK).put(ry(T)).turn([[0.3, 0], [0.3, 0.78], [1, 0.66], [4.4, 0.72], [4.9, 0.85], [5.3, 0.7], [5.3, 0]], 14).put(); s.paint(RUBBER).put(ry(T)); for (let i = 0; i < 4; i++) s.turn([[1.4 + i * 0.75, 0.68], [1.4 + i * 0.75, 0.8], [1.75 + i * 0.75, 0.8], [1.75 + i * 0.75, 0.68]], 14); s.put(); }
+  if (name === 'grip') { s.soft = true; s.paint(CORE).box(0, 0, -0.2, 3, 1.2, 0.5, 0.1); s.paint(BLACK).plate([[-1, -0.3], [1.2, -0.3], [0.5, -3.6], [-1.5, -3.6]], 1.05, 0.22); s.paint(HOLE).plate([[-0.5, -1], [0.45, -1], [0.1, -2.9], [-0.85, -2.9]], 1.1, 0.02); }
+  // on the muzzle (x forward from its end)
+  if (name === 'brake') { s.soft = true; s.paint(BLACK).turn([[-1.2, 0], [-1.2, 1.1], [-0.8, 1.3], [0.4, 1.3], [0.4, 0.7], [0.9, 0.7], [0.9, 1.3], [1.7, 1.3], [1.7, 0.7], [2.2, 0.7], [2.2, 1.3], [3, 1.3], [3.3, 1.1], [3.3, 0.5], [2.9, 0.45], [2.9, 0]], 16); s.paint(CORE); for (const k of [-1, 1]) s.box(1, k * 0.95, 0, 2.8, 0.5, 0.7, 0.08); }
+  if (name === 'barrel') { s.soft = true; s.paint(CORE).turn([[-1.2, 0], [-1.2, 1], [-0.8, 1.2], [0.5, 1.2], [0.8, 0.85], [6.2, 0.78], [6.4, 1], [7.2, 1], [7.4, 0.85], [7.4, 0.42], [6.8, 0.38], [6.8, 0]], 16); s.paint(STEEL).turn([[0.9, 0.86], [1, 0.95], [1.4, 0.95], [1.5, 0.86]], 16); }
+  // a loop under the magazine to pull it out by
+  if (name === 'quick') { s.soft = true; s.paint(BLACK).box(0, 0, -1.2, 2.9, 1.9, 0.6, 0.15); s.paint(RUBBER).plate([[-1.2, -1.4], [-0.8, -1.4], [-0.5, -2.7], [0.5, -2.7], [0.8, -1.4], [1.2, -1.4], [0.9, -3.2], [-0.9, -3.2]], 0.7, 0.08); }
+  if (name === 'glint') { s.paint([1, 0.97, 0.86, 0, 1]).ball(0, 0, 0, 1, 8); for (let i = 0; i < 4; i++) s.put(rx(i * T / 2)).plate([[-0.05, -4.5], [0.05, -4.5], [0.25, 0], [0.05, 4.5], [-0.05, 4.5], [-0.25, 0]], 0.3, 0.02); s.put(); }
   if (TRACE[name.slice(6)]) { s.paint([...TRACE[name.slice(6)], 0, 1]); for (let i = 0; i < 4; i++) s.turn([[i / 4, 0], [i / 4, 0.045], [i / 4 + 0.13, 0.105], [i / 4 + 0.14, 0]], 5); }       // (four dashes, thicker in front: so you see which way it flew)
   if (name === 'beam') s.paint(LASER).turn([[0, 0.09], [1, 0.09]], 5); if (name === 'spot') s.paint(LASER).ball(0, 0, 0, 1, 8); return s.done();
 }
 // where they sit on each gun: [x, z] of the laser and of the longer magazine (and how it leans)
-export const FITS = { mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4], revolver: [1.7, 1.9] }, laser: { revolver: [8.6, 0.5], pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.6, -6.6, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.9, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };
+// (sight: where its foot stands, [x, z]; EYE: how high above that its middle is; under: top of a grip)
+export const EYE = { red: 2.35, holo: 2.45, p2x: 2.3, heat: 2.3, scope: 2.3 };
+// where a sight stands on a gun: high enough that the gun's own front sight stays under its middle. Returns [x, z of its foot, z of its middle]
+export function mount(w, name) { const own = w === 'rifle' && RIFLES[look], [x, z] = own?.rail || FITS.sight[w], foot = Math.max(z, (own?.front ?? HELD[w].sight) + 0.3 - EYE[name]); return [x, foot, foot + EYE[name]]; }
+// where a grip hangs under the barrel: [x, z of its top]
+export const hang = w => w === 'rifle' && RIFLES[look] ? [17.2, RIFLES[look].make ? -0.8 : -1.1] : FITS.under[w];
+export const FITS = { sight: { pistol: [2, 3.3], shotgun: [3, 3.5], double: [1.5, 3.6], chain: [2, 7.6], plasma: [3, 4.3], smg: [8, 4.6], rifle: [3, 3.8], revolver: [3, 3.7] }, under: { shotgun: [20, 0.1], double: [11, 0.15], plasma: [14, -0.1], smg: [16, 0.4], rifle: [17.4, 0] }, mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4], revolver: [1.7, 1.9] }, laser: { revolver: [8.6, 0.5], pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.35, -5.8, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.4, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };
 
 // the shapes of limbs.js as thin cages on the joints of the robot: hoops round them and staves along them, a hair outside
 export function cages(limbs) {

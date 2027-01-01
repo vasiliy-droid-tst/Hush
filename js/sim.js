@@ -77,7 +77,7 @@ export class Sim {
     // the special sight: on and off, until its power is used up; off, it comes back
     if (c.sight && this.special !== false) f.sight = !f.sight && f.power > 1; if (f.sight) { f.power = Math.max(0, f.power - dt); if (!f.power || this.special === false) f.sight = false; if ((f.humS = (f.humS || 0) - dt) <= 0) { f.humS = 0.8; this.noise(f.x, f.y, f.z + 45, R.SIGHT.hum, 'hum', f); } } else f.power = Math.min(R.SIGHT.max, f.power + dt * R.SIGHT.back);
     // night vision: on and off, until the battery is empty
-    if (c.night && f.fit.self === 'goggles') f.night = !f.night && f.battery > 0; if (f.night) { f.battery = Math.max(0, f.battery - dt); if (!f.battery) f.night = false; if ((f.humT = (f.humT || 0) - dt) <= 0) { f.humT = 0.8; this.noise(f.x, f.y, f.z + 45, 130, 'hum', f); } }
+    if (c.night && f.aim > 0.5 && R.fitted(f, 'heat')) f.cold = !f.cold; else if (c.night && f.fit.self === 'goggles') f.night = !f.night && f.battery > 0; if (f.night) { f.battery = Math.max(0, f.battery - dt); if (!f.battery) f.night = false; if ((f.humT = (f.humT || 0) - dt) <= 0) { f.humT = 0.8; this.noise(f.x, f.y, f.z + 45, 130, 'hum', f); } }
     // leaning round a corner: the feet stay, so no walking; it can shoot from there, but others see and hit what is out (bent)
     const peek = c.lean && !f.busy ? this.lean(f, c.lean) : null; if (peek) { f.lx = peek.x - f.x; f.ly = peek.y - f.y; } f.peek = peek; f.lean += ((peek ? 1 : 0) - f.lean) * Math.min(1, dt * 9); if (peek) f.peekAt = peek; const still = !!peek, swing = peek ? f.lean < 0.6 : f.lean > 0.4;       // (swing: on its way out or back, the gun is not free yet)
     let want = c.crouch && !f.big ? 1 : 0; if (!want && f.low > 0 && L.roof(f.x, f.y, f.z) - f.z < TALL && !f.big) want = 1; f.low = clamp(f.low + Math.sign(want - f.low) * dt / R.DUCK, 0, 1); if (Math.abs(want - f.low) < 0.03) f.low = want;
@@ -88,11 +88,11 @@ export class Sim {
     f.carry = clamp(f.carry + (run ? dt / 0.2 : -dt / R.raise(f)), 0, 1);
     // (a press of the trigger while the weapon is still coming up after a sprint is kept until it can shoot)
     if (run) f.wish = 0; else if (c.firePressed && (f.carry > 0 || swing) && !f.busy) f.wish = 0.7; else f.wish = Math.max(0, f.wish - dt);
-    const up = c.aim && !run && f.carry < 0.5 && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / (R.AIM.up * (R.WEAPONS[f.weapon].up || 1) * R.slow(f)), 0, 1);
+    const up = c.aim && !run && f.carry < 0.5 && !f.busy && !f.looting && !!R.WEAPONS[f.weapon].spread; f.aim = clamp(f.aim + (up ? 1 : -1.4) * dt / R.aimTime(f), 0, 1);
     const S = R.STAMINA; if (run) { f.stamina -= S.run * (R.hurtLegs(f) ? S.legs : 1) * (f.fit.self === 'plating' ? 1.3 : 1) * dt; if (f.stamina <= 0) { f.stamina = 0; f.winded = S.winded; f.puff = 0; } }
     else f.stamina = Math.min(S.max, f.stamina + (f.low > 0.5 ? S.crouch : n ? S.walk : S.still) * dt * (f.winded ? 0.5 : 1));
     if (f.winded && (f.puff = (f.puff || 0) - dt) <= 0) { f.puff = 0.9; this.noise(f.x, f.y, f.z + 45, R.LOUD.breath, 'breath', f); }
-    const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? 0.65 : R.AIM.pace)) * f.aim) * (['heal', 'search', 'fit', 'help'].includes(f.busy?.k) ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
+    const v = n ? R.pace(f, gait) * (1 - 0.45 * f.spin) * (1 - (1 - (gait === 'crouch' ? Math.max(0.65, R.aimPace(f)) : R.aimPace(f))) * f.aim) * (['heal', 'search', 'fit', 'help'].includes(f.busy?.k) ? 0 : 1) : 0, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), px = f.x, py = f.y;
     const tx = (cs * fx + sn * sx) * v, ty = (sn * fx - cs * sx) * v, k = Math.min(1, dt * 10); f.vx = (f.vx || 0) + (tx - (f.vx || 0)) * k; f.vy = (f.vy || 0) + (ty - (f.vy || 0)) * k;
     if (Math.hypot(f.vx, f.vy) > 1) { L.move(f, f.vx * dt, f.vy * dt, tallOf(f), wideOf(f)); this.apart(f); if (!this.guest) L.crossed(f, px, py); this.teleport(f, px, py); }
     // pushed by a heavy hit: it dies away by itself, walls stop it, and no steps are heard
@@ -123,7 +123,7 @@ export class Sim {
       }
     }
     if (f.looting && (Math.hypot(f.looting.x - f.x, f.looting.y - f.y) > 64 || c.done)) f.looting = null;
-    if (f.looting && (c.take === 'fitGun' || c.take === 'fitSelf') && !this.guest) { const slot = c.take === 'fitGun' ? 'gun' : 'self', b = f.looting; if (b.fit[slot] && !f.busy) { const t = R.FIT * R.slow(f); f.busy = { k: 'fit', slot, body: b, t, all: t }; f.looting = null; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
+    if (f.looting && c.take?.startsWith?.('fit:') && R.SLOTS[c.take.slice(4)] && !this.guest) { const slot = c.take.slice(4), b = f.looting; if (b.fit[slot] && !f.busy) { const t = R.FIT * R.slow(f); f.busy = { k: 'fit', slot, body: b, t, all: t }; f.looting = null; this.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f); } }
     else if (f.looting && c.take && !this.guest) { const b = f.looting, swap = !f.special || R.left(f) <= 0 || f.special === f.looting.special;       // (everything: but never your own guns for theirs, unless the specialty gun is spent)
       for (const k of c.take === 'all' ? this.keeps ? [...R.guns(b).filter(g => g !== 'fist'), ...Object.keys(R.MOST)] : [...Object.keys(R.MOST), ...(swap ? ['special'] : [])] : [c.take]) { const n = R.take(f, b, k, this.keeps); if (n) this.tell({ t: 'took', f, what: k, n }); } this.noise(f.x, f.y, f.z, R.LOUD.swap, 'take', f); }
     const E = eyeAt(f); if (!f.busy) {
@@ -160,7 +160,7 @@ export class Sim {
     for (const { l, to } of this.tele) { const a = (px - l.x1) * l.dy - (py - l.y1) * l.dx, b = (f.x - l.x1) * l.dy - (f.y - l.y1) * l.dx; if (a > 0 === b > 0) continue; const q = ((f.x - l.x1) * l.dx + (f.y - l.y1) * l.dy) / l.len / l.len; if (q < 0 || q > 1) continue;
       f.x = to.x; f.y = to.y; f.z = this.level.sectorAt(to.x, to.y).floor; f.yaw = to.a * Math.PI / 180; f.vx = f.vy = 0; this.tell({ t: 'tele', f, x: f.x, y: f.y, z: f.z }); this.noise(f.x, f.y, f.z, R.LOUD.tele, 'tele', f); return; }
   }
-  reload(f) { const w = R.WEAPONS[f.weapon]; if (!w.mag || !w.ammo || f.mag[f.weapon] >= R.magOf(f, f.weapon) || f[w.ammo] <= 0) return; const t = w.reload * R.slow(f) * (R.fitted(f, 'long') && !w.each ? 1.25 : 1); f.busy = { k: 'reload', each: w.each, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.reload, 'reload', f); }
+  reload(f) { const w = R.WEAPONS[f.weapon]; if (!w.mag || !w.ammo || f.mag[f.weapon] >= R.magOf(f, f.weapon) || f[w.ammo] <= 0) return; const t = R.loadTime(f); f.busy = { k: 'reload', each: w.each, t, all: t }; this.noise(f.x, f.y, f.z + 40, R.LOUD.reload, 'reload', f); }
 
   // once out, it stays out while the key is held and the look does not turn far away: one has to be able to aim
   lean(f, way) { const p = f.peek; if (p && p.way === way && Math.hypot(f.x - p.fx, f.y - p.fy) < 3 && Math.abs(wrap(f.yaw - p.yaw)) < 1) return p; const q = this.corner(f, way); return q && { ...q, way, fx: f.x, fy: f.y, yaw: f.yaw }; }
@@ -189,7 +189,7 @@ export class Sim {
       const wall = this.level.cast(E.x, E.y, z, E.x + dx, E.y + dy, z + dz), h = this.body(f, E.x, E.y, z, dx, dy, dz, wall.t, !!w.reach, then); if (!w.reach) this.shotAt(E, z, dx, dy, dz, h ? h.t : wall.t); if (!h && !w.reach) this.struck(f, wall);
       // the coloured trail everybody sees (a silencer leaves none; a blast of shot: four trails, not all)
       if (!w.reach && i < 4 && !R.fitted(f, 'silencer')) { const q = h || { x: E.x + dx * wall.t, y: E.y + dy * wall.t, z: z + dz * wall.t }; this.tell({ t: 'trace', f, w: f.weapon, x: E.x, y: E.y, z, tx: q.x, ty: q.y, tz: q.z }); }
-      if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r); e.at = h; hits.set(h.f, e); }
+      if (h) { const e = hits.get(h.f) || { n: 0, zones: {} }; e.n++; e.zones[h.zone] = (e.zones[h.zone] || 0) + R.force(w, h.t * r / R.reachOf(f)); e.at = h; hits.set(h.f, e); }
       else if (wall.what && wall.what !== 'sky') this.tell({ t: 'puff', x: wall.x - dx / r * 3, y: wall.y - dy / r * 3, z: wall.z - dz / r * 3, fist: !!w.reach });
     }
     for (const [o, e] of hits) {

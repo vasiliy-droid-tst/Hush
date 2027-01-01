@@ -76,13 +76,13 @@ export class Bot {
 
   // what it sees, ten times a second
   eyes(dt) {
-    const S = this.sim, f = this.f, E = eyeAt(f), me = { x: E.x, y: E.y, z: eyeOf(f) }; let best = null;
+    const S = this.sim, f = this.f, E = eyeAt(f), me = { x: E.x, y: E.y, z: eyeOf(f) }, heat = R.warm(f), tube = f.aim > 0.8 && !!f.fit.sight && !!R.glass(f); let best = null;       // (through a round glass one sees little beside it, like people)
     for (const o of S.fighters) {
       if (o === f || o.dead || R.mates(f, o)) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
       const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
       if (field && d < 1800) { const mid = S.level.sees(me, S.mark(o, 'body', 0.6)); sees = mid || S.level.sees(me, S.mark(o, 'head', 0.92)); if (sees) this.part = mid ? 0.62 : 0.92; }
       // the small eyes: what the picture has shown fades within a second, nothing else counts
-      if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0)) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' && S.t > (this.warned ?? -1) ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
+      if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0, heat && off < 0.35 ? 230 : 0), f) * (tube && off > 0.35 ? 0.3 : 1) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' && S.t > (this.warned ?? -1) ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6);
       // with Qwen's eyes: nobody is recognised until Qwen has seen them in the picture (or they stand right there); a movement makes it look at once
       if (this.small && this.eyed) { if (v < 0.3) this.spotted.delete(o); } else if (this.eyed && !this.spotted.has(o)) { if (sees && field && d < 170 && v >= 1) { this.spotted.add(o); this.note(`suddenly the opponent stood right in front of you${o.low > 0.5 ? ', crouched' : o.gait === 'run' ? ', running' : ''}`); } else if (v > 0.99) { v = 0.99; this.stirT = S.t; this.cue = true; } } else if (v < 0.3) this.spotted.delete(o);
@@ -176,7 +176,7 @@ export class Bot {
     if (!o) { const gone = S.t - this.last.t, L = this.last; if (this.job) return; if (gone > 0.3) { const k = S.level.sees({ x: L.x, y: L.y, z: eyeOf(f) }, { x: L.x + (L.vx || 0) * 0.6, y: L.y + (L.vy || 0) * 0.6, z: eyeOf(f) }) ? 0.6 : 0; if (this.bomb({ x: L.x + (L.vx || 0) * k, y: L.y + (L.vy || 0) * k }, 0.85, 4)) return; }
       if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y, z: L.z }; this.go('search'); } return; }
     const E = eyeAt(f), head = this.part > 0.9, at = S.mark(o, head ? 'head' : 'body', head ? 0.92 : 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
-    const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 1.3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, S.lightAt(o)) < 0.35 ? 1.5 : 1);
+    const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 1.3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, R.warm(f) ? 230 : S.lightAt(o)) < 0.35 ? 1.5 : 1) * (1 - 0.4 * f.aim * (1 - R.zoomOf(f) / (R.WEAPONS[f.weapon].zoom || 1)));       // (nearer in the sight: better aimed, as for people)
     const lobs = f.weapon === 'launcher', fly = lobs ? R.GRENADE.fly : R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, high = f.weapon === 'rocket' && !head ? o.z + tallOf(o) * 0.12 : at.z;       // (rockets go to the feet; what flies is aimed ahead)
     this.look = Math.atan2(dy + (o.vy || 0) * lead, dx + (o.vx || 0) * lead) + this.err[0] * sharp; this.pitch = Math.atan2(eyeOf(f) - 3 - high, d) + this.err[1] * sharp * 0.6; if (lobs) this.pitch = arc(Math.max(60, d), o.z + tallOf(o) * 0.45 - eyeOf(f) + 6) + this.err[1] * sharp * 0.6;
     const g = this.gunWish, want = f.big ? f.weapon : this.eyed && this.led && g !== 'any' && R.guns(f).includes(g) && R.rounds(f, g) > 0 && (g === f.weapon || d > 200) ? g : this.gun(d), w = R.WEAPONS[f.weapon]; if (want !== f.weapon && !f.busy) c.weapon = want;

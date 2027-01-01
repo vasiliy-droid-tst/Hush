@@ -3,8 +3,9 @@
 // of how messages travel: `net` needs send(msg) and sendTo(id, msg). Tested in tests/online.js.
 import * as R from './rules.js'; import { Sim } from './sim.js'; import { Bot } from './bot.js'; import { STYLES, setFor } from './mind.js'; import { member, OWN } from './crew.js'; import { Captain, NETS, goodLead } from './captain.js'; import { Watcher } from './habits.js'; import { Mission, startsOf, beside, guardsFor, unpack } from './mission.js';
 export const STEP = 1 / 60, SEATS = 8, REST = 7, BEHIND = 0.1; const SEND = 3;      // the host tells everybody 20 times a second
-const GUNS = R.ALL, GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit', 'mine', 'help'], TAKE = [...Object.keys(R.MOST), 'special', 'all', 'fitGun', 'fitSelf', 'sidearm', 'main', ...R.ALL];
-const fitNo = f => R.SLOTS.gun.indexOf(f.fit.gun) + 1 + 8 * (R.SLOTS.self.indexOf(f.fit.self) + 1) + (f.night ? 64 : 0) + (f.sight ? 128 : 0);
+const GUNS = R.ALL, GAITS = ['still', 'walk', 'run', 'crouch'], BUSY = ['swap', 'reload', 'heal', 'search', 'fit', 'mine', 'help'], TAKE = [...Object.keys(R.MOST), 'special', 'all', ...R.FITPLACES.map(p => 'fit:' + p), 'sidearm', 'main', ...R.ALL];
+// (three bits for each place, then night vision, special sight, thermal switched off)
+const fitNo = f => R.FITPLACES.reduce((n, p, i) => n + (R.SLOTS[p].indexOf(f.fit[p]) + 1 << 3 * i), 0) + (f.night ? 1 << 15 : 0) + (f.sight ? 1 << 16 : 0) + (f.cold ? 1 << 17 : 0);
 const num = (v, a = -1, b = 1) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : 0, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 
 // ---- one command (what is pressed during one step), as a short list
@@ -143,7 +144,7 @@ export class Guest {
     if (this.clock == null || !this.sim) return; this.clock += dt; const T = this.clock - BEHIND, L = this.snaps; let i = L.length - 1; while (i > 0 && L[i - 1].T >= T) i--; const B = L[i], A = L[i - 1] || B, k = B.T > A.T ? Math.max(0, Math.min(1, (T - A.T) / (B.T - A.T))) : 1; for (let j = 0; j < 3; j++) this.off[j] *= Math.exp(-dt * 12);
     for (const [id, b] of B.f) {
       const f = this.by.get(id); if (!f || f === this.me) continue; const a = A.f.get(id) || b, far = Math.hypot(a[1] - b[1], a[2] - b[2]) > 90, q = far ? 1 : k, m = j => a[j] + (b[j] - a[j]) * q; f.x = m(1); f.y = m(2); f.z = m(3); f.yaw = a[4] + Math.atan2(Math.sin(b[4] - a[4]), Math.cos(b[4] - a[4])) * q; f.pitch = m(5); f.low = m(6); f.aim = m(7); f.spin = m(8); f.phase = (a[9] + ((b[9] - a[9] + 1.5) % 1 - 0.5) * q + 1) % 1; f.vx = b[10]; f.vy = b[11]; f.speed = b[12]; f.gait = GAITS[b[13]]; f.weapon = GUNS[b[14]]; f.special = GUNS[b[15]] || null; f.hp = b[17]; if (!f.dead) f.mag[f.weapon] = b[16]; f.wounds.legR = b[18] & 2 ? 99 : 0; f.wounds.legL = b[18] & 4 ? 99 : 0;
-      const n = b[22] | 0; f.fit.gun = R.SLOTS.gun[(n & 7) - 1] || null; f.fit.self = R.SLOTS.self[(n >> 3 & 7) - 1] || null; f.night = !!(n & 64); f.sight = !!(n & 128); f.carry = b[23] || 0; f.lean = (a[24] || 0) + ((b[24] || 0) - (a[24] || 0)) * q; if (b[24] > 0.02) { f.lx = b[25] || 0; f.ly = b[26] || 0; }
+      const n = b[22] | 0; R.FITPLACES.forEach((p, i) => { f.fit[p] = R.SLOTS[p][(n >> 3 * i & 7) - 1] || null; }); f.night = !!(n >> 15 & 1); f.sight = !!(n >> 16 & 1); f.cold = !!(n >> 17 & 1); f.carry = b[23] || 0; f.lean = (a[24] || 0) + ((b[24] || 0) - (a[24] || 0)) * q; if (b[24] > 0.02) { f.lx = b[25] || 0; f.ly = b[26] || 0; }
       f.busy = b[19] ? { k: BUSY[b[19] - 1], t: b[20], all: b[21] } : null; for (const t of ['flash', 'pain']) f[t] = Math.max(0, f[t] - dt); f.down = !!(b[18] & 8); if (b[18] & 1 && !f.dead && !(this.clock - f.upT < 0.5)) { f.dead = true; f.deadT = 9; } else if (f.dead && !(b[18] & 1) && f.deadT > 0.6) { f.dead = false; f.deadT = 0; } else if (f.dead) f.deadT += dt;
     }
     for (const b of this.sim.bolts) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }
