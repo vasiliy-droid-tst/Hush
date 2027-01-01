@@ -82,22 +82,24 @@ export class Nav {
     return { open, foot, door };
   }
   // spreads from a point; net: walk or wind; until: stops there. Leaves this.dist and this.from
-  spread(start, net, { until = -1, far = 1e9, doors = 40 } = {}) {
+  spread(start, net, { until = -1, far = 1e9, doors = 40, only = null } = {}) {
     const D = this.dist.fill(1e9), F = this.from.fill(-1), heap = [[0, start]]; D[start] = 0;
     while (heap.length) {
       const [d, i] = pop(heap); if (d > D[i]) continue; if (i === until || d > far) break;
-      for (let k = 0; k < 8; k++) { const j = net[i * 8 + k]; if (j < 0) continue; const g = this.gate.get(i * 8 + k); if (net === this.walk && ((g && g.barred) || this.sec?.[j]?.barred)) continue; const n = d + CELL * (k > 3 ? 1.414 : 1) + (g && g.ceil - g.floor < 20 ? doors : 0); if (n < D[j]) { D[j] = n; F[j] = i; push(heap, [n, j]); } }
+      for (let k = 0; k < 8; k++) { const j = net[i * 8 + k]; if (j < 0 || (only && !only[j])) continue; const g = this.gate.get(i * 8 + k); if (net === this.walk && ((g && g.barred) || this.sec?.[j]?.barred)) continue; const n = d + CELL * (k > 3 ? 1.414 : 1) + (g && g.ceil - g.floor < 20 ? doors : 0); if (n < D[j]) { D[j] = n; F[j] = i; push(heap, [n, j]); } }
     }
     return D;
   }
-  path(x, y, tx, ty, z = null, tz = null) {      // [[x, y, z], …] or null
-    const a = this.cell(x, y, this.ok, z), b = this.cell(tx, ty, this.ok, tz); if (a < 0 || b < 0) return null; this.spread(a, this.walk, { until: b }); if (this.dist[b] > 1e8) return null;
+  // the squares a large body fits on, as the level stands now (half as broad as r, as high as tall)
+  roomy(r, tall) { const L = this.level, O = new Uint8Array(this.M); for (let i = 0; i < this.N; i++) if (this.ok[i]) { const [x, y, z] = this.at(i), s = this.sec[i]; if (s.ceil - s.floor < tall) continue; O[i] = L.near(x, y).some(l => { const q = Math.max(0, Math.min(1, ((x - l.x1) * l.dx + (y - l.y1) * l.dy) / (l.len * l.len))); return Math.hypot(x - l.x1 - l.dx * q, y - l.y1 - l.dy * q) < r && L.blocks(l, z, tall); }) ? 0 : 1; } return O; }
+  path(x, y, tx, ty, z = null, tz = null, only = null) {      // [[x, y, z], …] or null; only: on these squares
+    const a = this.cell(x, y, only || this.ok, z), b = this.cell(tx, ty, only || this.ok, tz); if (a < 0 || b < 0) return null; this.spread(a, this.walk, { until: b, only }); if (this.dist[b] > 1e8) return null;
     const out = [this.at(b)]; for (let i = this.from[b]; i >= 0 && i !== a; i = this.from[i]) out.push(this.at(i)); return out.reverse();
   }
   // can one walk straight there? (three lines side by side)
   straight(o, tx, ty, tz = null) {
-    const L = this.level, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy); if (d < 1) return true; const nx = -dy / d * 13, ny = dx / d * 13, n = Math.ceil(d / 24);
-    for (const k of [0, 1, -1]) { let x = o.x + nx * k, y = o.y + ny * k, z = L.ground(o.x, o.y, o.z); for (let i = 0; i < n; i++) { const X = x + dx / n, Y = y + dy / n; if (L.crosses(x, y, X, Y, z, TALL) || L.sectorAt(X, Y, z).lift || !this.free(X, Y, z, 2)) return false; x = X; y = Y; const g = L.under(x, y, z); if (z - g > 40) return false; z = g; } if (tz !== null && Math.abs(z - tz) > 40) return false; }
+    const L = this.level, dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy); if (d < 1) return true; const W = o.big ? 25 : 13, T = TALL * (o.big || 1), nx = -dy / d * W, ny = dx / d * W, n = Math.ceil(d / 24);
+    for (const k of [0, 1, -1]) { let x = o.x + nx * k, y = o.y + ny * k, z = L.ground(o.x, o.y, o.z); for (let i = 0; i < n; i++) { const X = x + dx / n, Y = y + dy / n; if (L.crosses(x, y, X, Y, z, T) || L.sectorAt(X, Y, z).lift || !this.free(X, Y, z, 2)) return false; x = X; y = Y; const g = L.under(x, y, z); if (z - g > 40) return false; z = g; } if (tz !== null && Math.abs(z - tz) > 40) return false; }
     return true;
   }
   // How a sound spreads from its square, against the arrows of the net (so the way is the one from an ear to the sound).

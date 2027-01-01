@@ -1,7 +1,7 @@
 // A mission: one player, a level with a key, guards on their rounds, supplies, secrets and a way out. The rules only; pictures: main.js, models.js `item`.
 // The level brings its own doors, keys and places (level.js with `mission`); who stands there and what lies about is decided here
 import * as R from './rules.js';
-import { Bot } from './bot.js';
+import { Bot } from './bot.js'; import { TALL } from './level.js';
 export const GUARD = { most: 7, hp: 45, force: 0.5, far: 420, react: 1, aim: 0.16, eyes: 0.72, ears: 0.85, start: 650, apart: 260, pair: 3, each: 2 };       // (many against one: they are weaker than an equal in a duel. force: what is left of a blow by them. far: how far from its post a guard walks; start: nobody this near to where you come in)
 const ARMS = ['smg', 'shotgun', null, 'rifle', 'smg', null, 'shotgun', 'smg', 'rifle'];       // (null: only a pistol)
 const MONSTERS = new Set([3004, 9, 3001, 3002, 58, 3005, 3003, 3006]), KEY = { 5: 'blue', 40: 'blue', 6: 'yellow', 39: 'yellow', 13: 'red', 38: 'red' }, GOODS = { 2012: 'kit', 2048: 'ammo', 2049: 'ammo', 17: 'ammo', 2046: 'ammo', 2018: 'armour', 2019: 'armour', 2025: 'suit' };
@@ -35,15 +35,19 @@ export class Mission {
     this.items = goods.map((t, i) => ({ i, what: KEY[t.type] ? 'key' : GOODS[t.type] || 'kit', key: KEY[t.type], x: t.x, y: t.y, sec: L.sectorAt(t.x, t.y), get z() { return this.sec.floor; } }));       // (some lie on floors that sink)
     this.keys = [...new Set(this.items.filter(o => o.key).map(o => o.key))];
     if (shown) return;
+    // a mission with heavy robots: one on each of the original's places for them, asleep in a pillar that is shut until somebody steps on the plate between them. Three from three players on
+    if (L.giants) { const G = R.GIANT, T = L.things.filter(t => t.type === 3003 && (t.flags & (this.players.length > 2 ? 2 : 1)) && !(t.flags & 16)); for (const t of T) { const f = R.giant(sim.add('Heavy robot', [t.x, t.y, t.a * Math.PI / 180])); f.team = 1; f.guard = true; f.force = G.force; f.hp = G.hp[Math.min(G.hp.length, this.players.length) - 1]; f.main = f.sidearm = null; f.extra = []; f.special = f.weapon = 'rocket'; f.mag.rocket = 1; f.for_rocket = 2; f.medkits = f.lures = f.armour = 0;
+      const b = new Bot(sim, f, { react: G.react, aim: G.aim, turn: G.turn, eyes: GUARD.eyes, ears: GUARD.ears }); b.asleep = true; b.post = { x: t.x, y: t.y, z: f.z, far: G.far }; this.bots.push(b); } }
     // the posts: some of the original's places for monsters, well apart, none near the way in
-    const all = L.things.filter(t => here(t) && MONSTERS.has(t.type)).map(t => ({ x: t.x, y: t.y, a: t.a * Math.PI / 180, z: L.sectorAt(t.x, t.y).floor })).filter(p => { const c = N.cell(p.x, p.y); return c >= 0 && N.home[c] && !L.sectorAt(p.x, p.y).sink && !L.sectorAt(p.x, p.y).acid && startsOf(L).every(s => Math.hypot(p.x - s[0], p.y - s[1]) > GUARD.start) && round(N, c); }), posts = []; const near = q => all.reduce((a, b) => Math.hypot(a.x - q.x, a.y - q.y) < Math.hypot(b.x - q.x, b.y - q.y) ? a : b); for (const key of this.items) if (key.key && all.length) { const p = near(key); if (!posts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < GUARD.apart)) posts.push(p); }       // (somebody always watches a key)
-    while (posts.length < most) { let best = null, far = GUARD.apart; for (const p of all) { const d = Math.min(...posts.map(q => Math.hypot(q.x - p.x, q.y - p.y))); if (d > far) { far = d; best = p; } } if (!best) break; posts.push(best); }
+    const all = L.things.filter(t => here(t) && MONSTERS.has(t.type)).map(t => ({ x: t.x, y: t.y, a: t.a * Math.PI / 180, z: L.sectorAt(t.x, t.y).floor })).filter(p => { const c = N.cell(p.x, p.y); return c >= 0 && N.home[c] && !L.sectorAt(p.x, p.y).sink && !L.sectorAt(p.x, p.y).acid && startsOf(L).every(s => Math.hypot(p.x - s[0], p.y - s[1]) > GUARD.start) && round(N, c); }), posts = []; if (L.giants) all.length = 0; const near = q => all.reduce((a, b) => Math.hypot(a.x - q.x, a.y - q.y) < Math.hypot(b.x - q.x, b.y - q.y) ? a : b); for (const key of this.items) if (key.key && all.length) { const p = near(key); if (!posts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < GUARD.apart)) posts.push(p); }       // (somebody always watches a key)
+    while (posts.length < most && all.length) { let best = null, far = GUARD.apart; for (const p of all) { const d = Math.min(...posts.map(q => Math.hypot(q.x - p.x, q.y - p.y))); if (d > far) { far = d; best = p; } } if (!best) break; posts.push(best); }
     posts.forEach((p, i) => { const f = sim.add('Guard', [p.x, p.y, p.a]); f.team = 1; f.guard = true; f.force = GUARD.force; f.hp = GUARD.hp; f.color = 1 + i % 7; if (ARMS[i % ARMS.length]) { R.arm(f, ARMS[i % ARMS.length]); f.weapon = f.main; } else { f.main = null; f.weapon = 'pistol'; } const b = new Bot(sim, f, { react: GUARD.react, aim: GUARD.aim, eyes: GUARD.eyes, ears: GUARD.ears }); b.post = { ...p, far: GUARD.far }; this.bots.push(b); });
     sim.on(e => { if (e.t === 'dead') { if (e.f.guard) this.down++; else if (this.room && e.w !== 'left' && this.players.includes(e.f)) e.f.down = true; } });       // (room: played together, so whoever falls can be helped up)
   }
   get left() { return this.keys.filter(k => !this.sim.level.keys.has(k)); }
   tick(dt) {
     const S = this.sim, up = this.players.filter(f => !f.dead); if (this.done || !up.length) return; this.t += dt;
+    if (S.level.giants) this.giants();
     for (const b of this.bots) if (b.state === 'fight' && !this.alarmed.has(b)) { this.alarmed.add(b); this.seen++; }
     for (const me of up) {
       if (me.suit > 0) me.suit = Math.max(0, me.suit - dt);
@@ -51,6 +55,16 @@ export class Mission {
     for (const o of this.items) if (!o.gone && Math.max(Math.abs(o.x - me.x), Math.abs(o.y - me.y)) < 36 && Math.abs(o.z - me.z) < 45) this.pick(o, me);
     const s = S.level.sectorAt(me.x, me.y, me.z); if ((s.sp & 31) === 9 && !this.found.has(s) && me.z < s.floor + 2) { this.found.add(s); S.tell({ t: 'secret', f: me, n: this.found.size, of: this.secrets }); }
     }
+  }
+  // the heavy robots: awake as soon as their pillars have sunk; never short of rockets; when the last one is down, the wall to the way out sinks
+  giants() {
+    const S = this.sim, L = S.level; let woke = 0; for (const b of this.bots) { const f = b.f; if (f.dead) continue; f.for_rocket = 2; if (!b.asleep) continue;
+      b.ring ||= L.sectors.filter(s => s.sink && s.lines.some(l => Math.hypot((l.x1 + l.x2) / 2 - f.x, (l.y1 + l.y2) / 2 - f.y) < 70)); if (b.ring.some(s => s.floor > s.downTo)) { if (b.ring.some(s => s.mover) && !this.stir) { this.stir = true; S.tell({ t: 'giants' }); } continue; }
+      b.asleep = false; woke++; b.room = S.nav.roomy(R.GIANT.wide + 1, TALL * f.big); const me = this.players.filter(p => !p.dead).sort((p, q) => Math.hypot(p.x - f.x, p.y - f.y) - Math.hypot(q.x - f.x, q.y - f.y))[0]; if (me) b.check(me.x, me.y, 2, me.z); }
+    if (!this.cleared && this.bots.every(b => b.f.dead)) { this.cleared = true; for (const s of L.sectors) if (s.tag === 666 && s.sink) L.sinks(s); S.tell({ t: 'cleared' }); }
+    // the way out is a place one walks into
+    this.out ||= L.lines.filter(l => L.WALK[l.sp] === 'out').reduce((b, l) => [Math.min(b[0], l.x1, l.x2), Math.min(b[1], l.y1, l.y2), Math.max(b[2], l.x1, l.x2), Math.max(b[3], l.y1, l.y2)], [1e9, 1e9, -1e9, -1e9]); const o = this.out;
+    if (this.cleared && this.t > (this.outT || 0)) for (const f of this.players) if (!f.dead && !this.done && f.x > o[0] && f.y > o[1] && f.x < o[2] && f.y < o[3]) { this.outT = this.t + 4; this.finish(f); break; }
   }
   // what guests have to know, and how their copy takes it over
   state() { return { k: [...this.sim.level.keys], g: this.items.filter(o => o.gone).map(o => o.i), d: this.down, b: this.bots.length, s: this.found.size, t: Math.round(this.t), n: this.seen, x: this.done ? (this.hidden ? 2 : 1) : 0, u: this.players.filter(f => f.suit > 0).map(f => [f.id, Math.ceil(f.suit)]) }; }

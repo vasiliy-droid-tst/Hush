@@ -52,7 +52,7 @@ export const called = k => WEAPONS[k]?.name || { grenade: 'Grenade', mine: 'Mine
 export const fitted = (f, name, w = f.weapon) => { const e = EXTRAS[name]; return f.fit[e.slot] === name && (!e.on || e.on.includes(w)); };
 export const magOf = (f, k) => { const m = WEAPONS[k].mag; return m && fitted(f, 'long', k) ? Math.round(m * 1.5) : m; };
 export const loudOf = (f, k) => WEAPONS[k].loud * (fitted(f, 'silencer', k) ? 0.2 : 1);
-export const steps = f => f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
+export const steps = f => f.big ? GIANT.steps : f.fit.self === 'soles' ? 0.55 : f.fit.self === 'plating' ? 1.3 : 1;
 export const beam = f => fitted(f, 'laser') && !f.dead && !f.busy && f.carry < 0.4;       // is its laser to be seen
 const heavy = (f, k) => fitted(f, 'silencer', k) || fitted(f, 'long', k) ? 1.2 : 1;
 // what does not go into the magazine goes back into the pocket
@@ -112,7 +112,7 @@ export const hurtLegs = f => (f.wounds.legL >= WOUND ? 1 : 0) + (f.wounds.legR >
 // after a blow to the head only the middle of the picture is clear. off: how far from the middle (radians) → how much further away it seems
 export const dizzy = (f, off) => f.daze > 0 && Math.abs(off) > 0.35 ? 2 : 1;
 export const slow = f => hurtArms(f) ? SLOWARM : 1;
-export const canRun = f => !f.winded && !hurtLegs(f) && f.low < 0.3 && !f.busy && f.stamina > 0;
+export const canRun = f => !f.big && !f.winded && !hurtLegs(f) && f.low < 0.3 && !f.busy && f.stamina > 0;
 // how far a shot may stray (radians): from the hip or aimed, standing or moving, crouched, with a hurt arm
 export function stray(f) {
   const w = WEAPONS[f.weapon]; if (!w.spread) return 0; const k = f.weapon === 'pistol' ? 1 : 0.5 * (w.light ?? 1), move = (f.gait === 'run' ? 0.07 : f.gait === 'still' ? 0 : 0.022) * k * (1 - 0.7 * f.aim);
@@ -127,13 +127,19 @@ export function recoil(f, name = f.weapon, dice = Math.random) {
 // how far a heavy hit moves whoever it hits, when switched on (32 = 1 metre): shot weapons with every pellet home, blasts right beside it
 export const SHOVE = { rifle: 3, revolver: 5, sniper: 8, shotgun: 18, double: 34, blast: 64, most: 72, low: 0.5, fade: 6 };
 export const force = (w, d) => !w.full || d <= w.full ? 1 : Math.max(w.least, 1 - (1 - w.least) * (d - w.full) / (w.weak - w.full));
-export const pace = (f, gait) => MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
+// the heavy robot of the last mission: how large, how broad, its health for one, two, three (then there are three of them) and four players; its armour: what is left of a hit from the front, and what a hit
+// on the open vents of its back does; how slow it walks and turns, how far its steps are heard; rest: how long it waits after each rocket; force: what is left of them
+export const GIANT = { size: 1.5, color: 10, wide: 24, hp: [250, 680, 560, 1000], front: 0.42, back: 1.5, open: 2, pace: 0.62, turn: 1.25, steps: 4.6, rest: 3.5, force: 0.28, react: 1.1, aim: 0.09, far: 1500 };
+export const giant = f => Object.assign(f, { big: GIANT.size, color: GIANT.color });
+// what its armour leaves of a blow that comes from (x, y): 1 for everybody else
+export const plate = (f, x, y) => { if (!f.big) return 1; const a = Math.atan2(y - f.y, x - f.x) - f.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > GIANT.open ? GIANT.back : GIANT.front; };
+export const pace = (f, gait) => (f.big ? GIANT.pace : 1) * MOVE[gait] * LIMP[hurtLegs(f)] * (gait === 'run' && f.fit.self === 'soles' ? 0.88 : 1);
 // one blow: takes health and armour, leaves wounds. Returns what it did
 export function strike(f, zone, dmg, { blast = false } = {}) {
   if (f.dead) return null; let d = dmg * (HIT[zone] ?? 1); if (zone in f.wounds && f.fit.self === 'plating') d *= 0.55;
   if (f.low > 0.9 && zone !== 'head' && !blast) d *= CROUCH;
   if (zone === 'body' && f.armour > 0) { const a = Math.min(f.armour, d * ARMOUR); f.armour -= a; d -= a; }
-  f.hp -= d; const before = (f.wounds[zone] ?? 0) >= WOUND; if (zone in f.wounds) f.wounds[zone] += d; if (zone === 'head') f.daze = DAZE;
+  f.hp -= d; const before = (f.wounds[zone] ?? 0) >= WOUND; if (zone in f.wounds && !f.big) f.wounds[zone] += d; if (zone === 'head' && !f.big) f.daze = DAZE;
   if (f.hp <= 0) { f.hp = 0; f.dead = true; }
   return { zone, dmg: d, wounded: zone in f.wounds && !before && f.wounds[zone] >= WOUND, killed: f.dead };
 }
