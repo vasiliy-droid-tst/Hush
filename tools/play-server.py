@@ -68,7 +68,7 @@ def places(d):          # what the page sends, reduced to weapon -> moment -> si
     for w, m in list(d.items())[:40]:
         if not re.fullmatch(r"[a-z]{1,12}", w):
             raise ValueError(w)
-        for k in ("walk", "aim", "run", "reload", "nwalk", "naim", "nrun", "nreload"):
+        for k in ("walk", "aim", "run", "reload", "nwalk", "naim", "nrun", "nreload", "saim", "nsaim"):
             if k in m:
                 v = [float(x) for x in m[k]]
                 if len(v) != 6 or not all(math.isfinite(x) and abs(x) <= 30 for x in v):

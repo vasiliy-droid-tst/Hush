@@ -1,14 +1,17 @@
 // Placing the weapons by hand: how the player likes to see each one, on top of where it is held from the start (HELD in models.js).
 // For each weapon and each of four moments (reload: on top of walk, while the weapon is turned to be loaded) six numbers: [further, left, up (Doom units), turn, tip, roll (radians)]. Only the
 // picture changes: shots go to the cross as ever. (The first half needs no screen: tests/place.js.)
+// saim: aiming with a sight fitted. The game itself puts the middle of that sight on the cross (line in pose.js), here and while playing, so it needs numbers of its own (the user, 2027-01-01: set by
+// hand it was off in the game, because the two were added up). As long as nothing was set for it, only how near the weapon is comes from `aim`.
 // Held close, a weapon has places of its own (NEAR + the moment), so the two ways of holding never disturb each other.
-export const NEAR = 'n', MOMENTS = ['walk', 'aim', 'run', 'reload', 'nwalk', 'naim', 'nrun', 'nreload'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
+export const NEAR = 'n', MOMENTS = ['walk', 'aim', 'run', 'reload', 'nwalk', 'naim', 'nrun', 'nreload', 'saim', 'nsaim'], LIMIT = [[-8, 24], [-22, 22], [-16, 22], [-1.6, 1.6], [-1.2, 1.2], [-1.6, 1.6]], NONE6 = [0, 0, 0, 0, 0, 0];
 const fit = a => LIMIT.map(([lo, hi], i) => { const v = Math.max(lo, Math.min(hi, +a?.[i])); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 0; });
 // whatever was saved or pasted, made safe; null = nothing to use
-export function clean(o, names) { if (!o || typeof o !== 'object') return null; const out = {}; for (const n of names) for (const m of MOMENTS) if (Array.isArray(o[n]?.[m])) { const v = fit(o[n][m]); if (v.some(x => x)) (out[n] ??= {})[m] = v; } return out; }
+export function clean(o, names) { if (!o || typeof o !== 'object') return null; const out = {}; for (const n of names) for (const m of MOMENTS) if (Array.isArray(o[n]?.[m])) { const v = fit(o[n][m]); if (v.some(x => x) || m.endsWith('saim')) (out[n] ??= {})[m] = v; } return out; }
+export const aimed = (w, n, sight) => sight ? w?.[n + 'saim'] || [w?.[n + 'aim']?.[0] || 0, 0, 0, 0, 0, 0] : w?.[n + 'aim'] || NONE6;
 // what counts right now: u = how far it is aimed, s = how far it is lowered for running
 // walking and aiming, a barrel points at the cross by itself; turning and tipping come on top of that (the user, 2026-12-31). Shots go to the cross all the same
-export function blend(all, name, u, s, near) { const w = all[name]; if (!w) return NONE6; const n = near ? NEAR : '', a = w[n + 'walk'] || NONE6, b = w[n + 'aim'] || NONE6, c = w[n + 'run'] || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
+export function blend(all, name, u, s, near, sight) { const w = all[name]; if (!w) return NONE6; const n = near ? NEAR : '', a = w[n + 'walk'] || NONE6, b = aimed(w, n, sight), c = w[n + 'run'] || NONE6; return a.map((v, i) => (v * (1 - u) + b[i] * u) * (1 - s) + c[i] * s); }
 // positions saved before that may hold turns that never showed: without them, so that nothing moves by itself
 export function still(o) { for (const n in o || {}) if (n !== 'saw') for (const m of ['walk', 'aim']) if (o[n][m]) o[n][m][3] = o[n][m][4] = 0; return o; }
 
@@ -22,6 +25,7 @@ export class Placing {
     el.innerHTML = `<h3>Place your weapons</h3><div class="two"><select data-a="w" aria-label="Weapon">${names.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select data-a="moment" aria-label="Moment"><option value="walk">Walking</option><option value="aim">Aiming</option><option value="run">Running</option><option value="reload">Reloading</option></select></div><div class="rows" data-b="menu"></div>
 <p class="how pc">Drag: move it. Right button: turn it. Wheel: closer or further. Shift and right button: lean it over.</p><div class="two touch"><button data-a="move" class="on">Finger moves it</button><button data-a="turn">Finger turns it</button></div>
 <label class="still" hidden>Reload stopped at<input type="range" data-a="at" min="0.14" max="0.84" step="0.01"></label><div class="rows">${ROWS.map((t, i) => `<label>${t}<input type="range" data-i="${i}" min="${LIMIT[i][0]}" max="${LIMIT[i][1]}" step="${i < 3 ? 0.1 : 0.01}"></label>`).join('')}</div><p class="how" data-b="fixed">With turn and tip in the middle the barrel points at the cross. Turned, it only looks different: shots still go to the cross.</p>
+<p class="how" data-b="sight" hidden></p>
 <div class="two"><button data-a="shoot">Shoot</button><button data-a="reload">Reload</button><button data-a="undo">Undo</button></div><div class="two"><button data-a="same">Same for all</button><button data-a="zero">Back to original</button></div><div class="two"><button data-a="code">Copy my settings</button><button data-a="done" class="main">Done</button></div><div class="two"><button data-a="all" class="main">Save all to the game</button></div><p class="how" data-b="said" role="status" hidden></p><textarea hidden readonly rows="3" aria-label="Your settings"></textarea>`;
     $('[data-a=w]').onchange = e => { this.w = e.target.value; this.q = -1; this.show(); }; $('[data-a=moment]').onchange = e => { this.moment = e.target.value; this.q = -1; this.show(); };
     for (const r of el.querySelectorAll('input[data-i]')) { let fresh = true; r.oninput = () => { if (fresh) this.keep(); fresh = false; const v = [...this.now()]; v[r.dataset.i] = +r.value * this.way(+r.dataset.i); this.set(v); }; r.onchange = () => { fresh = true; }; }
@@ -43,8 +47,10 @@ export class Placing {
   // a slider to the right always means: to the right on the screen, on whichever side the weapon is held
   way(i) { return i === 1 || i === 3 ? -this.look.side() : i === 5 ? this.look.side() : 1; }
   // where the numbers of this moment are kept, for the way of holding that is chosen now
-  get slot() { return (this.look.near?.() ? NEAR : '') + this.moment; }
-  now() { return this.all[this.w]?.[this.slot] || NONE6; }
+  get slot() { return (this.look.near?.() ? NEAR : '') + (this.sight ? 'saim' : this.moment); }
+  // the sight on this weapon, if that is what you see now
+  get sight() { return this.moment === 'aim' ? this.look.sight?.(this.w) || '' : ''; }
+  now() { return this.sight ? aimed(this.all[this.w], this.look.near?.() ? NEAR : '', true) : this.all[this.w]?.[this.slot] || NONE6; }
   keep() { this.past.push(JSON.stringify(this.all)); if (this.past.length > 60) this.past.shift(); }
   set(v) { (this.all[this.w] ??= {})[this.slot] = fit(v); this.save(); }
   get fixed() { return this.w !== 'saw' && (this.moment === 'walk' || this.moment === 'aim'); }
@@ -65,7 +71,7 @@ export class Placing {
   say(t) { const p = this.$('[data-b=said]'); p.textContent = t; p.hidden = !t; }
   save() { this.own = true; this.say(''); localStorage.setItem('hush.place2', JSON.stringify(clean(this.all, this.names.map(n => n[0])))); this.show(); }
   mode(t) { this.turning = t; this.$('[data-a=move]').classList.toggle('on', !t); this.$('[data-a=turn]').classList.toggle('on', t); }
-  show() { for (const f of this.twins || []) f(); const v = this.now(); for (const r of this.el.querySelectorAll('input[data-i]')) { r.value = v[r.dataset.i] * this.way(+r.dataset.i); } this.$('[data-b=fixed]').hidden = !this.fixed; this.$('[data-a=w]').value = this.w; this.$('[data-a=moment]').value = this.moment; this.$('textarea').hidden = true; this.$('.still').hidden = this.moment !== 'reload'; this.$('[data-a=at]').value = this.at; }
+  show() { for (const f of this.twins || []) f(); const v = this.now(); for (const r of this.el.querySelectorAll('input[data-i]')) { r.value = v[r.dataset.i] * this.way(+r.dataset.i); } this.$('[data-b=fixed]').hidden = !this.fixed; { const s = this.sight, p = this.$('[data-b=sight]'); p.hidden = !s; p.textContent = s ? `With the ${s} on it. "Back to original" puts the sight exactly round the cross. Aiming without a sight keeps its own position.` : ''; } this.$('[data-a=w]').value = this.w; this.$('[data-a=moment]').value = this.moment; this.$('textarea').hidden = true; this.$('.still').hidden = this.moment !== 'reload'; this.$('[data-a=at]').value = this.at; }
   // how far the reload is that you see: running, or stopped where the slider is; -1 = none
   get loading() { return this.q >= 0 ? this.q : this.moment === 'reload' ? this.at : -1; }
   code() { const t = this.$('textarea'), b = this.$('[data-a=code]'); t.value = JSON.stringify(clean(this.all, this.names.map(n => n[0])) || {}); t.hidden = false; t.select(); const said = s => { b.textContent = s; setTimeout(() => { b.textContent = 'Copy my settings'; }, 1500); }; if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => said('Copied'), () => said('Copy it from the box')); else said('Copy it from the box'); }

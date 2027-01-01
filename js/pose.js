@@ -66,7 +66,8 @@ export function firstPerson(name, C, v) {
   const h0 = v.near && NEAR[name]?.turn ? { ...HELD[name], ...NEAR[name] } : HELD[name], h = v.line ? { ...h0, line: v.line } : h0, u = v.near && name === 'saw' ? 0 : ease(v.up || 0), sp = ease(v.sprint || 0), low = Math.max(v.lift || 0, name === 'fist' ? sp * 0.42 : 0); const sd = v.side ?? 1, m = sd || 0.3, far = (v.small || 0) * 8, near = v.near ? NEAR[name] : null, H0 = near ? near.at : h.hip, hip = [H0[0] + far, H0[1] * sd, H0[2] - (v.tall || 0) * 5 - (sd ? 0 : 1.5)]; let p = mix(hip, h.sight ? [hip[0] + (near ? near.aim ?? 2 : 1), hip[1] * (near ? 0.16 : 0.42), (hip[2] - h.sight) / 2 + 0.2 - (h.dip || 0)] : hip, u); if (h.line) p = mix(hip, [hip[0] + (near?.aim ?? 1), 0, -h.line], u);       // (an open sight comes round the cross)
   const k = (v.kick || 0) * (h.kick || 0);
   // free aim: the grip goes GRIP of the way with the cross, and the barrel always points straight at the cross (`more`), so a shot leaves along the barrel
-  const to = v.to || [0, 0], gs = h.mz ? GRIP : 1; if (to[0] || to[1]) C = all(C, rz(to[0] * gs), ry(to[1] * gs));
+  // (aimed through a window, the whole weapon goes with the cross, or the cross would leave the window)
+  const to = v.to || [0, 0], gs = h.mz ? GRIP + (h.line ? (1 - GRIP) * u : 0) : 1; if (to[0] || to[1]) C = all(C, rz(to[0] * gs), ry(to[1] * gs));
   const q = v.q ?? -1, shake = name === 'saw' && v.mag > 0 ? Math.sin(v.t * 90) * (v.cut ? 0.16 : 0.05) : 0;
   p = [p[0] - k * 0.75 - low * 2, p[1] + v.bx * (1 - 0.85 * u), p[2] + v.bz * (1 - 0.85 * u) - low * 13 + k * 0.12 + shake];
   const over = sd || 1, ld = q < 0 ? 0 : ease(q / 0.14) * (1 - ease((q - 0.84) / 0.16)); if (ld) p = add3(p, [(h.across || 0) + 6, over * 1.2, (name === 'saw' || name === 'chain' ? 3.4 : 2.6) + (v.tall || 0) * 2], ld); if (name !== 'fist') p = add3(p, [(h.across || 0) + 5, over * -0.5 + v.bx * 0.9, -1.2 + v.bz * 1.2], sp);
