@@ -1,6 +1,6 @@
 // The levels to choose from: Freedoom's and FreeDM's, packed with tools/pack.py. In what is sent online a map goes by its id.
 // plain: nothing added to it. v2: with the bridges and crates of extra3d.js; its original (id …-org) uses the same file (of).
-import { EXTRA } from './extra3d.js'; import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Level3 } from './level3.js'; import { Nav3 } from './nav3.js'; import { Air } from './geo.js';
+import { EXTRA } from './extra3d.js'; import { Wad } from './wad.js'; import { Level } from './level.js'; import { Nav } from './nav.js'; import { Level3 } from './level3.js'; import { Nav3 } from './nav3.js'; import { Air } from './geo.js'; import { RANGE } from './range.js';
 export const MAPS = [
   { id: 'e1m1', lump: 'E1M1', plain: true, mission: true, next: 'e1m2', guards: 7, name: 'Mission 1: Outer Prison', about: 'Alone or together (1 to 4): get in, find the blue key and the way out. Guards walk their rounds. Stay in the dark, or fight.' },
   { id: 'e1m2', lump: 'E1M2', plain: true, mission: true, next: 'e1m3', guards: 7, name: 'Mission 2: Communications Center', about: 'Alone or together (1 to 4): three keys, a teleporter, floors that sink, and more guards. What you carried out of Mission 1 comes along.' },
@@ -60,7 +60,8 @@ export const MAPS = [
 ];
 // maps that stay on this PC and the home network (data/private, which git ignores): there or not there
 export async function ownMaps() { try { const r = await fetch('data/private/maps.json', { cache: 'no-cache' }); if (r.ok) for (const m of await r.json()) if (!MAPS.some(q => q.id === m.id)) MAPS.push({ ...m, private: true }); } catch {} }
-export const mapOf = id => MAPS.find(m => m.id === id) || MAPS.find(m => !m.mission);
+// (the weapon range is no map for a game: it is not in the table)
+export const mapOf = id => id === RANGE.id ? RANGE : MAPS.find(m => m.id === id) || MAPS.find(m => !m.mission);
 export async function fetchMap(id) {
   const m = mapOf(id), P = m.private ? 'data/private/' : 'data/', r = await fetch(`data/${m.of || m.id}.wad`, { cache: 'no-cache' }); if (!r.ok) throw new Error('The map could not be loaded.');
   const wad = new Wad(await r.arrayBuffer()), level = m.private ? new Level3(await (await fetch(`${P}${m.id}.json`, { cache: 'no-cache' })).json()) : new Level(wad.level(m.lump), EXTRA[m.id], m.mission); level.guards = m.guards; level.without = m.without; level.burn = m.burn; level.leaps = m.leaps; level.giants = m.giants; level.wade = m.wade;       // (without: things nobody can get at; burn: how much acid hurts there; wade: pools nobody can avoid)

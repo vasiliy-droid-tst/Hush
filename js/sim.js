@@ -18,7 +18,7 @@ export const eyeAt = f => f.peek && f.lean > 0.5 ? f.peek : f;
 
 export class Sim {
   constructor(level, nav) {
-    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = []; this.guest = false; this.silent = false; this.shoves = false; this.limbs = true; this.keeps = false; this.moods = new WeakMap(); this.past = null;      // (limbs: a shot hits the part of the body that is really there; off: the simple rule, a flat figure across the line of sight, R.zoneAt. guest: somebody else's PC runs this game, here only my own moves are foreseen; silent: moves done over again)
+    this.level = level; this.nav = nav; this.fighters = []; this.bodies = []; this.lures = []; this.bolts = []; this.blood = []; this.t = 0; this.quiet = 0; this.bell = 0; this.next = 1; this.listeners = []; this.guest = false; this.silent = false; this.shoves = false; this.limbs = true; this.keeps = false; this.meter = null; this.moods = new WeakMap(); this.past = null;      // (limbs: a shot hits the part of the body that is really there; off: the simple rule, a flat figure across the line of sight, R.zoneAt. guest: somebody else's PC runs this game, here only my own moves are foreseen; silent: moves done over again)
     level.on = e => { const c = level.centre(e.sec); this.tell({ ...e, x: c.x, y: c.y, z: e.sec.floor + 40 }); if (e.t !== 'shut' && e.t !== 'liftstop') this.noise(c.x, c.y, e.sec.floor, e.t === 'lift' ? R.LOUD.lift : e.quiet ? R.LOUD.doorQuiet : R.LOUD.door, e.t, null); };
     this.tele = level.lines.filter(l => l.sp === 97).map(l => ({ l, to: level.things.find(t => t.type === 14 && level.sectorAt(t.x, t.y).tag === l.tag) })).filter(t => t.to);
   }
@@ -26,7 +26,7 @@ export class Sim {
   get acid() { if (this.pits) return this.pits; const N = this.nav, L = this.level, on = new Set(); for (const i of N.places) if (i < N.N) on.add(L.sectorAt(...N.at(i))); return this.pits = new Set(L.sectors.filter(s => R.ACID.kinds.includes(s.sp & 31) && (!on.has(s) || L.wade?.includes(s.i)))); }
   burn(f, dt) {
     if (this.guest || f.dead) return; if (f.suit > 0) { f.burnT = 0.1; return; } if (this.level.three) { if ((f.pitT = (f.pitT || 0) - dt) <= 0) { f.pitT = 0.5; f.pit = f.vz || !this.nav.lost(f.x, f.y, f.z) ? 0 : (f.pit || 0) + 0.5; } if (!this.level.hot(f.x, f.y, f.z) && !(f.pit > 8)) { /* (after eight seconds in a pit without a way out it burns too, or the round would never end) */ f.burnT = 0.1; return; } } else { if (!this.acid.size) return; const s = this.level.sectorAt(f.x, f.y, f.z); if (!this.acid.has(s) || f.z > s.floor + 1) { f.burnT = 0.1; return; } }
-    if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = R.strike(f, 'body', this.level.burn || (this.level.mission === 'acid' ? R.ACID.mild : R.ACID.dmg), { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
+    if ((f.burnT = (f.burnT ?? 0.1) - dt) > 0) return; f.burnT = R.ACID.every; const r = this.blow(null, 'acid', null, f, 'body', this.level.burn || (this.level.mission === 'acid' ? R.ACID.mild : R.ACID.dmg), { blast: true }); if (r) this.hurt(f, f, r, { x: f.x, y: f.y, z: f.z + 12 }, 'acid');
   }
   on(fn) { this.listeners.push(fn); }
   tell(e) { if (this.silent || (this.guest && e.t !== 'noise' && e.t !== 'fire')) return; for (const f of this.listeners) f(e); }
@@ -195,7 +195,7 @@ export class Sim {
     for (const [o, e] of hits) {
       if (R.mates(f, o)) continue;
       let dmg = w.dmg * (R.fitted(f, 'silencer') ? 0.85 : 1) * (f.guard ? f.force : 1); if (w.back && Math.cos(f.yaw - o.yaw) > 0.5) { dmg *= w.back * 1.6; } let worst = null; dmg *= R.plate(o, f.x, f.y);
-      for (const [zone, n] of Object.entries(e.zones)) { const r = R.strike(o, zone, dmg * n); if (r) { if (!worst || r.killed || r.dmg > worst.dmg) worst = r; } }
+      for (const [zone, n] of Object.entries(e.zones)) { const r = this.blow(f, f.weapon, e.at, o, zone, dmg * n); if (r) { if (!worst || r.killed || r.dmg > worst.dmg) worst = r; } }
       if (worst) this.hurt(f, o, worst, e.at, f.weapon); if (worst && R.SHOVE[f.weapon]) this.shove(o, Math.cos(f.yaw), Math.sin(f.yaw), R.SHOVE[f.weapon] * Object.values(e.zones).reduce((a, b) => a + b, 0) / (w.pellets || 1));
     }
   }
@@ -218,6 +218,8 @@ export class Sim {
     if (!this.shoves || o.dead || o.big || far < 0.5) return; const S = R.SHOVE, l = Math.hypot(dx, dy); if (l < 0.01) { dx = -Math.cos(o.yaw); dy = -Math.sin(o.yaw); } const k = far * S.fade * (1 - (1 - S.low) * o.low) / (l < 0.01 ? 1 : l);
     o.pushX += dx * k; o.pushY += dy * k; const v = Math.hypot(o.pushX, o.pushY), m = S.most * S.fade; if (v > m) { o.pushX *= m / v; o.pushY *= m / v; }
   }
+  // one blow to one part of the body; the weapon range measures each of them (range.js)
+  blow(by, w, at, o, zone, dmg, how) { const a = o.armour, r = R.strike(o, zone, dmg, how); if (r && this.meter && !this.silent) { const p = at || { x: o.x, y: o.y, z: o.z + tallOf(o) / 2 }; this.meter({ by, f: o, w, zone, dmg: r.dmg, soaked: a - o.armour, killed: r.killed, x: p.x, y: p.y, z: p.z }); } return r; }
   hurt(f, o, r, at, w) {
     this.quiet = 0; this.bell = 0; o.pain = 0.25; o.hitFrom = f ? Math.atan2(f.y - o.y, f.x - o.x) : null; if (o.busy && o.busy.k !== 'swap') o.busy = null; this.tell({ t: 'hit', by: f, f: o, ...r, x: at.x, y: at.y, z: at.z, w }); if (w === 'fist') this.noise(o.x, o.y, o.z, R.WEAPONS.fist.hit, 'thump', f);
     this.bleed(o.x + rnd() * 14, o.y + rnd() * 14, o.z, 5 + Math.random() * 5); this.noise(o.x, o.y, o.z + 40, r.killed ? R.LOUD.die : R.LOUD.pain, r.killed ? 'die' : 'pain', o);
@@ -257,7 +259,7 @@ export class Sim {
       b.t += dt; const w = R.WEAPONS[b.kind], dx = b.vx * dt, dy = b.vy * dt, dz = b.vz * dt, c = this.level.cast(b.x, b.y, b.z, b.x + dx, b.y + dy, b.z + dz), h = this.body(b.by, b.x, b.y, b.z, dx, dy, dz, c.t, false, null, b.kind === 'rocket' ? 3 : 2);
       if (!h && !c.what) { b.x += dx; b.y += dy; b.z += dz; if (b.t > 6) b.gone = true; continue; }
       b.gone = true; if (!h) this.struck(b.by, c); const q = h || c, s = Math.hypot(dx, dy, dz) || 1, x = q.x - dx / s * 6, y = q.y - dy / s * 6, z = q.z - dz / s * 6;
-      if (h && !R.mates(b.by, h.f)) { const r = R.strike(h.f, h.zone, w.dmg * (b.by?.guard ? b.by.force : 1) * R.plate(h.f, h.f.x - b.vx, h.f.y - b.vy), { blast: !!w.blast }); if (r) this.hurt(b.by, h.f, r, h, b.kind); }
+      if (h && !R.mates(b.by, h.f)) { const r = this.blow(b.by, b.kind, h, h.f, h.zone, w.dmg * (b.by?.guard ? b.by.force : 1) * R.plate(h.f, h.f.x - b.vx, h.f.y - b.vy), { blast: !!w.blast }); if (r) this.hurt(b.by, h.f, r, h, b.kind); }
       if (w.blast) this.boom(x, y, z, w, b); else if (c.what !== 'sky' || h) { this.tell({ t: 'splash', x, y, z }); this.noise(x, y, z, R.LOUD.splash, 'splash', null, b.by); }
     }
     this.bolts = this.bolts.filter(b => !b.gone);
@@ -267,7 +269,7 @@ export class Sim {
     for (const o of this.lures) if (o.kind === 'mine' && !o.trip && !o.gone && Math.hypot(o.x - x, o.y - y, o.z - z) < w.radius * 0.8) { o.trip = 0.12; o.lit = b.by; }       // (set off by another blast: that counts for whoever began it)
     for (const o of this.fighters) {
       if (o.dead || R.mates(b.by, o) || (o.big && o === b.by)) continue; const t = tallOf(o), mid = o.z + t / 2, d = Math.max(0, Math.hypot(o.x - x, o.y - y, Math.max(0, Math.abs(z - mid) - t / 2)) - 14); if (d >= w.radius || !(this.level.sees({ x, y, z }, { x: o.x, y: o.y, z: mid }) || this.level.sees({ x, y, z }, { ...bent(o, 0.9), z: o.z + t * 0.9 }))) continue;
-      const k = w.blast * (1 - d / w.radius) * (b.by?.guard ? b.by.force : 1) * R.plate(o, x, y), l = R.strike(o, Math.random() < 0.5 ? 'legL' : 'legR', k * 0.35, { blast: true }), r = o.dead ? l : R.strike(o, 'body', k * 0.8, { blast: true }); if (l?.wounded && !r.killed) r.wounded = true, r.zone = l.zone; this.hurt(b.by, o, r, { x: o.x, y: o.y, z: mid }, b.kind); this.shove(o, o.x - x, o.y - y, R.SHOVE.blast * (1 - d / w.radius));
+      const k = w.blast * (1 - d / w.radius) * (b.by?.guard ? b.by.force : 1) * R.plate(o, x, y), l = this.blow(b.by, b.kind, null, o, Math.random() < 0.5 ? 'legL' : 'legR', k * 0.35, { blast: true }), r = o.dead ? l : this.blow(b.by, b.kind, null, o, 'body', k * 0.8, { blast: true }); if (l?.wounded && !r.killed) r.wounded = true, r.zone = l.zone; this.hurt(b.by, o, r, { x: o.x, y: o.y, z: mid }, b.kind); this.shove(o, o.x - x, o.y - y, R.SHOVE.blast * (1 - d / w.radius));
     }
   }
 

@@ -1,13 +1,13 @@
 // gjs -m tools/bake.js <map id> <raw file>: hangs lamps in the rooms and works out their light and shadows, once.
 // How bright a room is on the whole stays as the map's maker wanted it (hiding depends on it). Writes data/<id>.light (light in the air + lamps)
 // and the light map as raw RGB (tools/bake.sh turns it into data/<id>.lm.png).
-import GLib from 'gi://GLib'; import { open } from '../tests/load.js'; import { MAPS } from '../js/maps.js'; import { faces, PROBE, PROBEZ, CELL } from '../js/geo.js';
-const m = MAPS.find(q => q.id === ARGV[0]), { level: L, nav: N, wad } = open(m.id, m.lump), t0 = Date.now(), say = s => print(`${m.id} ${((Date.now() - t0) / 1000).toFixed(0)} s: ${s}`);
+import GLib from 'gi://GLib'; import { open } from '../tests/load.js'; import { mapOf } from '../js/maps.js'; import { faces, PROBE, PROBEZ, CELL } from '../js/geo.js';
+const m = mapOf(ARGV[0]), { level: L, nav: N, wad } = open(m.id, m.lump), t0 = Date.now(), say = s => print(`${m.id} ${((Date.now() - t0) / 1000).toFixed(0)} s: ${s}`);
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, REACH = 560, MOON = (v => v.map(c => c / Math.hypot(...v)))([0.42, 0.3, 0.86]);
 const dims = k => { const p = k[0] === 'f' ? { w: 64, h: 64 } : wad.texture(k.slice(2)); return p || { w: 64, h: 128 }; };
 const free = (a, b) => { const c = L.cast(a[0], a[1], a[2], b[0], b[1], b[2]); return c.what === null || c.t > 0.985; }, moonlit = p => L.cast(p[0], p[1], p[2], p[0] + MOON[0] * 3000, p[1] + MOON[1] * 3000, p[2] + MOON[2] * 3000).what === 'sky';
 // ---- where lamps hang: in every lit room, well apart, away from the walls
-const WARM = [255, 206, 148], COLD = [196, 218, 255], GREEN = [206, 255, 190]; const lamps = [], area = new Map(); const PLAIN = !!MAPS.find(m => m.id === ARGV[0]).plain;       // plain maps: nothing is added to them, the light has no lamp to be seen
+const WARM = [255, 206, 148], COLD = [196, 218, 255], GREEN = [206, 255, 190]; const lamps = [], area = new Map(); const PLAIN = !!m.plain;       // plain maps: nothing is added to them, the light has no lamp to be seen
 for (const p of L.pieces()) { let a = 0; p.pts.forEach((q, i) => { const r = p.pts[(i + 1) % p.pts.length]; a += q[0] * r[1] - r[0] * q[1]; }); area.set(p.sec, (area.get(p.sec) || 0) + Math.abs(a / 2)); }
 const border = (x, y, s) => { let d = 1e9; for (const l of L.near(x, y)) { if (l.back && Math.abs(l.front.ceil0 - l.back.ceil0) < 9) continue; const q = Math.max(0, Math.min(1, ((x - l.x1) * l.dx + (y - l.y1) * l.dy) / l.len / l.len)); d = Math.min(d, Math.hypot(x - l.x1 - l.dx * q, y - l.y1 - l.dy * q)); } return d; };
 const order = L.sectors.filter(s => !s.sky && !s.door && !s.lift && s.light >= 92 && s.ceil0 - s.floor0 >= 60 && (area.get(s.i) || 0) > 3500).sort((a, b) => b.light - a.light || area.get(b.i) - area.get(a.i)), spots = new Map();
