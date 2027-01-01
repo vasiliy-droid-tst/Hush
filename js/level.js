@@ -6,7 +6,7 @@ const DOOR = { 1: 'use', 26: 'use', 27: 'use', 28: 'use', 31: 'stay', 32: 'stay'
 const SWITCH = { 103: 'open', 133: 'open', 135: 'open', 137: 'open', 62: 'lift', 123: 'lift' };
 const WALK = { 88: 'lift', 120: 'lift' };
 // missions (mission.js) only: doors that need a key, doors opened by walking past, floors that sink for good, the way out
-const LOCK = { 26: 'blue', 32: 'blue', 27: 'yellow', 34: 'yellow', 28: 'red', 33: 'red' }, PRESS = { ...SWITCH, 23: 'sink', 71: 'sink', 102: 'sink', 63: 'open', 7: 'stairs', 20: 'rise', 61: 'open', 112: 'open', 114: 'open', 11: 'exit', 51: 'exit' }, PASS = { ...WALK, 2: 'open', 109: 'open', 38: 'sink', 19: 'sink', 36: 'sink', 58: 'rise', 22: 'rise', 105: 'open', 107: 'close' }, SHOT = { 46: 'open' };       // (105, 114: in the original such a door shuts again after a while; here it stays open, so nobody is locked in. 107: slams shut behind you. SHOT: opened by hitting it)
+const LOCK = { 26: 'blue', 32: 'blue', 27: 'yellow', 34: 'yellow', 28: 'red', 33: 'red', 133: 'blue', 135: 'red', 137: 'yellow' }, PRESS = { ...SWITCH, 23: 'sink', 71: 'sink', 102: 'sink', 63: 'open', 7: 'stairs', 20: 'rise', 61: 'open', 112: 'open', 114: 'open', 11: 'exit', 51: 'exit' }, PASS = { ...WALK, 2: 'open', 109: 'open', 38: 'sink', 19: 'sink', 36: 'sink', 58: 'rise', 22: 'rise', 105: 'open', 107: 'close', 75: 'close', 53: 'lift' }, SHOT = { 46: 'open' };       // (105, 114: in the original such a door shuts again after a while; here it stays open, so nobody is locked in. 107, 75: slams shut behind you. 53: a platform that from then on goes up and down by itself. SHOT: opened by hitting it)
 // (how far a floor sinks: to the lowest floor beside it, or to the highest, or to 8 above that)
 const DEEP = { 23: 0, 38: 0, 19: 1, 102: 1, 71: 2, 36: 2 };
 export const NOT = 0xffff;
@@ -36,7 +36,7 @@ export class Level {
     this.doors = new Set(); this.lifts = new Set();
     for (const l of this.lines) {
       if (DOOR[l.sp] && l.back) { this.doors.add(l.back); l.back.stay = DOOR[l.sp] === 'stay'; }
-      const k = this.SWITCH[l.sp] || this.WALK[l.sp] || (mission && SHOT[l.sp]); if (k && k !== 'exit') for (const s of this.sectors) if (s.tag === l.tag && l.tag) { if (k === 'stairs') { this.stairs(s); continue; } if (k === 'rise') { s.rise = true; if (l.sp === 20 || l.sp === 22) { if (s.upTo) continue; s.upTo = Math.min(...this.around(s).map(q => q.floor0).filter(f => f > s.floor0)); s.barred = true; s.fpic = l.front.fpic; s.sp = 0; /* (in the original it changes when it comes up: here it is a platform from the start, not acid) */ } else s.upTo = s.floor0 + 24; continue; } (k === 'lift' || k === 'sink' ? this.lifts : this.doors).add(s); if (k === 'sink') { s.sink = s.barred = true; s.deep = DEEP[l.sp]; } } if (mission && LOCK[l.sp] && l.back) l.back.barred = true;
+      const k = this.SWITCH[l.sp] || this.WALK[l.sp] || (mission && SHOT[l.sp]); if (k && k !== 'exit') for (const s of this.sectors) if (s.tag === l.tag && l.tag) { if (k === 'stairs') { this.stairs(s); continue; } if (k === 'rise') { s.rise = true; if (l.sp === 20 || l.sp === 22) { if (s.upTo) continue; s.upTo = Math.min(...this.around(s).map(q => q.floor0).filter(f => f > s.floor0)); s.barred = true; s.fpic = l.front.fpic; s.sp = 0; /* (in the original it changes when it comes up: here it is a platform from the start, not acid) */ } else s.upTo = s.floor0 + 24; continue; } (k === 'lift' || k === 'sink' ? this.lifts : this.doors).add(s); if (l.sp === 53) s.always = true; if (k === 'sink') { s.sink = s.barred = true; s.deep = DEEP[l.sp]; } } if (mission && LOCK[l.sp] && DOOR[l.sp] && l.back) l.back.barred = true;
     }
     for (const s of this.doors) { s.door = true; s.openTo = Math.min(...this.around(s).map(q => q.ceil)) - 4; s.byHand = this.lines.some(l => DOOR[l.sp] && l.back === s); }
     // a mission with 'acid': every pool burns, and nobody of the computer's walks into one (nav.js)
@@ -166,7 +166,8 @@ export class Level {
     for (const l of this.lines) {
       const den = c * far * l.dy - s * far * l.dx; if (Math.abs(den) < 1e-9) continue;
       const t = ((l.x1 - o.x) * l.dy - (l.y1 - o.y) * l.dx) / den, u = ((l.x1 - o.x) * s - (l.y1 - o.y) * c) * far / den; if (t < 0 || t > bt || u < 0 || u > 1) continue;
-      const solid = !l.back || l.back.ceil - l.back.floor < 40 || l.front.ceil - l.front.floor < 40 || Math.abs(l.back.floor - o.z) > 40;
+      const low = q => q.ceil - q.floor < (this.mission && !q.door ? 8 : 40), solid = !l.back || low(l.back) || low(l.front) ||       // (missions: some switches sit in low recesses)
+        Math.abs(l.back.floor - o.z) > 40;
       if ((DOOR[l.sp] && l.back) || this.SWITCH[l.sp]) { best = l; bt = t; } else if (solid) { best = null; bt = t; }
     }
     return best;
@@ -209,7 +210,7 @@ export class Level {
   tick(dt, bodies = []) {
     for (const s of this.sectors) {
       const m = s.mover; if (!m) continue; this.changed = true;
-      if (m.dir === 0) { if (m.wait > 0) { m.wait -= dt; if (m.wait <= 0) { m.dir = m.door ? -1 : 1; this.on?.({ t: m.door ? 'close' : 'lift', sec: s, quiet: m.quiet }); } } continue; }
+      if (m.dir === 0) { if (m.wait > 0) { m.wait -= dt; if (m.wait <= 0) { m.dir = m.door || (s.always && s.floor > s.downTo + 1) ? -1 : 1; if (!s.always) this.on?.({ t: m.door ? 'close' : 'lift', sec: s, quiet: m.quiet }); } } continue; }
       if (m.door) {
         s.ceil += m.dir * m.speed * dt;
         if (m.dir > 0 && s.ceil >= s.openTo) { s.ceil = s.openTo; if (m.stay) s.mover = null; else { m.dir = 0; m.wait = 5; } }
@@ -222,6 +223,7 @@ export class Level {
         if (m.sink && s.floor <= s.downTo) { s.floor = s.downTo; s.mover = null; s.barred = false; this.on?.({ t: 'liftstop', sec: s }); }
         else if (m.dir < 0 && s.floor <= s.downTo) { s.floor = s.downTo; m.dir = 0; m.wait = 3; }
         if (m.rise) { if (s.floor >= s.upTo) { s.floor = s.upTo; s.mover = null; s.barred = false; this.on?.({ t: 'liftstop', sec: s }); } }
+        else if (m.dir > 0 && s.always && s.floor >= s.floor0) { s.floor = s.floor0; m.dir = 0; m.wait = 3; }
         else if (m.dir > 0 && s.floor >= s.floor0) { s.floor = s.floor0; s.mover = null; this.on?.({ t: 'liftstop', sec: s }); }
         for (const b of bodies) if ((Math.abs(b.z - was) < 2 || b.z < s.floor) && this.sectorAt(b.x, b.y) === s) b.z = s.floor;
       }

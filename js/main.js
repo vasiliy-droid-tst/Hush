@@ -347,7 +347,7 @@ const shotOf = f => ({ q: f.busy?.k === 'reload' ? 1 - f.busy.t / f.busy.all : -
 function robot(f, dt) {
   const m = stride(mood(f), f, dt, !online() && !bots.some(b => b.f === f && b.state !== 'patrol')), light = sim.lightAt(f), glow = f.dead ? Math.max(0, 1 - f.deadT) * (Math.sin(now * 60) > 0 ? 1 : 0.2) : 1 - 0.7 * f.low, p = stand(f, m, level, now);       // (limbs.js: the shots are judged on the same joints)
   if (p.gun && M.HELD[f.weapon].mz) muzzles.set(f, at(p.gun[0], M.HELD[f.weapon].mz[0], 0, M.HELD[f.weapon].mz[1]));
-  const c = f.color ?? 1, out = [{ mesh: slender(c) ? view.mesh('scout' + c, () => M.scout(PAINT[c])) : view.mesh('robot' + c, () => M.robot(PAINT[c])), joints: p.body, light, glow }]; if (p.gun) out.push({ mesh: view.mesh(f.weapon, () => M.gun(f.weapon)), joints: p.gun, light, glow: f.weapon === 'plasma' && f.mag.plasma < 1 ? 0.1 : 1 }, ...parts(f, f.weapon, p.gun, light)); if (p.gun && R.beam(f) && f.gait !== 'run') laser(f, at(p.gun[0], M.HELD[f.weapon].mz[0], 0, M.FITS.laser[f.weapon][1]), out); return out;
+  const c = f.color ?? 1, out = [{ mesh: f.big ? view.mesh('giant', () => M.giant()) : slender(c) ? view.mesh('scout' + c, () => M.scout(PAINT[c])) : view.mesh('robot' + c, () => M.robot(PAINT[c])), joints: p.body, light, glow }]; if (p.gun) out.push({ mesh: view.mesh(f.weapon, () => M.gun(f.weapon)), joints: p.gun, light, glow: f.weapon === 'plasma' && f.mag.plasma < 1 ? 0.1 : 1 }, ...parts(f, f.weapon, p.gun, light)); if (p.gun && R.beam(f) && f.gait !== 'run') laser(f, at(p.gun[0], M.HELD[f.weapon].mz[0], 0, M.FITS.laser[f.weapon][1]), out); return out;
 }
 let now = 0;
 // what is fitted to a gun, on the joints of that gun

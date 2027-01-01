@@ -257,6 +257,35 @@ export function scout(accent = [0.1, 0.27, 0.32]) {
   }
   return s.done();
 }
+// the heavy robot of the last mission: on the same joints as the others (drawn larger: `f.big` in limbs.js), but a walking strongbox: no neck,
+// thick plates with scuffed warning edges, a slit for an eye, and on its back the hot vents, the one place without armour
+const IRON = [0.085, 0.088, 0.09, 0.22], PLATE = [0.125, 0.12, 0.105, 0.2], WARN = [0.3, 0.19, 0.035, 0.18], HOT = [1, 0.3, 0.05, 0.2, 1], SLIT = [1, 0.1, 0.04, 0.2, 1];
+export function giant() {
+  const s = new Shape(), bolts = (x, y, z, n, dy) => { s.paint(STEEL); for (let i = 0; i < n; i++) s.put(tr(x, y + i * dy, z)).rod(-0.2, 0.35, 0.45, 6); s.put(); };
+  // hips: a broad girdle with a hanging apron plate, in front and on both sides
+  s.on(0).put().paint(IRON).loft([[3, 5, 8], [0.5, 5.8, 9.2], [-2.4, 5, 7.4], [-4.6, 3, 3.6]], 3.6, 24); s.paint(PLATE).plate([[5.2, 2.6], [6.9, 1.8], [6.2, -4.6], [4.4, -7], [3.6, -4]], 6.4, 0.6); s.paint(WARN).box(6.5, 0, 1.2, 0.5, 5.6, 0.9, 0.15); for (const k of [-1, 1]) s.paint(PLATE).put(tr(0, 9.4 * k, -1), rx(0.18 * k)).plate([[3.6, 2.6], [4.2, -2.6], [0, -5.6], [-4.2, -2.6], [-3.6, 2.6]], 1.4, 0.4); s.put();
+  // belly of thick rings, over it the strongbox: a slab of a chest that juts forward
+  s.on(1).put().paint(BLACK).loft([[-1.6, 4.4, 7], [6, 4.8, 7.6]], 3, 20); s.paint(IRON); for (let i = 0; i < 3; i++) s.loft([[0.1 + i * 1.9, 4.8, 7.3], [0.4 + i * 1.9, 5.5, 8], [1.3 + i * 1.9, 5.5, 8], [1.6 + i * 1.9, 4.8, 7.3]], 3, 20);
+  s.paint(PLATE).loft([[4.8, 5.2, 8.4, 0.3], [6.4, 7.4, 11, 0.5], [10, 8.4, 12.6, 0.7], [15.4, 8.2, 12.8, 0.3], [18.4, 6.4, 10.6, -0.4], [19.4, 4.6, 8, -0.8]], 4.2, 28);
+  s.paint(IRON).put(tr(8.3, 0, 11), ry(-0.1)).plate([[0, -4.6], [1.5, -3.8], [1.8, 3.4], [0.4, 4.8]], 17.6, 0.5); s.paint(WARN).put(tr(9.5, 0, 15.2)).box(0, 0, 0, 0.5, 16, 0.9, 0.15).box(-0.3, 0, -7.9, 0.5, 13, 0.8, 0.15); s.paint(BLACK).put(tr(10, 0, 10.9)); for (let i = 0; i < 4; i++) s.box(-0.25, 0, -2.2 + i * 1.5, 0.6, 7, 0.6, 0.1); s.put(); for (const k of [-1, 1]) bolts(9.7, 6.6 * k, 13.6, 1, 0), bolts(9.5, 6.6 * k, 8.6, 1, 0);
+  // the back: two tanks, and between them the open vents that glow
+  s.paint(BLACK).loft([[6, 2.4, 6.4, -7.4], [17, 2.6, 6.8, -7]], 4, 18); for (const k of [-1, 1]) { s.paint(IRON).put(tr(-8.4, 7.6 * k, 11.4), ry(T)).turn([[-7, 0], [-7, 1.8], [-6, 3], [5.6, 3], [6.8, 1.8], [6.8, 0]], 16); s.paint(WARN).put(tr(-8.4, 7.6 * k, 14), ry(T)).turn([[-0.5, 3.02], [-0.5, 3.25], [0.5, 3.25], [0.5, 3.02]], 16); s.paint(STEEL).put(tr(-7.4, 6.2 * k, 19), ry(-0.5)).rod(-0.5, 3.6, 0.7, 10); }
+  s.put().paint(HOT); for (let i = 0; i < 4; i++) s.box(-9.7, 0, 7.6 + i * 2.2, 0.5, 6.4, 0.9, 0.1); s.paint(IRON); for (let i = 0; i < 5; i++) s.put(tr(-10.1, 0, 6.5 + i * 2.2), ry(0.5)).box(0, 0, 0, 1.6, 7.4, 0.4, 0.08); s.put();
+  // the head: sunk between the shoulders, a helmet like the front of an engine, one long slit
+  s.on(2).put().paint(BLACK).loft([[-2, 3.4, 4], [1.6, 3, 3.6]], 2.6, 16); s.paint(PLATE).loft([[-0.6, 4, 4.6, 0.8], [1.4, 5, 5.2, 1], [4, 5, 5, 0.9], [5.8, 4, 4.2, 0.3], [6.6, 2.4, 2.8, -0.2]], 3.8, 24); s.paint(BLACK).loft([[2, 1.6, 4, 5], [4, 1.5, 3.9, 4.9]], 4, 18); s.paint(SLIT).box(6.45, 0, 3.05, 0.5, 6, 0.75, 0.1); s.paint(IRON).put(tr(5.9, 0, 4.9), ry(0.25)).box(0, 0, 0, 2.6, 8.8, 0.9, 0.25).put(tr(5.4, 0, 0.5), ry(-0.2)).plate([[0, -1.9], [1.6, -1.2], [1.3, 1.1], [0, 1.4]], 6.2, 0.35); s.put();
+  for (const [j, k] of [[3, -1], [6, 1]]) {
+    // shoulders like anvils; arms of pistons and plates
+    s.on(j).put().paint(BLACK).ball(0, 0, 0, 3.2, 14); s.paint(PLATE).put(tr(-0.2, 2.2 * k, 1.8), rx(-0.16 * k)).loft([[-5, 4.6, 2.6], [-3.6, 6, 4.2], [0.6, 6.4, 4.8], [3.4, 5.4, 4.2], [4.6, 3.4, 2.6]], 4, 22); s.paint(WARN).put(tr(-0.2, 2.2 * k, 1.8), rx(-0.16 * k)).loft([[-3.5, 6.12, 4.32], [-2.6, 6.3, 4.5]], 4, 22); s.paint(STEEL).put(tr(-0.2, 6.9 * k, 2.2), rz(T)).rod(-0.5, 0.5, 1.5, 8);
+    s.put().paint(IRON).loft([[-2, 2.6, 2.6], [-5, 3.1, 3], [-9, 2.3, 2.3]], 3, 18); s.on(j + 1).put().paint(BLACK).ball(0, 0, 0, 2.5, 12); s.paint(PLATE).loft([[-0.6, 2.6, 2.6], [-1.8, 3.6, 3.5], [-5.4, 3.5, 3.4], [-7.6, 2.5, 2.5]], 3.8, 20); s.paint(WARN).loft([[-6.1, 3.35, 3.25], [-6.8, 3.1, 3]], 3.8, 20); s.paint(STEEL).put(tr(-2.9, 0, -4), ry(T)).rod(-2.6, 2.6, 0.7, 10); s.put().paint(STEEL).loft([[-7.4, 2, 2], [-8.6, 1.9, 1.9]], 2.4, 14); s.on(j + 2); hand(s, -k, IRON);
+  }
+  const [, a, b] = BODY.leg; for (const [j, k] of [[9, -1], [12, 1]]) {
+    // legs like pillars, a knee plate, feet that cover the floor
+    s.on(j).put().paint(BLACK).ball(0, 0, 0, 3.6, 14); s.paint(IRON).loft([[-1, 3.4, 3.4, 0, 0.8 * k], [-a + 1, 2.8, 2.8, 0, 0.4 * k]], 3, 18); s.paint(PLATE).loft([[-1.4, 3.6, 3.4, 0.6, 1.4 * k], [-2.6, 4.9, 4.3, 0.7, 1.6 * k], [-7.6, 4.6, 4.1, 0.6, 1.2 * k], [-a + 2.4, 3.4, 3.2, 0.4, 0.6 * k]], 4, 22);
+    s.on(j + 1).put().paint(BLACK).ball(0, 0, 0, 2.9, 12); s.paint(WARN).plate([[2.4, 2.6], [4.6, 1.2], [4.3, -2], [2.4, -3.2]], 4.6, 0.5); s.paint(IRON).loft([[-1, 2.6, 2.6], [-b + 1, 2.2, 2.2]], 3, 16); s.paint(PLATE).loft([[-2.4, 3, 3, 0], [-3.6, 4.2, 4, -0.2], [-7.4, 4.4, 4.2, -0.2], [-b + 1.6, 3.6, 3.6, 0]], 4, 22); s.paint(STEEL).put(tr(-4.4, 0, -5.6), ry(T)).rod(-3.4, 3.4, 0.8, 10);
+    s.on(j + 2).put().paint(BLACK).ball(0, 0, 0, 2.4, 12); s.paint(IRON).plate([[-4.6, -2.9], [-4.6, -0.8], [-2.4, 1.6], [2, 1.6], [6.2, -0.6], [7.6, -2], [7.6, -2.9]], 7.4, 0.7); s.paint(WARN).box(7.3, 0, -2, 0.7, 5.8, 0.8, 0.15); s.paint(RUBBER).box(1.4, 0, -2.75, 12, 7.2, 0.5, 0.15);
+  }
+  return s.done();
+}
 // your own arms: 0 right forearm 1 hand, 2 left forearm 3 hand, 4 and 5 upper arms (hanging from the elbow towards the shoulder);
 // slimmer than on the figures, so that they do not fill the picture
 const SLIM = 0.74, slim = v => { for (let i = 0; i < v.length; i += 12) if (v[i + 11] !== 1 && v[i + 11] !== 3) { v[i] *= SLIM; v[i + 1] *= SLIM; } return v; };
