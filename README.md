@@ -3,7 +3,7 @@
 A slow, careful hunt in Doom's kind of places: light and noise matter more than speed. Runs in the browser, on PC and phone.
 Play it: https://vasiliy-droid-tst.github.io/Hush/ (or on your own PC: `./play.sh`, then http://localhost:8610). The first Hush, before true 3D, is kept in the branch `old-hush`.
 
-**Missions:** three of Freedoom's levels, alone or together (1 to 4 players in a room): find the keys, then the way out. Hold F beside a fallen partner to help them up.
+**Missions:** the first five of Freedoom's levels, alone or together (1 to 4 players in a room): find the keys, then the way out. Hold F beside a fallen partner to help them up.
 
 **New here:** the same rules, weapons and hunters in true 3D, drawn with Babylon.js. 45 maps. 37 are just as their makers built them, with the new light only. Eight of those exist a second time as "v2", with bridges, ramps, galleries and crates to walk on and under: The old works, The yard, The station, The depot, The cisterns, The bunker, The canyon, The outpost. Lamps give the light, and the dark places they leave really hide you. A small arrow at a sound mark says that it comes from above or below. "Fine picture" in the menu switches glow and smooth edges off for weak computers. Small eyes are not in this version: they learned on the old picture.
 

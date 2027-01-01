@@ -1,5 +1,5 @@
 // Hush: the page itself: loads the level, runs the hunt, shows it.
-import { MAPS, fetchMap, mapOf, ownMaps } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { Mission, startOf, keysOf, pack, unpack } from './mission.js'; import { Chart } from './chart.js'; import { mood as moodOf, stride, stand, LIMBS } from './limbs.js'; import { grasp, firstPerson, gunJoints } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
+import { Board, record } from './missions.js'; import { MAPS, fetchMap, mapOf, ownMaps } from './maps.js'; import { Placing, blend } from './place.js'; import { Sight } from './sight.js'; import { Mind, STYLES, pickStyle, setFor } from './mind.js'; import { bent, eyeAt, Sim, eyeOf, tallOf, wrap } from './sim.js'; import { Nav } from './nav.js'; import { Bot } from './bot.js'; import { View } from './view.js'; import { Sound } from './sound.js'; import { Input, isTouch } from './input.js'; import { Smooth } from './smooth.js'; import * as R from './rules.js'; import * as M from './models.js'; import { Mission, startOf, keysOf, pack, unpack } from './mission.js'; import { Chart } from './chart.js'; import { mood as moodOf, stride, stand, LIMBS } from './limbs.js'; import { grasp, firstPerson, gunJoints } from './pose.js'; import { all, mul, tr, rx, ry, rz, sc, at, sub3, cross, basis } from './shape.js'; import { Net } from './net.js'; import { SEATS, Host, Guest, resetLevel } from './online.js';
 const $ = id => document.getElementById(id), STEP = 1 / 60, NAMES = { bullets: 'Bullets', shells: 'Shells', rounds: 'Revolver rounds', cells: 'Arc cells', medkits: 'Repair kit', lures: 'Noise maker', armour: 'Armour' };
 const puff = (pic, seq, e, o = {}) => fx.push({ pic, seq, each: 0.07, x: e.x, y: e.y, z: e.z, t: 0, ...o });
 let choice = R.goodSet((() => { try { return JSON.parse(localStorage.getItem('hush.set')); } catch (e) { return null; } })() || { [R.placeOf(localStorage.getItem('hush.special')) || 'x']: localStorage.getItem('hush.special') }), armed = false, glows = [];
@@ -112,7 +112,7 @@ async function load() {
   places(); minds();
   $('oLooks').value = looks; $('oLooks').onchange = e => { looks = e.target.value; localStorage.setItem('hush.looks', looks); };
   { const b = $('oFine'); b.checked = view.isFine; b.onchange = () => { view.fine(b.checked); localStorage.setItem('hush.fine', b.checked ? '1' : '0'); }; } opt('oBright', view.gamma, v => { view.gamma = v; localStorage.setItem('hush.bright', v); }); opt('oSens', input.sens, v => { input.sens = v; localStorage.setItem('hush.sens', v); }); opt('oVol', sound.vol, v => sound.volume(v));
-  chooseMap(); choose(); begin(); lobby(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; best(); requestAnimationFrame(frame);
+  chooseMap(); choose(); begin(); lobby(); $('go').disabled = false; $('go').textContent = 'Start the hunt'; $('go').onclick = go; $('toBoard').onclick = () => board.board(); best(); requestAnimationFrame(frame);
 }
 const best = () => { const b = +(localStorage.getItem('hush.best') || 0); $('best').textContent = b ? `Best: ${b} hunter${b > 1 ? 's' : ''} in one life` : ''; };
 
@@ -200,14 +200,28 @@ const tally = () => { const M = mission, t = Math.round(M.t); return `Time ${t /
 const brought = () => { try { const k = JSON.parse(localStorage.getItem('hush.kit.' + mapId)); if (k) return k; const old = JSON.parse(localStorage.getItem('hush.kit')); return old?.to === mapId ? old.kit : null; } catch { return null; } };
 // (together: everybody keeps what they carry on their own device; the host's fetches the next level)
 function keepKit() { const next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me))); tellPick(); return next; }
+// how it went, kept on this device (every player's own); then the screen with the way on, without the main menu in between
+const went = won => { const M = mission, r = { id: mapId, won, t: M.t, down: M.down, guards: M.bots.length, seen: M.seen, s: M.found.size, of: M.secrets }; if (won) r.rec = record(localStorage, mapId, r); return r; };
+const missions = () => MAPS.filter(m => m.mission);
+const board = new Board($('done'), { list: missions, room: () => guest ? 'guest' : host && net ? 'host' : '', here: () => ({ id: host?.land?.id || mapId, on: !!mission && armed && !over && !online() }), menu: () => { choose(); chooseMap(); if (over) $('go').textContent = mission ? 'Try again' : 'Hunt again'; },
+  start: async id => {
+    if (host && net) { await travel(id); board.close(); return true; }
+    if (id !== mapId || !(mission && armed && !over)) { if (id !== mapId || online()) { await travel(id); if (mapId !== id) return false; } else begin(); }
+    if (!board.open) return true;       // (left for the main menu while it was loading)
+    if (!isTouch() && navigator.userActivation?.isActive === false) { board.fill(ready(id)); return true; }       // (loading took so long that the browser wants another click before it gives the mouse away)
+    board.hide(); go(); return true;
+  } });
+const ready = id => { const b = document.createElement('div'), h = document.createElement('h1'); h.textContent = mapOf(id).name; b.append(h, board.buttons(['Begin', () => { board.hide(); go(); }, true])); return b; };
+// (away from the game, without the main menu)
+function halt() { play = false; document.body.classList.remove('play'); document.exitPointerLock?.(); $('sub').textContent = 'Listen, wait, strike first.'; }
 function finished() {
   if (online()) return;
-  over = true; const t = tally(), next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me)));
-  setTimeout(async () => { if (!mission?.done) return; pause(`You are out. ${t}${next ? '' : ' That was the last mission so far.'}`); if (next && !online()) { await travel(next.id); $('go').textContent = 'On to ' + next.name; } }, 600);
+  over = true; const r = went(true), next = MAPS.find(m => m.id === mapOf(mapId).next); if (next) localStorage.setItem('hush.kit.' + next.id, JSON.stringify(pack(me)));
+  setTimeout(() => { if (!mission?.done || online() || r.id !== mapId) return; halt(); board.result(r); }, 600);
 }
 function ended(m) {
   if (m.mission) {
-    const el = $('board'), next = m.won ? keepKit() : null; el.innerHTML = ''; for (const [t, s] of [['h3', m.won ? 'Mission done' : 'Everybody is down'], ['p', mission ? tally() : ''], ['p', !m.won ? 'Once more from the start.' : next ? `Next: ${next.name}. Your weapons come along.` : 'That was the last mission so far. It begins again.']]) { const e = document.createElement(t); e.textContent = s; el.append(e); } el.style.display = 'block'; b0 = 6.5; if (m.won) sound.bell();
+    const el = $('board'), next = m.won ? keepKit() : null; el.innerHTML = ''; for (const [t, s] of [['h3', m.won ? 'Mission done' : 'Everybody is down'], ['p', mission ? tally() : ''], ['p', !m.won ? 'Once more from the start.' : next ? `Next: ${next.name}. Your weapons come along.` : 'That was the last mission so far. It begins again.']]) { const e = document.createElement(t); e.textContent = s; el.append(e); } el.style.display = 'block'; b0 = 6.5; if (m.won) { sound.bell(); if (mission) went(true); }
     if (next && host) { host.hold = true; travel(next.id).finally(() => { if (host) host.hold = false; }); } return;
   }
   const el = $('board'), T = m.team !== undefined, add = (tag, t, c) => { const e = document.createElement(tag); e.textContent = t; if (c) e.className = c; el.append(e); }; el.innerHTML = '';
@@ -263,7 +277,7 @@ function event(e) {
   } else if (e.t === 'dead' && online()) {
     if (e.w === 'left') say(`${e.f.name} has left.`); else if (e.f === me) say(own ? `${e.w === 'acid' ? 'The acid' : 'Your own ' + R.called(e.w).toLowerCase()} got you.` : `${e.by.name} got you ${R.fell(e)}.`); else say(e.by === me ? `You brought down ${e.f.name}.` : !e.by || e.by === e.f ? `${e.f.name} is down.` : `${e.by.name} brought down ${e.f.name} with the ${R.called(e.w).toLowerCase()}.`); if (e.f === me) { shut(); order = {}; }
   } else if (e.t === 'dead' && mission) {
-    if (e.f === me) { over = true; setTimeout(() => { if (over) pause(`${own ? 'You brought yourself down' : `A guard got you ${R.fell(e)}`}. ${tally()}`); }, 2600); } else { say(`A guard is down. ${mission.bots.length - mission.down} left.`); bots = bots.filter(b => b.f !== e.f); }
+    if (e.f === me) { over = true; const at = mission, why = `${own ? 'You brought yourself down' : `A guard got you ${R.fell(e)}`}`; setTimeout(() => { if (over && mission === at) { const r = went(false); halt(); board.result({ ...r, why }); } }, 2600); } else { say(`A guard is down. ${mission.bots.length - mission.down} left.`); bots = bots.filter(b => b.f !== e.f); }
   } else if (e.t === 'dead') {
     if (e.f === me) { over = true; const b = Math.max(me.kills, +(localStorage.getItem('hush.best') || 0)); localStorage.setItem('hush.best', b); setTimeout(() => { if (over) pause(own ? `${e.w === 'acid' ? 'The acid' : 'Your own ' + R.called(e.w).toLowerCase()} got you. You brought down ${me.kills}.` : `${who} got you ${R.fell(e)}. You brought down ${me.kills}. ${thought(bots.find(b => b.f === e.by))}`); }, 2600); }
     else { say(`The hunter is down${R.has(e.f, 'special') ? `. It carried a ${R.WEAPONS[e.f.special].name.toLowerCase()}` : ''}. Search the wreck before the next one comes.`); nextIn = NEXT; bots = bots.filter(b => b.f !== e.f); }
@@ -287,6 +301,7 @@ function showCues(dt) {
 }
 
 function key(k) {
+  if (board.open) return;
   if (k === 'Pause' || k === 'Escape') { pause(); return; } if (!play || me.dead) return;
   if (panel) { const n = +(/^(?:Digit|Numpad)(\d)$/.exec(k)?.[1] ?? -1) || 10; if (n > 0 && panel.pick[n - 1]) { panel.pick[n - 1](); return; } if (k === 'KeyH' && panel.kind === 'heal') { shut(); return; } }
   if (chart && k === 'Tab') { chart.on = !chart.on; $('plan').style.display = chart.on ? 'block' : 'none'; return; } if (chart?.on && (k === 'Equal' || k === 'NumpadAdd' || k === 'Minus' || k === 'NumpadSubtract')) { chart.zoom = Math.max(0.4, Math.min(3, chart.zoom * (/Equal|Add/.test(k) ? 1.25 : 0.8))); return; }
