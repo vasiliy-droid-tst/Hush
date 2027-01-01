@@ -386,7 +386,7 @@ let now = 0;
 function parts(f, w, J, light) {
   const out = [], add = (n, m) => out.push({ mesh: view.mesh('+' + n, () => M.extra(n)), joints: [m], light }), [mx, mz] = M.HELD[w].mz || [0, 0];
   const { sight, under, muzzle } = f.fit, on = n => n && R.fitted(f, n, w);
-  if (on(muzzle)) { add(muzzle, mul(J[0], tr(mx, 0, mz))); J[3] = muzzle === 'silencer' ? sc(0.0001) : mul(J[3], tr(muzzle === 'brake' ? 3 : 7, 0, 0)); }
+  if (on(muzzle)) { const k = M.slimmer(w); add(muzzle, all(J[0], tr(mx, 0, mz), sc(k))); J[3] = muzzle === 'silencer' ? sc(0.0001) : mul(J[3], tr((muzzle === 'brake' ? 3 : 7) * k, 0, 0)); }
   if (on(sight)) { const [x, z] = M.mount(w, sight); add(sight, mul(J[0], tr(x, 0, z))); }
   if (on(under) && under !== 'laser' && M.hang(w)) { const [x, z] = M.hang(w); add(under, mul(J[0], tr(x, 0, z))); }
   if (R.fitted(f, 'laser', w)) { const [x, z] = M.FITS.laser[w]; add('laser', mul(J[0], tr(x, 0, z))); }

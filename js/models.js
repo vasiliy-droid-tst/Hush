@@ -295,7 +295,7 @@ export function arms(accent, kind, grasp, trigger) { if (kind) { const s = new S
   const s = new Shape(), P = [...accent, 0.35], Q = accent.map(v => v * 0.55).concat(0.35); for (const [j, k, u] of [[0, 1, 4], [2, -1, 5]]) { s.on(j); fore(s, BODY.fore, P); s.on(j + 1); hand(s, k, Q); s.on(u).paint(DARK).loft([[0, 1.3, 1.3], [-26, 1.8, 1.8]], 2.2, 14); s.paint(P).loft([[-2, 1.7, 1.6], [-2.6, 2.1, 2], [-6, 2.3, 2.2], [-26, 2.4, 2.3]], 2.6); } return slim(s.done()); }
 // the battle rifle has several shapes to choose from (rifle.js; menu "Your rifle"); '' = the first one. Only a look: nothing else about it changes
 const FIRST = NEAR.rifle; let look = ''; export const shapeOf = name => name === 'rifle' && look ? name + '-' + look : name;
-export function dress(k) { look = RIFLES[k] ? k : ''; Object.assign(HELD.rifle, look ? { sight: RIFLES[look].high, mz: RIFLES[look].mz || [34.9, 2.2], fore: [13.9, 0, -1] } : { sight: 4.5, mz: [32.4, 2.2], fore: [13.4, 0, -0.5] }); HELD.rifle.line = RIFLES[look]?.line || 0; HELD.rifle.dip = RIFLES[look]?.dip || 0; NEAR.rifle = look ? { at: [16.5, -5.4, -7.9], roll: 0.1, aim: 0 } : FIRST; return look; }
+export function dress(k) { look = RIFLES[k] ? k : ''; Object.assign(HELD.rifle, look ? { sight: RIFLES[look].high, mz: RIFLES[look].mz || [34.9, 2.2], fore: RIFLES[look].fore || [13.9, 0, -1] } : { sight: 4.5, mz: [32.4, 2.2], fore: [13.4, 0, -0.5] }); HELD.rifle.line = RIFLES[look]?.line || 0; HELD.rifle.dip = RIFLES[look]?.dip || 0; FITS.laser.rifle = RIFLES[look]?.laser || [15.6, -0.75]; NEAR.rifle = look ? { at: RIFLES[look].near || [16.5, -5.4, -7.9], roll: 0.1, aim: 0 } : FIRST; return look; }
 export function gun(name) { const s = new Shape(); s.on(0); CERAM = COAT[name]; if (shapeOf(name) !== name) (RIFLES[look].make || newRifle)(s, RIFLES[look], { guard, flash }); else GUNS[name](s); return s.done(); }
 export const GUNNAMES = Object.keys(GUNS);
 // a rocket in the air (its middle at 0), and the noise maker
@@ -344,6 +344,8 @@ export function mount(w, name) { const own = w === 'rifle' && RIFLES[look], [x, 
 // where a grip hangs under the barrel: [x, z of its top]
 export const hang = w => w === 'rifle' && RIFLES[look] ? RIFLES[look].grip_at || [17.2, RIFLES[look].make ? -0.8 : -1.1] : FITS.under[w];
 // the larger magazine or the loop under the magazine: [x, z, how it leans]
+// how slim the muzzle pieces are on this gun
+export const slimmer = w => (w === 'rifle' && RIFLES[look]?.thin) || 1;
 export const below = (w, what) => (w === 'rifle' && ((what === 'quick' && RIFLES[look]?.loop) || RIFLES[look]?.foot)) || FITS.long[w];
 export const FITS = { sight: { pistol: [2, 3.3], shotgun: [3, 3.5], double: [1.5, 3.6], chain: [2, 7.6], plasma: [3, 4.3], smg: [8, 4.6], rifle: [3, 3.8], revolver: [3, 3.7] }, under: { shotgun: [20, 0.1], double: [11, 0.15], plasma: [14, -0.1], smg: [16, 0.4], rifle: [17.4, 0] }, mines: { pistol: [1.7, 1.6], shotgun: [2.35, 3.4], double: [3, 3.2], chain: [3.6, 4.6], plasma: [2.4, 3.6], smg: [2.35, 2.5], rifle: [2.35, 3.4], revolver: [1.7, 1.9] }, laser: { revolver: [8.6, 0.5], pistol: [6.6, 0.2], shotgun: [21.4, -0.5], double: [12, -1.4], chain: [10, -2.2], plasma: [12, -1.5], smg: [15, 0.1], rifle: [15.6, -0.75] }, long: { pistol: [-1.35, -5.8, 0.28], shotgun: [25, 0.35, 1.571], chain: [0.4, 6.1, 0], plasma: [4.8, -4.4, 0], smg: [7.8, -9.1, -0.62], rifle: [10, -9.9, -0.68] } };
 
