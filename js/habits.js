@@ -1,5 +1,6 @@
 // What the computer's hunters learn about a person, from round to round. Two parts:
 // Watcher: during a round, notes down what a hunter really saw or felt of a person (never what the person did unseen).
+// (and what a robot did with what it knew, and a usual place found empty: hunch.js)
 // Notebook: one for each person, by name. Keeps the last ten of each habit, bets on the next one before it looks, and says only what is hardly chance. (No screen needed.)
 import { STYLES } from './mind.js'; import * as R from './rules.js';
 export const LAST = 10, VERSION = 1;
@@ -11,7 +12,7 @@ export const areaOf = (L, x, y) => { const t = (v, a, b) => Math.max(0, Math.min
 
 export class Watcher {
   // people: the fighters that are persons
-  constructor(sim, people = []) { this.sim = sim; this.people = new Map(); for (const p of people) this.follow(p); this.wait = 0; this.lures = []; this.bots = []; sim.on(e => this.event(e)); }
+  constructor(sim, people = []) { this.sim = sim; this.people = new Map(); for (const p of people) this.follow(p); this.wait = 0; this.lures = []; this.bots = []; this.all = new Set(); sim.on(e => this.event(e)); }
   follow(p) { if (p && !this.people.has(p)) this.people.set(p, { on: false, lostT: -99, last: null, list: [], hit: null, feltT: -99 }); }
   note(q, k, v, b) { q.list.push({ k, ...(typeof v === 'string' ? { v } : v), by: b?.style || '' }); if (q.list.length > 60) q.list.shift(); }
   place(p) { const L = this.sim.level; return { x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), a: areaOf(L, p.x, p.y), d: this.sim.lightAt(p) < 90 ? 1 : 0 }; }
@@ -25,7 +26,7 @@ export class Watcher {
     const q = this.people.get(e.f), by = this.bots.find(b => b.f === e.by); if (q && by && !q.hit && e.dmg >= 12 && !e.f.dead && by.foe === e.f) q.hit = { t: S.t, d: dist(by.f, e.f), b: by };
   }
   tick(dt, bots) {
-    this.bots = bots; if ((this.wait -= dt) > 0) return; this.wait = 0.1; const S = this.sim; this.lures = this.lures.filter(l => S.t - l.t < 14);
+    this.bots = bots; for (const b of bots) if (b.hunch) this.all.add(b); if ((this.wait -= dt) > 0) return; this.wait = 0.1; const S = this.sim; this.lures = this.lures.filter(l => S.t - l.t < 14);
     for (const [p, q] of this.people) {
       if (q.met && (p.dead || S.t - q.met.t > 1.5 || !this.eyes(p).length)) this.settle(p, q);
       if (p.dead) { q.on = false; q.hit = null; q.last = null; continue; } const l = this.eyes(p), b = l[0];
@@ -42,7 +43,7 @@ export class Watcher {
   // found, and still about the same place a moment later: a place to wait (stepping aside in a fight does not count as leaving)
   settle(p, q) { const m = q.met, t = this.sim.t - m.t; q.met = null; if (t < 0.5 ? m.still : Math.hypot(p.x - m.x, p.y - m.y) / t < 65) this.note(q, 'wait', m.at, m.b); }
   // what was seen of a person since the last time
-  take(p) { const q = this.people.get(p); if (!q) return []; if (q.met) this.settle(p, q); const l = q.list; q.list = []; return l; }
+  take(p) { const q = this.people.get(p); if (!q) return []; if (q.met) this.settle(p, q); const l = q.list; q.list = []; for (const b of this.all) l.push(...b.hunch.tell(p)); return l; }
 }
 // how likely so many of the same would be if there were no habit at all (n seen, m the same, each of k things equally likely)
 export function luck(n, m, k) { let s = 0, c = 1; const p = 1 / k; for (let i = 0; i <= n; i++) { if (i) c = c * (n - i + 1) / i; if (i >= m) s += c * p ** i * (1 - p) ** (n - i); } return Math.min(1, s * k); }
@@ -63,9 +64,14 @@ export class Notebook {
     if (SPOTS.includes(k)) { for (const p of [...l].reverse()) { const c = l.filter(q => dist(p, q) < NEAR && Math.abs(p.z - q.z) < 130).length; if (c > m) { m = c; best = p; } } } else for (const v of new Set([...l].reverse())) { const c = l.filter(q => q === v).length; if (c > m) { m = c; best = v; } }
     const B = this.d.bets[k] || [], won = B.reduce((s, v) => s + v, 0), kinds = SPOTS.includes(k) ? 10 : k === 'gun' ? 6 : HABITS[k].length; return { k, v: best, m, n, won, bets: B.length, sure: m >= 3 && m / n >= 0.5 && luck(n, m, kinds) < 0.05 && (B.length < 2 || won / B.length >= 0.5) };
   }
+  // what the robots may go by: only what is sure. { wait: { v, p }, … }, p: how often it was so
+  ideas(map) { const o = {}; for (const k of [...SPOTS, ...Object.keys(HABITS)]) { const t = this.top(k, map); if (t?.sure) o[k] = { v: t.v, p: t.m / t.n }; } return o; }
   // what the hunters saw in one round. Returns what they have to say about it: [{ by, text }]
   learn(list, map, now = Date.now()) {
-    if (!Array.isArray(list) || !list.length) return []; const D = this.d, out = [], rounds = []; D.t = now; D.rounds++;
+    if (!Array.isArray(list) || !list.length) return []; const D = this.d, out = [], rounds = [], usual = this.top('wait', map); D.t = now; if (list.some(o => o && !['used', 'miss'].includes(o.k))) D.rounds++;
+    // its usual place was empty, and nobody found it there later: a bet lost, so a habit that is over is soon no longer sure
+    if (usual && list.some(o => o?.k === 'miss') && !list.some(o => o?.k === 'wait' && dist(o, usual.v) < NEAR)) { const B = D.bets.wait ||= []; B.push(0); if (B.length > LAST) B.shift(); }
+    { const done = new Set(); for (const o of list) if (o?.k === 'used' && Object.hasOwn(USED, o.v) && !done.has(o.v) && done.size < 2) { done.add(o.v); out.push({ by: STYLES[o.by]?.name || 'Contestant', rank: 2.8, text: USED[o.v].replace('#', where({ a: num(o.a, 0, 8) | 0, d: o.d })) + (o.gone ? ' You were not there.' : '') }); } }
     for (const k in HABITS) { const l = list.filter(o => o && o.k === k && HABITS[k].includes(o.v)); if (!l.length) continue; const c = {}; for (const o of l) c[o.v] = (c[o.v] || 0) + 1; const v = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; rounds.push({ k, v, by: l.find(o => o.v === v).by }); }
     for (const k of SPOTS) { const l = []; for (const o of list) if (o?.k === k && Number.isFinite(o.x) && Number.isFinite(o.y) && !l.some(q => dist(q, o) < NEAR)) l.push(o); for (const o of l.slice(0, 3)) rounds.push({ k, v: { x: o.x, y: o.y, z: o.z || 0, a: num(o.a, 0, 8) | 0, d: o.d ? 1 : 0 }, by: o.by }); }
     for (const { k, v, by } of rounds) {
@@ -78,6 +84,8 @@ export class Notebook {
   // the whole notebook for the menu: [{ k, text, sure }]
   lines(map) { const l = []; for (const k of [...SPOTS, ...Object.keys(HABITS)]) { const t = this.top(k, map); if (t) l.push({ k, sure: t.sure, text: t.n > 1 && (t.m < 2 || t.m / t.n < 0.4) ? `${HEAD[k]}: nothing usual yet, seen ${t.n} times` : `${HEAD[k]}: ${short(k, t.v)}, ${t.n === 1 ? 'seen once' : `${t.m} of the last ${t.n} times`}${t.bets ? ` (bets won: ${t.won} of ${t.bets})` : ''}` }); } return l; }
 }
+// what a robot did with what it knew (#: where)
+const USED = { behind: 'I know where you like to wait, #. I came round the back way.', ambush: 'I lay in wait where you always slip away to, #.', way: 'I lay in wait close to your usual place, #.', rush: 'I ran straight to your usual place, #.', watch: 'I watched your usual place from afar, #.', grenade: 'I sent a grenade to your usual place, #.', after: 'I went to look at your usual place, #.', look: 'I looked for you at your usual place, #.', rattle: 'You always come to a rattle, so I threw one and lay down beside it.', cut: 'I lost sight of you and went straight to where you always slip away to, #.' };
 const where = v => `${AREA[v.a]}${v.d ? ', in the dark' : ''}`, HEAD = { wait: 'You wait', refuge: 'You slip away to', meet: 'When they find you', hurt: 'When you are hit', range: 'You fight', gun: 'Your gun', lure: 'A rattle' };
 const SHORT = { meet: { still: 'standing still', creep: 'creeping', walk: 'walking', run: 'running' }, hurt: { away: 'you break away', closer: 'you come at them', stand: 'you hold your ground' }, range: { close: 'close up', middle: 'from the middle distance', far: 'from far away' }, lure: { came: 'you go and look', not: 'you do not fall for it' } };
 export const short = (k, v) => SPOTS.includes(k) ? (k === 'refuge' ? where(v).replace(/^in /, '') : where(v)) : k === 'gun' ? R.called(v).toLowerCase() : SHORT[k][v];
