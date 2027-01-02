@@ -58,5 +58,7 @@ export class Sound {
     if (e.kind === 'lure') for (let i = 0; i < 4; i++) this.hiss(o, 0.05, 2600 + Math.random() * 900, 0.9, { type: 'bandpass', q: 5, decay: 4, delay: i * 0.09 });
   }
   pump() { if (this.c) this.arm('slide', this.route({ by: this.me }, 0.35), 1, 0.35); }
+  // the last seconds on the hill: higher for your own team
+  tick(own) { if (!this.c) return; this.tone(this.route({ by: this.me }, 0.5), own ? 620 : 410, own ? 600 : 390, 0.09, 0.35); }
   bell() { if (!this.c) return; const o = this.route({ by: this.me }, 1); for (const [f, g, d] of [[98, 0.5, 5], [196.5, 0.3, 4], [294, 0.14, 3], [411, 0.1, 2], [523, 0.05, 1.4]]) this.tone(o, f, f * 0.995, d, g); this.hiss(o, 0.06, 900, 0.3, { decay: 4 }); }
 }

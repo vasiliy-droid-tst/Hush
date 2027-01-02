@@ -3,10 +3,10 @@
 import { STYLES, pickStyle } from './mind.js';
 // react: seconds before the first shot; aim: how far it strays; eyes, ears: how soon it notices; turn: how fast it turns. They never see or hear what a person could not: better means sooner
 export const LEVELS = {
-  recruit: { name: 'Recruit', about: 'slow to notice, slow to shoot, shaky aim', react: 0.95, aim: 0.15, eyes: 0.65, ears: 0.7, turn: 3 },
-  regular: { name: 'Regular', about: 'the ordinary contestant', react: 0.52, aim: 0.075, eyes: 1, ears: 1, turn: 4.2 },
-  veteran: { name: 'Veteran', about: 'notices sooner and aims well', react: 0.38, aim: 0.052, eyes: 1.2, ears: 1.1, turn: 4.8 },
-  elite: { name: 'Elite', about: 'very quick and very sure', react: 0.27, aim: 0.034, eyes: 1.4, ears: 1.2, turn: 5.6 },
+  recruit: { name: 'Recruit', about: 'slow to notice, slow to shoot, shaky aim', react: 0.8, aim: 0.15, eyes: 0.65, ears: 0.7, turn: 3 },
+  regular: { name: 'Regular', about: 'the ordinary contestant', react: 0.42, aim: 0.075, eyes: 1, ears: 1, turn: 4.2 },
+  veteran: { name: 'Veteran', about: 'notices sooner and aims well', react: 0.3, aim: 0.052, eyes: 1.2, ears: 1.1, turn: 4.8 },
+  elite: { name: 'Elite', about: 'very quick and very sure', react: 0.2, aim: 0.034, eyes: 1.4, ears: 1.2, turn: 5.6 },
 };
 export const PLACES = 8, OWN = 4;
 const style = s => s === 'mix' || s === 'plain' || Object.hasOwn(STYLES, s) ? s : '', level = k => Object.hasOwn(LEVELS, k) ? k : '';

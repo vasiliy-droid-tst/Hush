@@ -4,7 +4,7 @@ import { TALL } from './level.js'; import { Nav } from './nav.js';
 import { bent, eyeAt, eyeOf, tallOf, wrap } from './sim.js';
 import { Recoil } from './recoil.js'; import { STYLES } from './mind.js'; import { ambush, lob, sites, arc, work } from './tactics.js'; import { Guess } from './guess.js'; import { Hunch } from './hunch.js'; import { task, tuneOf } from './hill.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
-export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
+export const SKILL = { react: 0.42, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
 
 // how well each gun suits a distance: [up to here, 0..1]
 const SUITS = { pistol: [[260, 0.5], [450, 0.4], [1e9, 0.25]], revolver: [[130, 0.45], [1e9, 0.7]], shotgun: [[210, 1], [300, 0.75], [380, 0.35], [1e9, 0.1]], double: [[130, 1], [190, 0.9], [300, 0.35], [1e9, 0.06]], smg: [[90, 0.7], [330, 0.9], [450, 0.55], [1e9, 0.35]], rifle: [[150, 0.65], [1e9, 0.85]], plasma: [[130, 0.6], [600, 0.85], [1e9, 0.4]],
@@ -85,10 +85,10 @@ export class Bot {
     const S = this.sim, f = this.f, E = eyeAt(f), me = { x: E.x, y: E.y, z: eyeOf(f) }, heat = R.warm(f), tube = f.aim > 0.8 && !!f.fit.sight && !!R.glass(f); let best = null;       // (through a round glass one sees little beside it, like people)
     for (const o of S.fighters) {
       if (o === f || o.dead || R.mates(f, o)) continue; let v = this.aware.get(o) || 0; const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - f.yaw)), t = tallOf(o);
-      const field = off < 0.6 ? 1 : off < 1.05 ? 0.5 : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
+      const field = off < 0.6 ? 1 : off < 1.05 ? (this.post ? 0.5 : 0.75) : d < 80 && off < 1.8 ? 0.6 : 0; let sees = false;
       if (field && d < 1800) { const mid = S.level.sees(me, S.mark(o, 'body', 0.6)); sees = mid || S.level.sees(me, S.mark(o, 'head', 0.92)); if (sees) this.part = mid ? 0.62 : 0.92; }
       // the small eyes: what the picture has shown fades within a second, nothing else counts
-      if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0, heat && off < 0.35 ? 230 : 0), f) * (tube && off > 0.35 ? 0.3 : 1) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * 3.4 * this.k.eyes * s * s * field * clamp(260 / d, 0.15, 1.5) * (this.state === 'patrol' && S.t > (this.warned ?? -1) ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
+      if (this.small && this.eyed) v -= dt * 0.35; else if (sees) { const s = R.shown(o, Math.max(S.lightAt(o), f.night ? 170 : 0, heat && off < 0.35 ? 230 : 0), f) * (tube && off > 0.35 ? 0.3 : 1) * (R.dizzy(f, off) > 1 ? 0.35 : 1) * (f.night && S.lightAt(f) > 175 ? 0.4 : 1); v += dt * R.notice(s, d, !!this.post) * this.k.eyes * field * (this.state === 'patrol' && S.t > (this.warned ?? -1) ? 1 : 1.7) * (d < 130 ? 2.5 : 1) + (v > 0.95 ? dt : 0); } else v -= dt * (v >= 1 ? 1.2 : 0.18);
       v = clamp(v, 0, 1.6);
       // with Qwen's eyes: nobody is recognised until Qwen has seen them in the picture (or they stand right there); a movement makes it look at once
       if (this.small && this.eyed) { if (v < 0.3) this.spotted.delete(o); } else if (this.eyed && !this.spotted.has(o)) { if (sees && field && d < 170 && v >= 1) { this.spotted.add(o); this.note(`suddenly the opponent stood right in front of you${o.low > 0.5 ? ', crouched' : o.gait === 'run' ? ', running' : ''}`); } else if (v > 0.99) { v = 0.99; this.stirT = S.t; this.cue = true; } } else if (v < 0.3) this.spotted.delete(o);
@@ -176,8 +176,9 @@ export class Bot {
   }
   // which gun for this distance: how well each one suits it. What is in the hands gets the benefit of the doubt: changing takes a second,
   // and nobody loads a gun in somebody's face while another one is ready
+  // (first: it has just met somebody: it shoots with what is in its hands, if that is any good)
   gun(d) {
-    const f = this.f; let best = 'fist', top = d < 60 ? 0.3 : 0.01; for (const g of R.guns(f)) if (g !== 'fist' && R.rounds(f, g) > 0) { const v = SUITS[g].find(([to]) => d < to)[1] * (f.mag[g] > 0 ? 1 : d < 380 ? 0.3 : 0.75) * (g === f.weapon ? 1.3 : 1); if (v > top) { top = v; best = g; } } return best;
+    const f = this.f, first = !this.post && this.state === 'fight' && this.locked < 2.5 && f.mag[f.weapon] > 0; let best = 'fist', top = d < 60 ? 0.3 : 0.01; for (const g of R.guns(f)) if (g !== 'fist' && R.rounds(f, g) > 0) { const v = SUITS[g].find(([to]) => d < to)[1] * (f.mag[g] > 0 ? 1 : d < 380 ? 0.3 : 0.75) * (g === f.weapon ? (first ? 2.6 : 1.3) : 1); if (v > top) { top = v; best = g; } } return best;
   }
 
   fight(c, dt) {

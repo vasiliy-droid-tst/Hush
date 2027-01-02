@@ -46,7 +46,7 @@ export class Guess {
     for (const s of gone) { const o = left[rand(left.length)]; Object.assign(s, this.shade(o.r, Math.random() < 0.5 ? o.to : undefined)); if (o.still > 0 && o.camp) Object.assign(s, { camp: true, still: o.still }); }
   }
   // how surely somebody crouched there would have been noticed in this half second: by the same rule as the robot's own eyes (bot.js eyes)
-  spot(a, d, off) { const s = R.shown(SITS, this.bot.sim.level.lightAt(a[0], a[1], a[2] + 30)); return Math.min(1, EVERY * 3.4 * this.bot.k.eyes * s * s * (off < 0.6 ? 1 : 0.5) * Math.max(0.15, Math.min(1.5, 260 / d)) * (d < 130 ? 2.5 : 1)); }
+  spot(a, d, off) { const s = R.shown(SITS, this.bot.sim.level.lightAt(a[0], a[1], a[2] + 30)); return Math.min(1, EVERY * R.notice(s, d) * this.bot.k.eyes * (off < 0.6 ? 1 : 0.75) * (d < 130 ? 2.5 : 1)); }
   // how many are likely near a part, from 0 to 1
   weight(r, wide = 260) { const a = this.P.at[r]; let n = 0; for (const s of this.shades) { const q = this.P.at[s.r]; if (Math.hypot(a[0] - q[0], a[1] - q[1]) < wide && Math.abs(a[2] - q[2]) < 100) n++; } return n / SHADES; }
   // where to go: many likely ones, not too far; each is taken where it will be by the time one gets there. roam: no further than that

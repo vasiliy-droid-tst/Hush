@@ -85,6 +85,9 @@ export const softer = f => fitted(f, 'silencer') ? 0.85 : 1, tires = f => f.fit.
 const heavy = (f, k) => does(f, 'sight', 'bulk', 1, k) * (fitted(f, 'silencer', k) ? 1.2 : 1) * (fitted(f, 'long', k) ? 1.2 : 1) * (fitted(f, 'barrel', k) ? 1.12 : 1);
 // what does not go into the magazine goes back into the pocket
 export function trim(f) { for (const k in f.mag) { const w = WEAPONS[k], over = f.mag[k] - magOf(f, k); if (over > 0 && w.ammo) { f.mag[k] -= over; f[w.ammo] += over; } } return f; }
+// other attachments on the guns in the middle of a game (King of the hill). What one wears oneself stays as it is
+export const GUNFITS = FITPLACES.filter(p => p !== 'self'), REFIT = 1.2;
+export function refit(f, q) { const g = goodFit(q); f.fit = { ...f.fit, ...Object.fromEntries(GUNFITS.map(p => [p, g[p]])) }; f.cold = false; return trim(f); }
 // (gun: as it was saved when there was one place on the guns)
 export const goodFit = q => Object.fromEntries(FITPLACES.map(p => [p, SLOTS[p].includes(q?.[p]) ? q[p] : SLOTS[p].includes(q?.gun) ? q.gun : null]));
 export const anyFit = () => Object.fromEntries(FITPLACES.map(p => [p, SLOTS[p][Math.random() * SLOTS[p].length | 0]]));
@@ -189,6 +192,9 @@ export const framesFor = back => back ? FRAMES : FRAMES.map(([n, a, b, ...r]) =>
 export const SIGHT = { max: 20, back: 0.5, hum: 130 };
 // can somebody far away d make out f at all? (an ordinary hunter would need less than 5 seconds: the rule for Qwen's picture)
 export const madeOut = (f, light, d, by = null) => f.flash > 0 || 3.4 * shown(f, light, by) ** 2 * Math.max(0.15, Math.min(1.5, 260 / Math.max(1, d))) > 0.2;
+// how fast a computer player becomes aware of somebody in its sight (1 = sure of it), by how well they show and how far off they are. Who stands in the light is noticed at once, as by a person; who keeps to the dark is as safe as ever.
+// post: the guards of the missions, slower, as the missions were made for stealing past them
+export const notice = (s, d, post = false) => 3.4 * Math.max(s * s * Math.max(0.15, Math.min(1.5, 260 / d)), post ? 0 : Math.min(1, (s / 0.45) ** 5) * Math.max(0.45, Math.min(1.5, 700 / d)));
 // by: who looks (the glass of a sniper scope flashes only towards those in front of it)
 export function shown(f, light, by = null) {
   const v = (0.12 + 0.88 * Math.min(1, light / 220)) * (1 - 0.4 * f.low) * (f.gait === 'run' ? 1.3 : f.gait === 'walk' ? 1 : 0.8); return Math.min(1, Math.max(v, f.flash > 0 ? 1 : 0, beam(f) ? 0.32 : 0, f.night ? 0.22 : 0, by && glint(f, by) ? 0.75 : 0));

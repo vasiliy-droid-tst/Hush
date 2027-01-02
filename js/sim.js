@@ -118,6 +118,7 @@ export class Sim {
 
         if (b.k === 'help' && !this.guest) this.helpUp(b.body, f);
         if (b.k === 'search') { f.looting = b.body; b.body.searched = true; this.tell({ t: 'searched', f, body: b.body }); }
+        if (b.k === 'fit' && b.to && !this.guest) R.refit(f, b.to);
         if (b.k === 'fit' && b.body) { R.swapFit(f, b.body, b.slot); this.tell({ t: 'fitted', f, what: f.fit[b.slot], body: b.body }); }
         if (b.k === 'reload') { const w = W[f.weapon], full = R.magOf(f, f.weapon), add = w.each ? 1 : Math.min(full - f.mag[f.weapon], f[w.ammo]); f.mag[f.weapon] += add; f[w.ammo] -= add; this.tell({ t: 'loaded', f }); if (w.each && f.mag[f.weapon] < full && f[w.ammo] > 0) this.reload(f); }
       }

@@ -70,7 +70,7 @@ export class Host {
     for (const p of all) { p.f = null; p.q = []; p.ack = 0; p.idle = 0; }
     this.bases = hill ? spots.map(l => [...l]) : null; this.lastHill = hill && { x: hill.x, y: hill.y };
     const place = t => T ? spots[t].shift() || S.farStart() : S.farStart(), dress = (f, t) => { f.team = t; f.color = T ? 8 + t : color++; return f; };
-    for (const p of play) { const t = T ? sides.get(p) : null; p.f = dress(R.equip(S.add(p.name, place(t)), p.set), t); if (this.extras) R.outfit(p.f, p.fit); }
+    for (const p of play) { const t = T ? sides.get(p) : null; p.f = dress(R.equip(S.add(p.name, place(t)), p.set), t); if (this.extras) R.outfit(p.f, p.fit); p.fitKey = null; }
     const bots = T ? this.fill : Array(this.kind === 'duel' ? Math.max(0, 2 - play.length) : Math.min(this.hunters, free)).fill(null);
     // what the robots know of each person's habits: the host's from their own notebook, a guest's from the rounds in this room (only while the host's switch is on)
     const own = this.book?.(), lore = new Map(); if (own) for (const p of play) { const B = p.id ? p.book : own, T = B?.ideas(this.map); if (T && S.hill) { delete T.wait; delete T.refuge; } if (T && Object.keys(T).length) lore.set(p.f, T); }
@@ -87,7 +87,15 @@ export class Host {
       // one step for each command that came; a guest who falls silent stands still, one who lags catches up
       const k = p.q.length, l = p.q.splice(0, k > 12 ? 3 : k > 5 ? 2 : 1); if (l.length) { p.idle = 0; p.ack = l[l.length - 1].n; for (const q of l) if (q.see) p.f.see = q.see; } else if ((p.idle += STEP) > 0.4) l.push({ yaw: p.f.yaw, pitch: p.f.pitch }); cmds.set(p.f, l);
     }
-    S.step(STEP, cmds); if (S.hill && !(this.end > 0)) { S.hill.tick(STEP, S); this.again(); } this.judge(); if (++this.n % SEND === 0) this.tell();
+    S.step(STEP, cmds); if (S.hill && !(this.end > 0)) { S.hill.tick(STEP, S); this.again(); this.refits(); } this.judge(); if (++this.n % SEND === 0) this.tell();
+  }
+  // King of the hill: somebody has chosen other attachments for the guns: they go on at once, which takes a moment (on the body itself: when one is back)
+  refits() {
+    for (const p of this.players.values()) {
+      const f = p.f; if (!f || f.dead) { p.fitKey = null; continue; } if (!this.extras) { p.fitKey = ''; continue; } const k = JSON.stringify(R.GUNFITS.map(s => p.fit?.[s] ?? null)); if (p.fitKey === null || p.fitKey === undefined) { p.fitKey = k; continue; }
+      if (k !== p.wantKey) { p.wantKey = k; p.wantT = this.sim.t; } if (k === p.fitKey || f.busy || f.looting || this.sim.t - p.wantT < 0.35) continue;       // (who taps through a list: only the last one counts)
+      p.fitKey = k; const t = R.REFIT * R.slow(f); f.busy = { k: 'fit', to: { ...p.fit }, t, all: t }; this.sim.noise(f.x, f.y, f.z, R.LOUD.search, 'search', f);
+    }
   }
   // King of the hill: who has fallen comes back near the own side, with what they chose
   again() {
