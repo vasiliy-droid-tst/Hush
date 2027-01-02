@@ -2,7 +2,7 @@
 import * as R from './rules.js';
 import { TALL } from './level.js'; import { Nav } from './nav.js';
 import { bent, eyeAt, eyeOf, tallOf, wrap } from './sim.js';
-import { Recoil } from './recoil.js'; import { STYLES } from './mind.js'; import { ambush, lob, sites, arc, work } from './tactics.js'; import { Guess } from './guess.js'; import { Hunch } from './hunch.js'; import { task } from './hill.js';
+import { Recoil } from './recoil.js'; import { STYLES } from './mind.js'; import { ambush, lob, sites, arc, work } from './tactics.js'; import { Guess } from './guess.js'; import { Hunch } from './hunch.js'; import { task, tuneOf } from './hill.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = () => Math.random() - Math.random();
 export const SKILL = { react: 0.5, turn: 4.2, aim: 0.075, ears: 1, eyes: 1 };
 
@@ -37,7 +37,7 @@ export class Bot {
     if (h.d < 260) this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.2 };
     if (this.duty && h.d > 300 && Math.random() > 0.2) return;
     // the hill comes first: who stands on it turns that way and stays; on the way there only what is close by, or near the hill, counts
-    if (S.hill) { if (S.hill.has(f)) { if (h.d < 900) { this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.5 + Math.random() }; } return; } if ((h.d > 220 && Math.hypot(e.x - S.hill.x, e.y - S.hill.y) > S.hill.r + 250) || Math.random() > 0.35) return; }       // (busy with a job: only what is close matters)
+    if (S.hill) { if (S.hill.has(f)) { if (h.d < 900) { this.glance = { a: Math.atan2(h.y - f.y, h.x - f.x), t: 1.5 + Math.random() }; } return; } if ((h.d > 220 && Math.hypot(e.x - S.hill.x, e.y - S.hill.y) > S.hill.r + 250) || Math.random() > tuneOf(S.hill, f.team).ears) return; }       // (busy with a job: only what is close matters)
     // (not every kind of hunter runs after every noise; one with orders follows them unless it is close)
     if (this.way && Math.random() > (this.order ? (h.d < 350 ? 0.7 : 0.15) : this.way.chase)) return;
     this.check(e.x + rnd() * err, e.y + rnd() * err, keen, e.z);
@@ -104,7 +104,7 @@ export class Bot {
   // does it guess where the others are (guess.js)? Not the guards at their posts, nor who has orders from Qwen
   get wits() { return (this.k.guess ?? this.sim.guess) && !this.post && !this.led && !this.asleep && !this.f.big; }
   // on a long way to the hill even the quiet ones walk upright
-  get hasty() { const H = this.sim.hill; return !!H && this.state === 'patrol' && !!this.path && Math.hypot(this.f.x - H.x, this.f.y - H.y) > 620; }
+  get hasty() { const H = this.sim.hill; return !!H && this.state === 'patrol' && !!this.path && Math.hypot(this.f.x - H.x, this.f.y - H.y) > tuneOf(H, this.f.team).hush; }
   think(dt) { this.f.calm = this.state === 'patrol'; if (!this.wits || this.f.dead) this.mindful = null; else (this.mindful ||= new Guess(this)).tick(dt);
     const S = this.sim, f = this.f, c = { fwd: 0, side: 0 }; if (f.dead || this.asleep) return c;       // (asleep: a heavy robot in its closed pillar, mission.js)
     this.t += dt; if (this.eyed && this.sightWish && S.special !== false && S.t > (this.blinkT || 0)) {
@@ -184,7 +184,7 @@ export class Bot {
     const S = this.sim, f = this.f, o = this.foe;
     // out of sight: a grenade after them, a little further the way they went
     if (!o) { const gone = S.t - this.last.t, L = this.last; if (this.job) return; if (gone > 0.3) { const k = S.level.sees({ x: L.x, y: L.y, z: eyeOf(f) }, { x: L.x + (L.vx || 0) * 0.6, y: L.y + (L.vy || 0) * 0.6, z: eyeOf(f) }) ? 0.6 : 0; if (this.bomb({ x: L.x + (L.vx || 0) * k, y: L.y + (L.vy || 0) * k }, 0.85, 4)) return; }
-      if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y, z: L.z }; if (S.hill && Math.hypot(L.x - S.hill.x, L.y - S.hill.y) > S.hill.r + 220) { this.go('patrol'); return; } /* (not away from the hill after them) */ this.go('search'); this.cutTo = this.hunch?.cut(L); if (this.cutTo) this.hold = this.cutTo.rush ? 0 : 0.3; } return; }
+      if (this.t > 0.6 && gone > 0.5) { this.hold = undefined; this.goal = { x: L.x, y: L.y, z: L.z }; if (S.hill && Math.hypot(L.x - S.hill.x, L.y - S.hill.y) > S.hill.r + tuneOf(S.hill, f.team).chase) { this.go('patrol'); return; } /* (not away from the hill after them) */ this.go('search'); this.cutTo = this.hunch?.cut(L); if (this.cutTo) this.hold = this.cutTo.rush ? 0 : 0.3; } return; }
     const E = eyeAt(f), head = this.part > 0.9, at = S.mark(o, head ? 'head' : 'body', head ? 0.92 : 0.62), dx = at.x - E.x, dy = at.y - E.y, d = Math.hypot(dx, dy); this.locked += dt; if ((this.errT -= dt) <= 0) { this.errT = 0.35; this.err = [rnd(), rnd()]; }
     const sharp = this.k.aim * (1.5 - Math.min(1, this.locked / 2.5)) * (1 + o.speed / 200) * (f.daze ? 1.3 : 1) * (R.hurtArms(f) ? 1.4 : 1) * (R.shown(o, R.warm(f) ? 230 : S.lightAt(o)) < 0.35 ? 1.5 : 1) * (1 - 0.4 * f.aim * (1 - R.zoomOf(f) / (R.WEAPONS[f.weapon].zoom || 1)));       // (nearer in the sight: better aimed, as for people)
     const lobs = f.weapon === 'launcher', fly = lobs ? R.GRENADE.fly : R.WEAPONS[f.weapon].fly, lead = fly ? d / fly * 0.75 : 0, high = f.weapon === 'rocket' && !head ? o.z + tallOf(o) * 0.12 : at.z;       // (rockets go to the feet; what flies is aimed ahead)
