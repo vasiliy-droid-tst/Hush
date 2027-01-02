@@ -1,6 +1,6 @@
 // How robots stand, walk, hold, reload and fall, and how a weapon's parts move: numbers in, joint matrices out. (No screen needed.)
 import { mul, tr, rx, ry, rz, sc, all, at, sub3, add3, dot3, limb, bend, basis } from './shape.js';
-import { BODY as B, HELD, NEAR, HINGE, DRUM, WHEEL, BELT, gun as gunMesh, shapeOf } from './models.js';
+import { BODY as B, HELD, NEAR, HINGE, DRUM, WHEEL, BELT, DISC, gun as gunMesh, shapeOf } from './models.js';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)), ease = k => { k = clamp(k); return k * k * (3 - 2 * k); };
 const NONE = sc(0.0001), dirOf = (m, v) => sub3(at(m, ...v), at(m, 0, 0, 0));
 export const STRIDE = { walk: 36, run: 56, crouch: 30 };       // ground covered by one step (sim.js makes the sound of it)
@@ -27,7 +27,7 @@ export function gunJoints(name, G, st) {
   // the belt hangs with its pouch and climbs by one cartridge with every shot
   if (name === 'chain') a = q >= 0 ? b : mag < 1 ? NONE : mul(G, tr(0, 0, -BELT * (1 - clamp(s / 0.07))));
   if (name === 'rocket') a = q >= 0 ? (q < 0.34 ? NONE : mul(G, tr(...fresh(q)))) : mag < 1 ? NONE : s < 0.9 ? mul(G, tr(-6 * (1 - ease((s - 0.4) / 0.5)), 0, 0)) : G;
-  if (name === 'saw') { const v = mag > 0 ? (st.cut ? t * 26 : t * 3) % 1.5 : 0; a = mul(G, tr(v, 0, 0)); b = mul(G, tr(-v, 0, 0)); }
+  if (name === 'saw') { const v = mag > 0 ? (st.cut ? t * 37 : t * 1.2) % 6.2832 : 0; a = all(G, tr(DISC[0], 0, DISC[1]), ry(v), tr(-DISC[0], 0, -DISC[1])); }       // (the disc; idling, the clutch hardly turns it)
   const [mx, mz] = HELD[name].mz || [0, 0], fl = s < 0.055 && name !== 'saw' ? all(G, tr(mx, 0, mz), rx(t * 50), sc(0.8 + (t * 37) % 0.5), tr(-mx, 0, -mz)) : name === 'saw' ? cell(0.3) : NONE; return [G, a, b, fl];
 }
 
