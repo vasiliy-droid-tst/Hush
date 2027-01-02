@@ -27,7 +27,7 @@ export const WEAPONS = {
 // an acid suit from a rack in a mission: so many seconds without burns; the rack never runs empty (a new one when less than `again` is left)
 export const SUIT = { time: 60, again: 40 };
 export const HELP = { time: 3, hp: 40 };
-export const TYPES = { duel: 'Duel, 1 against 1', all: 'Free for all', team: 'Team deathmatch' }, TEAMS = ['Blue', 'Red'];
+export const TYPES = { duel: 'Duel, 1 against 1', all: 'Free for all', team: 'Team deathmatch', hill: 'King of the hill' }, TEAMS = ['Blue', 'Red'], sided = k => k === 'team' || k === 'hill';
 export const mates = (a, b) => !!a && !!b && a !== b && a.team !== null && a.team === b.team;
 // ---- attachments (only when switched on before the game; the user's list, 2027-01-01): four places on the guns (sight, magazine, under the barrel, muzzle; each
 // counts for every gun it fits) and one on yourself. on: the weapons it fits

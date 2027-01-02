@@ -3,6 +3,11 @@
 // It is a bet, never knowledge: a robot knows only what the notebook is sure of, does not always trust it, and a place found empty counts against the note. What it sees and hears comes first.
 import * as R from './rules.js'; import { eyeOf } from './sim.js';
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), TRUST = 0.9, LONG = 110;
+// a spot for robot b to stand, between lo and hi away from q, in sight of it or hidden from it; rather dark, and not too far to walk
+export function stand(b, q, lo, hi, sees) {
+  const S = b.sim, L = S.level, N = S.nav, f = b.f, P = N.places, l = []; for (let i = 0; i < 400 && l.length < 30; i++) { const [x, y, z] = N.at(P[Math.random() * P.length | 0]), d = Math.hypot(x - q.x, y - q.y); if (d < lo || d > hi || Math.abs(z - q.z) > 160) continue; const s = L.sectorAt(x, y, z); if (s.door || s.lift || L.sees({ x, y, z: z + 42 }, { x: q.x, y: q.y, z: q.z + 30 }) !== sees) continue; l.push({ x, y, z, k: L.lightAt(x, y, z + 40) + Math.hypot(x - f.x, y - f.y) * 0.05 + Math.random() * 20 }); }
+  return l.sort((p, q) => p.k - q.k)[0] || null;
+}
 export class Hunch {
   // lore: person → what is known of them ({ wait: { v, p }, … } from Notebook.ideas); rivals: how many robots there are (not all of them go to the same place)
   constructor(bot, lore, rivals = 1) {
@@ -13,11 +18,7 @@ export class Hunch {
   }
   trusts(p, k) { return !!p && !R.mates(p, this.bot.f) && !!this.bets.get(p)?.has(k) && this.lore.get(p)[k].v; }
   place(k) { return this.trusts(this.who, k) || null; }
-  // a spot to stand, between a and b away from q, in sight of it or hidden from it; rather dark, and not too far to walk
-  stand(q, a, b, sees) {
-    const S = this.bot.sim, L = S.level, N = S.nav, f = this.bot.f, P = N.places, l = []; for (let i = 0; i < 400 && l.length < 30; i++) { const [x, y, z] = N.at(P[Math.random() * P.length | 0]), d = Math.hypot(x - q.x, y - q.y); if (d < a || d > b || Math.abs(z - q.z) > 160) continue; const s = L.sectorAt(x, y, z); if (s.door || s.lift || L.sees({ x, y, z: z + 42 }, { x: q.x, y: q.y, z: q.z + 30 }) !== sees) continue; l.push({ x, y, z, k: L.lightAt(x, y, z + 40) + Math.hypot(x - f.x, y - f.y) * 0.05 + Math.random() * 20 }); }
-    return l.sort((p, q) => p.k - q.k)[0] || null;
-  }
+  stand(q, a, b, sees) { return stand(this.bot, q, a, b, sees); }
   // the plan of this character, in steps
   make() {
     const W = this.place('wait'), G = this.place('refuge'), s = this.bot.style, go = (p, q, o) => p && { x: p.x, y: p.y, z: p.z, face: q, ...o }, look = (say, o) => go(W, null, { test: true, say, about: W, ...o });

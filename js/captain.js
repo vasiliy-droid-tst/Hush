@@ -1,6 +1,6 @@
 // The captain of a side: shares out the jobs among its computer players. It knows only what they have reported: whoever sees an opponent says so by radio, and that is a noise others can hear close by.
 // It decides by a few plain rules. A small trained net can take their place (made in ~/Projects/Hush-captain; the ones so far did no better on unseen maps, so none is built in). The bodies stay as they are: style, skill, eyes and ears are the bots' own. (No screen needed.)
-import * as R from './rules.js'; import { KINDS } from './mind.js';
+import * as R from './rules.js'; import { KINDS } from './mind.js'; import { plan } from './hill.js';
 export const JOBS = ['free', 'push', 'flank', 'hold', 'fallback', 'group', 'scout', 'strike', 'cover', 'guard', 'help'], EVERY = 1.5, KNOWN = 20;       // (EVERY: seconds between two decisions; KNOWN: after so many seconds a report is forgotten)
 // what each kind of captain may choose at all: firm, so that they stay different
 export const CAPTAINS = {
@@ -27,7 +27,7 @@ export class Captain {
   buddy(b, up) { for (const m of up) if (m.guest && up.filter(o => !o.guest).reduce((x, o) => dist(o.f, m.f) < dist(x.f, m.f) ? o : x) === b) return m; return null; }
   need(m) { return !!m && (m.f.hp < 45 || !!m.foe); }
   get up() { return this.bots.filter(b => !b.f.dead); }
-  tick(dt) { if (this.raid) this.ready(); if ((this.wait -= dt) > 0) return; this.wait = EVERY; const up = this.up; if (!up.length) return; this.listen(up); const all = this.all; for (const b of up) if (this.ripe(b, all)) this.give(b, all); }
+  tick(dt) { if (this.raid) this.ready(); if ((this.wait -= dt) > 0) return; this.wait = EVERY; const up = this.up; if (!up.length) return; this.listen(up); if (this.sim.hill) { plan(this, up); return; } const all = this.all; for (const b of up) if (this.ripe(b, all)) this.give(b, all); }
   // attacking together: everybody goes to a place of their own round the one reported, out of its sight; when all are there (or it takes too long: sooner when one of them is fighting already) they come at the same moment
   ready() {
     const S = this.sim, R0 = this.raid, up = this.up; for (const b of up) if (b.foe && b.duty?.job === STRIKE) b.duty.go = true;       // (who is in a fight keeps them busy while the others take their places)

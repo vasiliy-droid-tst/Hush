@@ -64,7 +64,7 @@ export class Sim {
     for (const f of this.fighters) if (f.dead) { f.deadT += dt; this.fall(f, dt); }
     this.throwing(dt); this.flying(dt); this.mission?.tick(dt);
     // nobody has met anybody for a long time: the bell
-    if (!this.mission && alive.some(f => f !== alive[0] && !R.mates(f, alive[0]))) { this.quiet += dt; if (this.quiet > R.BELL.after && (this.bell -= dt) <= 0) { this.bell = R.BELL.every; this.tell({ t: 'bell', who: alive.map(f => ({ id: f.id, x: f.x + rnd() * 160, y: f.y + rnd() * 160 })) }); } }
+    if (!this.mission && !this.hill && alive.some(f => f !== alive[0] && !R.mates(f, alive[0]))) { this.quiet += dt; if (this.quiet > R.BELL.after && (this.bell -= dt) <= 0) { this.bell = R.BELL.every; this.tell({ t: 'bell', who: alive.map(f => ({ id: f.id, x: f.x + rnd() * 160, y: f.y + rnd() * 160 })) }); } }
   }
   fall(f, dt) {
     const g = this.level.ground(f.x, f.y, f.z); if (f.z > g + 0.5) { f.vz -= 900 * dt; f.z += f.vz * dt; if (f.z <= g) { if (f.vz < -280 && !f.dead) this.noise(f.x, f.y, g, R.LOUD.land, 'land', f); f.z = g; f.vz = 0; } } else { f.z = g; f.vz = 0; }
